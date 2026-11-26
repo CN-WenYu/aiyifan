@@ -5,6 +5,11 @@ import com.aiyifan.app.core.model.WatchHistory
 interface WatchHistoryStore {
     fun save(history: WatchHistory)
     fun getHistory(): List<WatchHistory>
+    fun latestHistory(mediaKeys: Set<String>): Map<String, WatchHistory> =
+        getHistory().filter { it.mediaKey in mediaKeys }.associateBy { it.mediaKey }
+
+    fun episodeHistories(mediaKey: String): List<WatchHistory> = getHistory().filter { it.mediaKey == mediaKey }
+
     fun getEpisodeHistory(mediaKey: String, episodeKey: String): WatchHistory?
     fun remove(mediaKeys: Set<String>)
     fun clear()
@@ -28,6 +33,9 @@ class InMemoryWatchHistoryStore : WatchHistoryStore {
         .values
         .mapNotNull { records -> records.maxByOrNull { it.updatedAt } }
         .sortedByDescending { it.updatedAt }
+
+    @Synchronized
+    override fun episodeHistories(mediaKey: String): List<WatchHistory> = records.values.filter { it.mediaKey == mediaKey }
 
     @Synchronized
     override fun getEpisodeHistory(mediaKey: String, episodeKey: String): WatchHistory? =

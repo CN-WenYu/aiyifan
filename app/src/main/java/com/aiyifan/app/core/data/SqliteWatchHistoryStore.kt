@@ -1,0 +1,117 @@
+package com.aiyifan.app.core.data
+
+import android.content.Context
+import android.database.Cursor
+import android.database.sqlite.SQLiteDatabase
+import android.database.sqlite.SQLiteOpenHelper
+import android.os.Looper
+import com.aiyifan.app.core.model.WatchHistory
+
+internal class SqliteWatchHistoryStore(context: Context, name: String = "watch_history") : WatchHistoryStore, AutoCloseable {
+    private val legacy by lazy { context.getSharedPreferences(name, Context.MODE_PRIVATE) }
+    private val helper = object : SQLiteOpenHelper(context, "$name.db", null, 1) {
+        // SQLiteOpenHelper commits the schema version and onCreate's entire import together.
+        override fun onCreate(db: SQLiteDatabase) {
+            db.execSQL("""
+                CREATE TABLE history (
+                    mediaKey TEXT NOT NULL, episodeKey TEXT NOT NULL, title TEXT NOT NULL,
+                    coverUrl TEXT NOT NULL, videoType INTEGER NOT NULL, progressMs INTEGER NOT NULL,
+                    durationMs INTEGER NOT NULL, updatedAt INTEGER NOT NULL, episodeTitle TEXT,
+                    PRIMARY KEY (mediaKey, episodeKey)
+                )
+            """.trimIndent())
+            db.execSQL("CREATE INDEX latest_episode ON history(mediaKey, updatedAt DESC)")
+            val json = try { legacy.getString("watch_history", null) } catch (_: ClassCastException) { null }
+            WatchHistoryCodec.decodeAll(json).groupBy { recordKey(it.mediaKey, it.episodeKey) }
+                .values.forEach { duplicates -> write(db, duplicates.maxBy { it.updatedAt }) }
+        }
+
+        override fun onOpen(db: SQLiteDatabase) {
+            if (legacy.contains("watch_history")) legacy.edit().remove("watch_history").apply()
+        }
+
+        override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) =
+            error("Unsupported watch history upgrade from $oldVersion to $newVersion")
+    }
+
+    private val db: SQLiteDatabase
+        get() {
+            check(Looper.myLooper() != Looper.getMainLooper()) { "Watch history must run off the main thread" }
+            return helper.writableDatabase
+        }
+
+    override fun save(history: WatchHistory) {
+        if (history.isValid()) write(db, history)
+    }
+
+    private fun write(database: SQLiteDatabase, record: WatchHistory) {
+        // INSERT ... SELECT also works on Android 7, which predates SQLite UPSERT.
+        database.execSQL("""
+            INSERT OR REPLACE INTO history ($COLUMNS)
+            SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?
+            WHERE NOT EXISTS (SELECT 1 FROM history WHERE mediaKey=? AND episodeKey=? AND updatedAt>?)
+        """.trimIndent(), arrayOf<Any?>(record.mediaKey, record.episodeKey, record.title, record.coverUrl,
+            record.videoType, record.progressMs, record.durationMs, record.updatedAt, record.episodeTitle,
+            record.mediaKey, record.episodeKey, record.updatedAt))
+    }
+
+    override fun episodeHistories(mediaKey: String): List<WatchHistory> =
+        db.rawQuery("SELECT $COLUMNS FROM history WHERE mediaKey=?", arrayOf(mediaKey)).use { cursor ->
+            buildList { while (cursor.moveToNext()) add(cursor.record()) }
+        }
+
+    override fun getEpisodeHistory(mediaKey: String, episodeKey: String): WatchHistory? =
+        db.rawQuery("SELECT $COLUMNS FROM history WHERE mediaKey=? AND episodeKey=?", arrayOf(mediaKey, episodeKey))
+            .use { if (it.moveToFirst()) it.record() else null }
+
+    override fun latestHistory(mediaKeys: Set<String>): Map<String, WatchHistory> = buildMap {
+        // Stay under the bind parameter limit of older Android releases.
+        for (keys in mediaKeys.chunked(500)) {
+            val placeholders = keys.joinToString { "(?)" }
+            val sql = """
+                WITH requested(k) AS (VALUES $placeholders)
+                SELECT $COLUMNS FROM requested JOIN history ON history.rowid=(
+                    SELECT rowid FROM history WHERE mediaKey=k ORDER BY updatedAt DESC, rowid ASC LIMIT 1
+                )
+            """.trimIndent()
+            db.rawQuery(sql, keys.toTypedArray()).use { cursor ->
+                while (cursor.moveToNext()) put(cursor.getString(0), cursor.record())
+            }
+        }
+    }
+
+    override fun getHistory(): List<WatchHistory> = db.rawQuery("""
+        SELECT $COLUMNS FROM history h WHERE h.rowid=(
+            SELECT rowid FROM history WHERE mediaKey=h.mediaKey ORDER BY updatedAt DESC, rowid ASC LIMIT 1
+        ) ORDER BY updatedAt DESC, rowid ASC
+    """.trimIndent(), null).use { cursor ->
+        buildList { while (cursor.moveToNext()) add(cursor.record()) }
+    }
+
+    override fun remove(mediaKeys: Set<String>) {
+        val database = db
+        database.beginTransaction()
+        try {
+            mediaKeys.forEach { database.delete("history", "mediaKey=?", arrayOf(it)) }
+            database.setTransactionSuccessful()
+        } finally {
+            database.endTransaction()
+        }
+    }
+
+    override fun clear() {
+        db.delete("history", null, null)
+    }
+
+    override fun close() = helper.close()
+
+    private fun Cursor.record() = WatchHistory(
+        mediaKey = getString(0), episodeKey = getString(1), title = getString(2), coverUrl = getString(3),
+        videoType = getInt(4), progressMs = getLong(5), durationMs = getLong(6), updatedAt = getLong(7),
+        episodeTitle = getString(8),
+    )
+
+    private companion object {
+        const val COLUMNS = "mediaKey, episodeKey, title, coverUrl, videoType, progressMs, durationMs, updatedAt, episodeTitle"
+    }
+}

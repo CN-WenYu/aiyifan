@@ -33,7 +33,6 @@ class PlaybackDeviceTest {
     @org.junit.After fun clearOnlineSession() { com.aiyifan.app.core.startup.StartupSession.mode = null }
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val context = ApplicationProvider.getApplicationContext<Context>()
-    private var historyBefore: String? = null
     private var localBefore: String? = null
 
     @Test
@@ -173,13 +172,12 @@ class PlaybackDeviceTest {
     }
 
     @Before fun preserveHistory() {
-        historyBefore = context.getSharedPreferences("watch_history", Context.MODE_PRIVATE).getString("watch_history", null)
         localBefore = context.getSharedPreferences("local_media_playback", Context.MODE_PRIVATE).getString("records", null)
     }
 
     @After fun restoreHistory() {
         instrumentation.runOnMainSync { AppGraph.videoPlaybackController.release() }
-        context.getSharedPreferences("watch_history", Context.MODE_PRIVATE).edit().putString("watch_history", historyBefore).commit()
+        AppGraph.catalogRepository.removeHistory(setOf("qa-fullscreen-lock", "qa-playback", "qa-floating"))
         context.getSharedPreferences("local_media_playback", Context.MODE_PRIVATE).edit().putString("records", localBefore).commit()
     }
 
@@ -241,7 +239,7 @@ class PlaybackDeviceTest {
             shell("wm dismiss-keyguard")
             assertFalse(mainValue { controller.playWhenReady })
             assertTrue(kotlin.math.abs(mainValue { controller.currentPositionMs } - lockedPosition) < 500L)
-            val saved = AppGraph.catalogRepository.getHistory().first { it.mediaKey == detail.mediaKey }
+            val saved = kotlinx.coroutines.runBlocking { AppGraph.catalogRepository.getHistory() }.first { it.mediaKey == detail.mediaKey }
             assertEquals(second.episodeKey, saved.episodeKey)
             assertTrue(saved.progressMs >= 7_000L)
             // Waking the device returns before keyguard dismissal has completed.

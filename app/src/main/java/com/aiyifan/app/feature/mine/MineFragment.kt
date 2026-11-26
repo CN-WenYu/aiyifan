@@ -4,6 +4,8 @@ import android.content.Intent
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.launch
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
@@ -216,7 +218,10 @@ class MineFragment : Fragment() {
     }
 
     private fun refreshPresentation(themePreferenceStore: ThemePreferenceStore) {
-        binding.historyCount.text = AppGraph.catalogRepository.getHistory().size.toString()
+        viewLifecycleOwner.lifecycleScope.launch {
+            val count = AppGraph.catalogRepository.getHistory().size
+            binding.historyCount.text = count.toString()
+        }
         binding.favoriteCount.text = AppGraph.catalogRepository.getFavorites().size.toString()
         binding.themeSettingsSummary.setText(themePreferenceStore.currentMode().labelRes)
         refreshDownloadSettings()

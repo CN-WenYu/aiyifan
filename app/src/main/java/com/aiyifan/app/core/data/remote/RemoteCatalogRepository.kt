@@ -16,6 +16,11 @@ import com.aiyifan.app.core.model.ShortDramaCategory
 import com.aiyifan.app.core.model.VideoDetail
 import com.aiyifan.app.core.model.VideoSummary
 import com.aiyifan.app.core.model.WatchHistory
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -31,7 +36,10 @@ class RemoteCatalogRepository(
     private val favoriteStore: FavoriteStore = InMemoryFavoriteStore(),
     private val channelNavigationRepository: ChannelNavigationRepository =
         ChannelNavigationRepository(fetcher = fetcher, resolver = configResolver, clock = clock),
+    private val historyDispatcher: CoroutineDispatcher = Dispatchers.Unconfined,
 ) : CatalogRepository {
+    private val historyWrites = CoroutineScope(historyDispatcher + kotlinx.coroutines.SupervisorJob())
+
     private val cacheLock = Mutex()
     private val detailLock = Mutex()
     private val pageCache = CatalogPageCache(clock)
@@ -43,7 +51,7 @@ class RemoteCatalogRepository(
     private var cachedCategories: List<Category>? = null
 
     private val detailCache = java.util.concurrent.ConcurrentHashMap<String, VideoDetail>()
-    private val historyListeners = java.util.concurrent.CopyOnWriteArraySet<() -> Unit>()
+    private val historyListeners = java.util.concurrent.CopyOnWriteArraySet<(Set<String>?) -> Unit>()
 
     override suspend fun getShortDramaPage(page: Int, size: Int): HomeVideoPage =
         cachedShortDramaPage(page, size, refresh = false)
@@ -138,13 +146,12 @@ class RemoteCatalogRepository(
     override fun markFavoriteEpisodesKnown(detail: VideoDetail) {
         if (detailCache[detail.mediaKey] === detail) favoriteStore.markKnown(detail)
     }
-    override fun addHistoryListener(listener: () -> Unit): () -> Unit {
+    override fun addHistoryListener(listener: (Set<String>?) -> Unit): () -> Unit {
         historyListeners.add(listener)
         return { historyListeners.remove(listener) }
     }
     override fun removeHistory(mediaKeys: Set<String>) {
-        historyStore.remove(mediaKeys)
-        historyListeners.forEach { it() }
+        enqueueHistoryWrite(mediaKeys) { historyStore.remove(mediaKeys) }
     }
 
     override suspend fun getCategories(): List<Category> = ensureCategories()
@@ -295,30 +302,44 @@ class RemoteCatalogRepository(
     override fun getComments(mediaKey: String): List<Comment> = emptyList()
 
     override fun saveHistory(detail: VideoDetail, episode: Episode, progressMs: Long, durationMs: Long) {
-        historyStore.save(
-            WatchHistory(
-                mediaKey = detail.mediaKey,
-                episodeKey = episode.episodeKey,
-                title = detail.title,
-                coverUrl = detail.coverUrl,
-                videoType = detail.videoType,
-                progressMs = progressMs,
-                durationMs = durationMs,
-                updatedAt = clock(),
-                episodeTitle = episode.episodeTitle,
-            ),
+        val record = WatchHistory(
+            mediaKey = detail.mediaKey,
+            episodeKey = episode.episodeKey,
+            title = detail.title,
+            coverUrl = detail.coverUrl,
+            videoType = detail.videoType,
+            progressMs = progressMs,
+            durationMs = durationMs,
+            updatedAt = clock(),
+            episodeTitle = episode.episodeTitle,
         )
-        historyListeners.forEach { it() }
+        enqueueHistoryWrite(setOf(detail.mediaKey)) { historyStore.save(record) }
     }
 
-    override fun getHistory(): List<WatchHistory> = historyStore.getHistory()
+    override suspend fun getHistory(): List<WatchHistory> = withContext(historyDispatcher) { historyStore.getHistory() }
 
-    override fun getEpisodeHistory(mediaKey: String, episodeKey: String): WatchHistory? =
-        historyStore.getEpisodeHistory(mediaKey, episodeKey)
+    override suspend fun episodeHistories(mediaKey: String): List<WatchHistory> =
+        withContext(historyDispatcher) { historyStore.episodeHistories(mediaKey) }
+
+    override suspend fun getEpisodeHistory(mediaKey: String, episodeKey: String): WatchHistory? =
+        withContext(historyDispatcher) { historyStore.getEpisodeHistory(mediaKey, episodeKey) }
+
+    override suspend fun latestHistory(mediaKeys: Set<String>): Map<String, WatchHistory> =
+        withContext(historyDispatcher) { historyStore.latestHistory(mediaKeys) }
+
+    private fun enqueueHistoryWrite(changedKeys: Set<String>?, write: () -> Unit) {
+        historyWrites.launch {
+            try {
+                write()
+                historyListeners.forEach { it(changedKeys) }
+            } catch (error: android.database.sqlite.SQLiteException) {
+                android.util.Log.e("WatchHistory", "Could not persist watch history", error)
+            }
+        }
+    }
 
     override fun clearHistory() {
-        historyStore.clear()
-        historyListeners.forEach { it() }
+        enqueueHistoryWrite(null) { historyStore.clear() }
     }
 
     override fun toggleFavorite(detail: VideoDetail): Boolean = favoriteStore.toggle(detail, clock())

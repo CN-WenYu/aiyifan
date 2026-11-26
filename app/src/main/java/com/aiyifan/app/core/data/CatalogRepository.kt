@@ -53,7 +53,7 @@ interface CatalogRepository {
     fun markFavoriteEpisodesKnown(detail: VideoDetail) = Unit
     fun removeFavorite(mediaKey: String) = Unit
     fun removeHistory(mediaKeys: Set<String>) = Unit
-    fun addHistoryListener(listener: () -> Unit): () -> Unit = {}
+    fun addHistoryListener(listener: (Set<String>?) -> Unit): () -> Unit = {}
 
     suspend fun getVideoDetail(mediaKey: String): VideoDetail
 
@@ -71,9 +71,14 @@ interface CatalogRepository {
 
     fun saveHistory(detail: VideoDetail, episode: Episode, progressMs: Long, durationMs: Long)
 
-    fun getHistory(): List<WatchHistory>
+    suspend fun getHistory(): List<WatchHistory>
 
-    fun getEpisodeHistory(mediaKey: String, episodeKey: String): WatchHistory? =
+    suspend fun latestHistory(mediaKeys: Set<String>): Map<String, WatchHistory> =
+        getHistory().filter { it.mediaKey in mediaKeys }.associateBy { it.mediaKey }
+
+    suspend fun episodeHistories(mediaKey: String): List<WatchHistory> = getHistory().filter { it.mediaKey == mediaKey }
+
+    suspend fun getEpisodeHistory(mediaKey: String, episodeKey: String): WatchHistory? =
         getHistory().firstOrNull { it.mediaKey == mediaKey && it.episodeKey == episodeKey }
 
     fun clearHistory()

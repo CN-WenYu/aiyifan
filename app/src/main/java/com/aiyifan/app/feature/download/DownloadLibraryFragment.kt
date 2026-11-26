@@ -75,10 +75,17 @@ class DownloadLibraryFragment : Fragment(R.layout.fragment_download_library) {
                 } catch (_: Exception) {
                     showFailure()
                 }
-                repository.tasks.collect(::renderDownloads)
+                repository.tasks.collect { tasks ->
+                    val keys = tasks.mapNotNull { it.metadata?.detail?.mediaKey }.distinct()
+                    episodeHistory = keys.flatMap { AppGraph.catalogRepository.episodeHistories(it) }
+                        .associateBy { it.mediaKey to it.episodeKey }
+                    renderDownloads(tasks)
+                }
             }
         }
     }
+
+    private var episodeHistory = emptyMap<Pair<String, String>, com.aiyifan.app.core.model.WatchHistory>()
 
     private fun renderDownloads(tasks: List<DownloadTask>) {
         val entries = tasks.mapNotNull { task ->
@@ -86,7 +93,7 @@ class DownloadLibraryFragment : Fragment(R.layout.fragment_download_library) {
                 LibraryDownload(task.id, it.detail, it.episode, it.episodeOrder, task.bytesDownloaded, repository.episodeState(task))
             }
         }
-        val history = AppGraph.catalogRepository::getEpisodeHistory
+        val history = { mediaKey: String, episodeKey: String -> episodeHistory[mediaKey to episodeKey] }
         films = downloadFilms(entries, repository::filmSnapshot, history)
         selected.retainAll(films.map { it.detail.mediaKey }.toSet())
         if (films.isEmpty()) editing = false
@@ -171,8 +178,10 @@ class DownloadLibraryFragment : Fragment(R.layout.fragment_download_library) {
 
     private fun playFilm(mediaKey: String) {
         val film = films.firstOrNull { it.detail.mediaKey == mediaKey } ?: return
-        val history = AppGraph.catalogRepository.getHistory().firstOrNull { it.mediaKey == mediaKey }
-        film.playId(history?.episodeKey)?.let(::play)
+        viewLifecycleOwner.lifecycleScope.launch {
+            val history = AppGraph.catalogRepository.latestHistory(setOf(mediaKey))[mediaKey]
+            if (isResumed) film.playId(history?.episodeKey)?.let(::play)
+        }
     }
 
     private fun play(id: String) {

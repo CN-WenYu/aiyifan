@@ -57,8 +57,8 @@ class ShortDramaDeviceTest {
     }
 
     @Test fun liveDramaLoadsPlaysSwitchesAndResumes() {
-        val historyPrefs = context.getSharedPreferences("watch_history", Context.MODE_PRIVATE)
-        val historyBefore = historyPrefs.getString("watch_history", null)
+        val store = com.aiyifan.app.core.data.SqliteWatchHistoryStore(context)
+        val historyBefore = store.getHistory().associate { it.mediaKey to store.episodeHistories(it.mediaKey) }
         var player: Activity? = null
         var favoriteKey: String? = null
         var addedFavorite = false
@@ -107,7 +107,7 @@ class ShortDramaDeviceTest {
                 screenshot("short-drama-playback")
                 instrumentation.runOnMainSync { AppGraph.videoPlaybackController.pause(); player!!.finish() }
                 instrumentation.waitForIdleSync()
-                val saved = AppGraph.catalogRepository.getHistory().first { it.mediaKey == detail.mediaKey }
+                val saved = kotlinx.coroutines.runBlocking { AppGraph.catalogRepository.getHistory() }.first { it.mediaKey == detail.mediaKey }
                 assertEquals(detail.episodes[1].episodeKey, saved.episodeKey)
                 assertTrue(saved.progressMs >= 70_000)
                 val resumed = ActivityScenario.launch<VideoPlayerActivity>(VideoPlayerActivity.intent(context, detail.mediaKey))
@@ -121,7 +121,12 @@ class ShortDramaDeviceTest {
         } finally {
             instrumentation.runOnMainSync { player?.finish(); AppGraph.videoPlaybackController.release() }
             if (addedFavorite) favoriteKey?.let { AppGraph.catalogRepository.removeFavorite(it) }
-            historyPrefs.edit().putString("watch_history", historyBefore).commit()
+            favoriteKey?.let { key ->
+                kotlinx.coroutines.runBlocking { AppGraph.catalogRepository.latestHistory(setOf(key)) }
+                store.remove(setOf(key))
+                historyBefore[key].orEmpty().forEach(store::save)
+            }
+            store.close()
             instrumentation.removeMonitor(monitor)
         }
     }

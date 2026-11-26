@@ -135,7 +135,7 @@ class VideoPlaybackControllerTest {
     }
 
     @Test
-    fun `relative seek clamps both ends and persists each change while paused`() {
+    fun `relative seek clamps both ends and persists each change while paused`() = kotlinx.coroutines.runBlocking<Unit> {
         val repository = FakeCatalogRepository()
         val engine = FakePlaybackEngine(currentPosition = 5_000L, duration = 25_000L)
         val controller = VideoPlaybackController(engine, repository, FakePlaybackSession())
@@ -244,7 +244,7 @@ class VideoPlaybackControllerTest {
     }
 
     @Test
-    fun `save history records the active episode playback progress`() {
+    fun `save history records the active episode playback progress`() = kotlinx.coroutines.runBlocking<Unit> {
         val repository = FakeCatalogRepository()
         val engine = FakePlaybackEngine(currentPosition = 12_345L, duration = 67_890L)
         val detail = sampleDetail()
@@ -481,7 +481,7 @@ class VideoPlaybackControllerTest {
     }
 
     @Test
-    fun `release persists the final position`() {
+    fun `release persists the final position`() = kotlinx.coroutines.runBlocking<Unit> {
         val repository = FakeCatalogRepository()
         val controller = VideoPlaybackController(FakePlaybackEngine(currentPosition = 9_000L), repository, FakePlaybackSession())
         controller.prepare(sampleDetail(), sampleEpisode())
@@ -538,7 +538,7 @@ class VideoPlaybackControllerTest {
     }
 
     @Test
-    fun `progress is persisted every five seconds even without a page listener`() {
+    fun `progress is persisted every five seconds even without a page listener`() = kotlinx.coroutines.runBlocking<Unit> {
         var now = 1_000L
         val repository = FakeCatalogRepository()
         val engine = FakePlaybackEngine()
@@ -598,7 +598,7 @@ class VideoPlaybackControllerTest {
     }
 
     @Test
-    fun `sleep deadline counts paused time and clears after saving`() {
+    fun `sleep deadline counts paused time and clears after saving`() = kotlinx.coroutines.runBlocking<Unit> {
         var now = 0L
         val engine = FakePlaybackEngine(currentPosition = 1234L)
         val repository = FakeCatalogRepository()

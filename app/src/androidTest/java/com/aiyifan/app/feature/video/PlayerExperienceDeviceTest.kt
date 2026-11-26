@@ -788,8 +788,6 @@ class PlayerExperienceDeviceTest {
     ) {
         shell("input keyevent KEYCODE_WAKEUP")
         shell("wm dismiss-keyguard")
-        val preferences = context.getSharedPreferences("watch_history", Context.MODE_PRIVATE)
-        val originalHistory = preferences.getString("watch_history", null)
         val clip = File(context.cacheDir, "player-experience-test.mp4")
         instrumentation.context.assets.open("playback-test.mp4").use { input -> clip.outputStream().use(input::copyTo) }
         val first = Episode("qa-first", "1", 1, clip.toURI().toString())
@@ -809,7 +807,7 @@ class PlayerExperienceDeviceTest {
             block(detail, controller)
         } finally {
             mainValue { controller.release() }
-            preferences.edit().putString("watch_history", originalHistory).commit()
+            AppGraph.catalogRepository.removeHistory(setOf(detail.mediaKey))
             clip.delete()
         }
     }

@@ -287,8 +287,8 @@ class VideoPlayerActivity : AppCompatActivity() {
             detailJob = lifecycleScope.launch {
                 try {
                     AppGraph.downloadRepository.awaitLoaded()
+                    val history = AppGraph.catalogRepository.latestHistory(setOf(mediaKey))[mediaKey]
                     if (token != playbackController.selectionToken || offlineDownloadId != downloadId) return@launch
-                    val history = AppGraph.catalogRepository.getHistory().firstOrNull { it.mediaKey == mediaKey }
                     val cachedEpisode = AppGraph.downloadRepository.get(downloadId)?.metadata?.episode
                     val position = history?.takeIf { it.episodeKey == cachedEpisode?.episodeKey }?.progressMs ?: 0L
                     val result = playbackController.loadOfflineDownload(downloadId, position)
@@ -347,12 +347,12 @@ class VideoPlayerActivity : AppCompatActivity() {
         detailJob = lifecycleScope.launch {
             runCatching { AppGraph.catalogRepository.getVideoDetail(mediaKey) }
                 .onSuccess { loadedDetail ->
+                    val history = AppGraph.catalogRepository.latestHistory(setOf(mediaKey))[mediaKey]
                     if (playbackController.requestedMediaKey != mediaKey || playbackController.isOffline) return@onSuccess
                     detail = loadedDetail
                     if (!mediaKey.isAnimeKey()) AppGraph.downloadRepository.rememberFilm(loadedDetail)
                     renderDetail(loadedDetail)
                     AppGraph.catalogRepository.markFavoriteEpisodesKnown(loadedDetail)
-                    val history = AppGraph.catalogRepository.getHistory().firstOrNull { it.mediaKey == mediaKey }
                     if (mediaKey.isAnimeKey() && history == null) return@onSuccess
                     PlaybackResumePolicy.target(loadedDetail, history)?.let { target ->
                         episodeAdapter.submitList(loadedDetail.episodes, target.episode)

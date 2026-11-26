@@ -1,6 +1,8 @@
 package com.aiyifan.app.core.data
 
 import android.content.Context
+import java.util.concurrent.Executors
+import kotlinx.coroutines.asCoroutineDispatcher
 import com.aiyifan.app.BuildConfig
 import com.aiyifan.app.core.data.anime.AnimeCatalog
 import com.aiyifan.app.core.data.anime.AnimeCatalogRepository
@@ -37,9 +39,10 @@ object AppGraph {
             configResolver = RemoteConfigResolver(UrlConnectionHttpFetcher()),
             fetcher = UrlConnectionHttpFetcher(),
             favoriteStore = favorites,
-            historyStore = SharedPreferencesWatchHistoryStore(
-                applicationContext.getSharedPreferences("watch_history", Context.MODE_PRIVATE),
-            ),
+            historyStore = SqliteWatchHistoryStore(applicationContext),
+            historyDispatcher = Executors.newSingleThreadExecutor { task ->
+                Thread(task, "watch-history")
+            }.asCoroutineDispatcher(),
         )
         AnimeCatalogRepository(remote, animeCatalog, favorites, BuildConfig.ANIME_ENABLED)
     }

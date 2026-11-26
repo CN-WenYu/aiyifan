@@ -14,6 +14,8 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.aiyifan.app.R
 import com.aiyifan.app.core.data.AppGraph
+import com.aiyifan.app.core.model.WatchHistory
+import kotlinx.coroutines.channels.Channel
 import com.aiyifan.app.core.model.FavoriteVideo
 import com.aiyifan.app.core.ui.applySystemBarsPadding
 import com.aiyifan.app.core.ui.setupEdgeToEdge
@@ -31,6 +33,9 @@ class CollectionActivity : AppCompatActivity() {
     private lateinit var binding: ActivityCollectionBinding
     private val repository get() = AppGraph.catalogRepository
     private val adapter = CollectionAdapter()
+    private val history = mutableMapOf<String, WatchHistory>()
+    private var historyJob: Job? = null
+    private var unsubscribeHistory: (() -> Unit)? = null
     private var checkJob: Job? = null
     private var checkGeneration = 0L
     private var onlyUpdated = false
@@ -62,6 +67,25 @@ class CollectionActivity : AppCompatActivity() {
     override fun onStart() {
         super.onStart()
         if (!::binding.isInitialized) return
+        val changes = Channel<Set<String>?>(Channel.UNLIMITED)
+        changes.trySend(null)
+        unsubscribeHistory = repository.addHistoryListener { keys -> changes.trySend(keys) }
+        historyJob = lifecycleScope.launch {
+            for (changed in changes) {
+                val keys = changed?.filterTo(mutableSetOf(), repository::isFavorite)
+                    ?: repository.getFavorites().mapTo(mutableSetOf()) { it.mediaKey }
+                if (changed == null) history.clear()
+                val latest = repository.latestHistory(keys)
+                keys.forEach { key ->
+                    val updated = latest[key]
+                    if (updated == null) history.remove(key) else history[key] = updated
+                }
+                if (changed == null) render()
+                else adapter.items.forEachIndexed { index, video ->
+                    if (video.mediaKey in keys) adapter.notifyItemChanged(index)
+                }
+            }
+        }
         render()
         checkUpdates(force = false)
     }
@@ -70,6 +94,9 @@ class CollectionActivity : AppCompatActivity() {
             super.onStop()
             return
         }
+        unsubscribeHistory?.invoke()
+        unsubscribeHistory = null
+        historyJob?.cancel()
         checkGeneration++
         checkJob?.cancel()
         checkJob = null
@@ -124,7 +151,7 @@ class CollectionActivity : AppCompatActivity() {
         inner class Holder(private val row: ItemCollectionBinding) : RecyclerView.ViewHolder(row.root) {
             fun bind(video: FavoriteVideo) {
                 val snapshot = repository.getFavoriteTracking(video.mediaKey)
-                val history = repository.getHistory().firstOrNull { it.mediaKey == video.mediaKey }
+                val history = this@CollectionActivity.history[video.mediaKey]
                 row.title.text = video.title
                 Glide.with(row.poster).load(video.coverUrl.takeIf { it.isNotBlank() }).placeholder(R.color.poster_placeholder).centerCrop().into(row.poster)
                 row.updateBadge.isVisible = snapshot?.hasUpdates == true

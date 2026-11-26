@@ -41,6 +41,7 @@ class HomeFragment : Fragment() {
     private lateinit var bannerAdapter: HomeBannerAdapter
     private lateinit var continueAdapter: ContinueWatchingAdapter
     private lateinit var statusAdapter: HomeStatusAdapter
+    private var continueJob: Job? = null
     private lateinit var continueStore: ContinueWatchingStore
     private var removeHistoryListener: (() -> Unit)? = null
     private val pagination = HomeFeedPagination()
@@ -190,12 +191,14 @@ class HomeFragment : Fragment() {
         super.onResume()
         bannerAdapter.setBannerVisible(true)
         refreshContinueWatching()
+        val owner = viewLifecycleOwner
         removeHistoryListener = repository.addHistoryListener {
-            _binding?.videoRecycler?.post { if (_binding != null && isResumed) refreshContinueWatching() }
+            owner.lifecycleScope.launch { if (isResumed) refreshContinueWatching() }
         }
     }
 
     override fun onPause() {
+        continueJob?.cancel()
         removeHistoryListener?.invoke()
         removeHistoryListener = null
         bannerAdapter.setBannerVisible(false)
@@ -244,7 +247,14 @@ class HomeFragment : Fragment() {
     }
 
     private fun refreshContinueWatching() {
-        continueAdapter.submitRecords(continueStore.visible(repository.getHistory()))
+        continueJob?.cancel()
+        continueJob = viewLifecycleOwner.lifecycleScope.launch {
+            val records = repository.getHistory()
+            val visible = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                continueStore.visible(records)
+            }
+            if (isResumed) continueAdapter.submitRecords(visible)
+        }
     }
 
     private fun submitFeed(videos: List<VideoSummary>) {

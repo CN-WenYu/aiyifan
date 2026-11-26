@@ -9,6 +9,9 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 import androidx.core.view.isVisible
 import androidx.recyclerview.widget.LinearLayoutManager
 import com.aiyifan.app.R
@@ -25,6 +28,8 @@ class HistoryActivity : AppCompatActivity() {
     private lateinit var adapter: WatchHistoryAdapter
     private lateinit var selectionBar: LinearLayout
     private var selection: MutableSet<String>? = null
+    private var items = emptyList<WatchHistory>()
+    private var historyJob: Job? = null
     private var removeListener: (() -> Unit)? = null
     private val repository get() = AppGraph.catalogRepository
     private val selectionBack = object : OnBackPressedCallback(false) {
@@ -43,7 +48,6 @@ class HistoryActivity : AppCompatActivity() {
         setContentView(binding.root)
         binding.root.applySystemBarsPadding(left = true, right = true, bottom = true)
         binding.topBar.applySystemBarsPadding(top = true, growHeight = true)
-        onBackPressedDispatcher.addCallback(this, selectionBack)
         binding.backButton.setOnClickListener { onBackPressedDispatcher.onBackPressed() }
         binding.actionButton.setOnClickListener {
             if (selection == null) confirmClear() else confirmDelete(selection.orEmpty().toSet())
@@ -67,21 +71,29 @@ class HistoryActivity : AppCompatActivity() {
                 setOnClickListener { action() }
             })
         }
-        addAction(R.string.history_select_all) { selection = repository.getHistory().map { it.mediaKey }.toMutableSet(); render() }
+        addAction(R.string.history_select_all) { selection = items.map { it.mediaKey }.toMutableSet(); render() }
         addAction(R.string.history_cancel_selection) { selection = null; render() }
         (binding.topBar.parent as LinearLayout).addView(selectionBar, 1)
         savedInstanceState?.getStringArrayList("selection")?.let { selection = it.toMutableSet() }
-        render()
     }
 
     override fun onStart() {
         super.onStart()
         if (!::binding.isInitialized) return
-        removeListener = repository.addHistoryListener { runOnUiThread { if (!isDestroyed) render() } }
-        render()
+        removeListener = repository.addHistoryListener { runOnUiThread { if (removeListener != null) loadHistory() } }
+        loadHistory()
+    }
+
+    private fun loadHistory() {
+        historyJob?.cancel()
+        historyJob = lifecycleScope.launch {
+            items = repository.getHistory()
+            render()
+        }
     }
 
     override fun onStop() {
+        historyJob?.cancel()
         removeListener?.invoke()
         removeListener = null
         super.onStop()
@@ -117,13 +129,18 @@ class HistoryActivity : AppCompatActivity() {
     }
 
     private fun render() {
-        val items = repository.getHistory()
         selection?.retainAll(items.map { it.mediaKey }.toSet())
         if (items.isEmpty()) selection = null
         adapter.submitList(items)
         adapter.showSelection(selection)
         selectionBar.isVisible = selection != null
-        selectionBack.isEnabled = selection != null
+        if (selection != null && !selectionBack.isEnabled) {
+            selectionBack.isEnabled = true
+            onBackPressedDispatcher.addCallback(this, selectionBack)
+        } else if (selection == null && selectionBack.isEnabled) {
+            selectionBack.remove()
+            selectionBack.isEnabled = false
+        }
         binding.title.text = selection?.let { getString(R.string.history_selected_count, it.size) }
             ?: getString(R.string.hardcoded_text_039)
         binding.actionButton.setText(if (selection == null) R.string.history_clear else R.string.history_delete)

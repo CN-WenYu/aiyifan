@@ -311,7 +311,7 @@ class AnimeDeviceTest {
                 }
                 screenshot("anime-playback")
             }
-            val history = AppGraph.catalogRepository.getEpisodeHistory(detail.mediaKey, episode.episodeKey)
+            val history = kotlinx.coroutines.runBlocking { AppGraph.catalogRepository.getEpisodeHistory(detail.mediaKey, episode.episodeKey) }
             assertTrue((history?.progressMs ?: 0L) >= 7_000L)
         } finally {
             clip.delete()
@@ -390,7 +390,7 @@ class AnimeDeviceTest {
                 await("Closed player") { onMain { player.isDestroyed } }
             }
             instrumentation.runOnMainSync { AppGraph.videoPlaybackController.release() }
-            val saved = AppGraph.catalogRepository.getHistory().first { it.mediaKey == liveKey }
+            val saved = kotlinx.coroutines.runBlocking { AppGraph.catalogRepository.getHistory() }.first { it.mediaKey == liveKey }
             assertEquals("bangumi:1227088", saved.episodeKey)
             assertTrue("Saved progress was ${saved.progressMs} ms", saved.progressMs >= 19_000L)
             ActivityScenario.launch<VideoPlayerActivity>(VideoPlayerActivity.intent(context, liveKey)).use { scenario ->

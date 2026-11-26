@@ -8,7 +8,7 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class HistoryMutationTest {
-    @Test fun `delete selected records notifies observers and retains others`() {
+    @Test fun `delete selected records notifies observers and retains others`() = kotlinx.coroutines.runBlocking<Unit> {
         val repository = RemoteCatalogRepository()
         val episode = Episode("e", "第一集", 1, null)
         repository.saveHistory(VideoDetail("a", "A", "", 1), episode, 20, 100)

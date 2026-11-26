@@ -75,12 +75,14 @@ internal class AnimeExploreFragment : Fragment(R.layout.fragment_anime_explore) 
 
     override fun onResume() {
         super.onResume()
-        val history = AppGraph.catalogRepository.getHistory()
-            .filter { it.mediaKey.isAnimeKey() }
-            .sortedByDescending { it.updatedAt }
-            .distinctBy { it.mediaKey }
-            .take(10)
-        header?.renderHistory(history)
+        viewLifecycleOwner.lifecycleScope.launch {
+            val history = AppGraph.catalogRepository.getHistory()
+                .filter { it.mediaKey.isAnimeKey() }
+                .sortedByDescending { it.updatedAt }
+                .distinctBy { it.mediaKey }
+                .take(10)
+            header?.renderHistory(history)
+        }
     }
 
     override fun onDestroyView() {

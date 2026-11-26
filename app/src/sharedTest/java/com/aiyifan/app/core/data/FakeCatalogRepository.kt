@@ -16,7 +16,7 @@ class FakeCatalogRepository(
 ) : CatalogRepository {
     var resolvePlaybackFailure: Throwable? = null
     private val favorites = InMemoryFavoriteStore()
-    private val historyListeners = java.util.concurrent.CopyOnWriteArraySet<() -> Unit>()
+    private val historyListeners = java.util.concurrent.CopyOnWriteArraySet<(Set<String>?) -> Unit>()
     private val history = linkedMapOf<String, WatchHistory>()
 
     private val categories = listOf(
@@ -205,15 +205,15 @@ class FakeCatalogRepository(
             updatedAt = clock(),
             episodeTitle = episode.episodeTitle,
         )
-        historyListeners.forEach { it() }
+        historyListeners.forEach { it(setOf(detail.mediaKey)) }
     }
 
-    override fun getHistory(): List<WatchHistory> =
+    override suspend fun getHistory(): List<WatchHistory> =
         history.values.sortedByDescending { it.updatedAt }
 
     override fun clearHistory() {
         history.clear()
-        historyListeners.forEach { it() }
+        historyListeners.forEach { it(null) }
     }
 
     override fun toggleFavorite(detail: VideoDetail) = favorites.toggle(detail, clock())
@@ -224,9 +224,9 @@ class FakeCatalogRepository(
     override fun markFavoriteEpisodesKnown(detail: VideoDetail) = favorites.markKnown(detail)
     override fun removeHistory(mediaKeys: Set<String>) {
         mediaKeys.forEach(history::remove)
-        historyListeners.forEach { it() }
+        historyListeners.forEach { it(mediaKeys) }
     }
-    override fun addHistoryListener(listener: () -> Unit): () -> Unit {
+    override fun addHistoryListener(listener: (Set<String>?) -> Unit): () -> Unit {
         historyListeners.add(listener)
         return { historyListeners.remove(listener) }
     }

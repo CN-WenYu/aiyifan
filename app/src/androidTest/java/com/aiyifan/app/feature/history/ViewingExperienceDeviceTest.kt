@@ -45,8 +45,15 @@ class ViewingExperienceDeviceTest {
                 ActivityScenario.launch(MainActivity::class.java).use { scenario ->
                     await {
                         var visible = false
-                        scenario.onActivity { visible = it.findViewById<RecyclerView>(R.id.videoRecycler)
-                            .findViewHolderForAdapterPosition(0)?.itemView?.findViewById<RecyclerView>(R.id.records) != null }
+                        scenario.onActivity { activity ->
+                            val list = activity.findViewById<RecyclerView>(R.id.videoRecycler)
+                            val sections = (list.adapter as ConcatAdapter).adapters
+                            val position = sections.first().itemCount
+                            val cards = list.findViewHolderForAdapterPosition(position)?.itemView
+                                ?.findViewById<RecyclerView>(R.id.records)
+                            visible = (cards?.adapter?.itemCount ?: 0) > 0
+                            if (!visible) list.scrollToPosition(position)
+                        }
                         visible
                     }
                     screenshot("continue-watching-$suffix")
@@ -86,7 +93,7 @@ class ViewingExperienceDeviceTest {
             }
             val prefs = context.getSharedPreferences("qa_continue_watching", Context.MODE_PRIVATE)
             prefs.edit().clear().commit()
-            val record = repository.getHistory().first { it.mediaKey == first.mediaKey }
+            val record = kotlinx.coroutines.runBlocking { repository.getHistory() }.first { it.mediaKey == first.mediaKey }
             ContinueWatchingStore(prefs).hide(record)
             assertTrue(ContinueWatchingStore(prefs).visible(listOf(record)).isEmpty())
             assertEquals(1, ContinueWatchingStore(prefs).visible(listOf(record.copy(updatedAt = record.updatedAt + 1))).size)
@@ -102,7 +109,7 @@ class ViewingExperienceDeviceTest {
 
     @Test
     fun clearingWatchHistoryRequiresExplicitConfirmation() {
-        org.junit.Assume.assumeTrue("Requires an isolated history", repository.getHistory().isEmpty())
+        org.junit.Assume.assumeTrue("Requires an isolated history", kotlinx.coroutines.runBlocking { repository.getHistory() }.isEmpty())
         main { repository.saveHistory(first, first.episodes.first(), 1000, 2000) }
         try {
             ActivityScenario.launch(HistoryActivity::class.java).use { scenario ->
@@ -116,10 +123,10 @@ class ViewingExperienceDeviceTest {
                 scenario.onActivity { it.findViewById<TextView>(R.id.actionButton).performClick() }
                 screenshot("history-clear-confirmation")
                 clickDialogButton(R.id.cancelButton)
-                assertEquals(listOf(first.mediaKey), repository.getHistory().map { it.mediaKey })
+                assertEquals(listOf(first.mediaKey), kotlinx.coroutines.runBlocking { repository.getHistory() }.map { it.mediaKey })
                 scenario.onActivity { it.findViewById<TextView>(R.id.actionButton).performClick() }
                 clickDialogButton(R.id.confirmButton)
-                assertTrue(repository.getHistory().isEmpty())
+                assertTrue(kotlinx.coroutines.runBlocking { repository.getHistory() }.isEmpty())
             }
         } finally {
             main { repository.removeHistory(setOf(first.mediaKey)) }
@@ -149,7 +156,7 @@ class ViewingExperienceDeviceTest {
         val marker = context.getSharedPreferences("qa_restart_marker", Context.MODE_PRIVATE)
         if (phase == "seed") {
             main { seed() }
-            context.getSharedPreferences("watch_history", Context.MODE_PRIVATE).edit().commit()
+            kotlinx.coroutines.runBlocking { repository.latestHistory(keys) }
             context.getSharedPreferences("favorites", Context.MODE_PRIVATE).edit().commit()
             marker.edit().putInt("pid", android.os.Process.myPid()).commit()
         } else {
@@ -157,7 +164,7 @@ class ViewingExperienceDeviceTest {
                 assertNotEquals(marker.getInt("pid", -1), android.os.Process.myPid())
                 assertTrue(repository.isFavorite(first.mediaKey))
                 assertEquals("第 3 集", repository.getFavoriteTracking(first.mediaKey)?.latestEpisodeTitle)
-                assertEquals(1_395_000L, repository.getHistory().first { it.mediaKey == first.mediaKey }.progressMs)
+                assertEquals(1_395_000L, kotlinx.coroutines.runBlocking { repository.getHistory() }.first { it.mediaKey == first.mediaKey }.progressMs)
                 main { assertEquals(com.aiyifan.app.feature.video.SleepTimerOption.OFF, AppGraph.videoPlaybackController.sleepTimerState.option) }
             } finally {
                 main { repository.removeHistory(keys); keys.forEach(repository::removeFavorite); AppGraph.videoPlaybackController.release() }

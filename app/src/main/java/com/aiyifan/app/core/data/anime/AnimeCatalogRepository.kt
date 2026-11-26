@@ -54,7 +54,10 @@ internal class AnimeCatalogRepository(
 
     override fun getFavorites() = remote.getFavorites().filter { enabled || !it.mediaKey.isAnimeKey() }
 
-    override fun getHistory() = remote.getHistory().filter { enabled || !it.mediaKey.isAnimeKey() }
+    override suspend fun getHistory() = remote.getHistory().filter { enabled || !it.mediaKey.isAnimeKey() }
+
+    override suspend fun latestHistory(mediaKeys: Set<String>) =
+        remote.latestHistory(mediaKeys.filterTo(mutableSetOf()) { enabled || !it.isAnimeKey() })
 
     private suspend fun animeDetail(mediaKey: String, refresh: Boolean = false): VideoDetail {
         if (!enabled) throw AnimeHttpException(404)

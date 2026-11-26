@@ -127,7 +127,7 @@ class WatchHistoryStoreTest {
     }
 
     @Test
-    fun `remote repository history is shared through its injected store`() {
+    fun `remote repository history is shared through its injected store`() = kotlinx.coroutines.runBlocking<Unit> {
         val store = InMemoryWatchHistoryStore()
         val repository = RemoteCatalogRepository(historyStore = store, clock = { 123L })
         val detail = VideoDetail("video", "Title", "cover", 1)
