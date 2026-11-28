@@ -1,6 +1,14 @@
 # 爱壹帆
 
-爱壹帆是一个视频客户端项目，支持在线浏览与播放，也可以管理离线下载和设备上的本地视频。仓库以原生 Android 应用为主，同时包含独立的 HarmonyOS NEXT 工程。
+爱壹帆是一款原生 Android 视频客户端。你可以按更新日历找番、选集播放，离开播放器时用画中画继续看，也可以提前下载剧集，留到离线时观看。
+
+## 从哪里开始
+
+| 你想做什么 | 入口 |
+| --- | --- |
+| 在 Android 手机上运行 | [快速开始](#快速开始) |
+| 找到播放器、追番或下载的实现 | [Android 功能源码](app/src/main/java/com/aiyifan/app/feature/) |
+| 查看 HarmonyOS NEXT 版本 | [HarmonyOS 工程](HarmonyOS/) |
 
 ## Android 功能
 
