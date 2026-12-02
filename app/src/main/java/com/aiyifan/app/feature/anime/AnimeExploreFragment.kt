@@ -16,6 +16,7 @@ import com.aiyifan.app.core.data.AppGraph
 import com.aiyifan.app.core.data.anime.AnimeExploreSubject
 import com.aiyifan.app.core.data.anime.AnimePage
 import com.aiyifan.app.core.data.anime.isAnimeKey
+import com.aiyifan.app.core.ui.fitGridSpansToWidth
 import com.aiyifan.app.databinding.FragmentAnimeExploreBinding
 import com.aiyifan.app.feature.search.SearchActivity
 import com.aiyifan.app.feature.video.VideoPlayerActivity
@@ -48,11 +49,7 @@ internal class AnimeExploreFragment : Fragment(R.layout.fragment_anime_explore) 
             layoutManager = grid
             itemAnimator = null
             this.adapter = adapter
-            val minWidth = resources.getDimensionPixelSize(R.dimen.anime_grid_poster_min_width)
-            addOnLayoutChangeListener { _, left, _, right, _, _, _, _, _ ->
-                val spans = ((right - left - paddingLeft - paddingRight) / minWidth).coerceAtLeast(1)
-                if (grid.spanCount != spans) grid.spanCount = spans
-            }
+            fitGridSpansToWidth(grid, R.dimen.anime_grid_poster_min_width, maxSpans = 8)
             appendOnScroll(
                 itemCount = { adapter.itemCount },
                 hasMore = { model.recommended.value.canAppend() },

@@ -23,6 +23,11 @@
         <item name="colorSecondary">@color/accent</item>
     </style>
 
+    <style name="NavigationRailLabel">
+        <item name="android:textSize">@dimen/sp_12</item>
+        <item name="android:fontFamily">sans</item>
+    </style>
+
     <style name="MineActionRow">
         <item name="android:layout_width">match_parent</item>
         <item name="android:layout_height">64dp</item>

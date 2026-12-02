@@ -15,6 +15,7 @@ import com.aiyifan.app.R
 import com.aiyifan.app.core.data.AppGraph
 import com.aiyifan.app.core.model.ShortDramaCategory
 import com.aiyifan.app.core.ui.ChipAppearanceResolver
+import com.aiyifan.app.core.ui.fitGridSpansToWidth
 import com.aiyifan.app.databinding.FragmentShortDramaBinding
 import com.aiyifan.app.feature.video.VideoPlayerActivity
 import com.bumptech.glide.Glide
@@ -45,6 +46,7 @@ class ShortDramaFragment : Fragment() {
         }
         val layout = GridLayoutManager(requireContext(), 2)
         ui.dramaRecycler.layoutManager = layout
+        ui.dramaRecycler.fitGridSpansToWidth(layout, R.dimen.home_video_card_min_width, minSpans = 2, maxSpans = 6)
         ui.dramaRecycler.adapter = adapter
         ui.dramaRecycler.addOnScrollListener(object : RecyclerView.OnScrollListener() {
             override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
@@ -52,6 +54,8 @@ class ShortDramaFragment : Fragment() {
             }
         })
         ui.dramaRefresh.setOnRefreshListener { refreshRequired = true; load(refresh = true) }
+        // 只有列表真正到顶才允许下拉刷新，否则手势会先被刷新容器吃掉，顶部栏收不回去
+        ui.dramaRefresh.setOnChildScrollUpCallback { _, _ -> ui.dramaRecycler.canScrollVertically(-1) }
         ui.dramaStatus.setOnClickListener { if (failed) load() }
         renderCategories()
         loadCategories()

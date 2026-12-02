@@ -56,7 +56,7 @@ class HeaderSlideshowDeviceTest {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             scenario.onActivity {
                 it.window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-                it.findViewById<TabLayout>(R.id.bottomTabs).getTabAt(MainActivity.TAB_MINE)!!.select()
+                it.selectDestination(MainActivity.Destination.MINE)
             }
             awaitImage(scenario)
             scenario.onActivity {
@@ -100,7 +100,7 @@ class HeaderSlideshowDeviceTest {
             SystemClock.sleep(5500)
             scenario.onActivity {
                 assertEquals(index, state(it).index)
-                it.findViewById<TabLayout>(R.id.bottomTabs).getTabAt(MainActivity.TAB_MINE)!!.select()
+                it.selectDestination(MainActivity.Destination.MINE)
             }
             awaitImage(scenario)
             scenario.onActivity { it.findViewById<ImageButton>(R.id.headerPlayback).performClick() }
@@ -130,7 +130,7 @@ class HeaderSlideshowDeviceTest {
         val gallery = android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             scenario.onActivity {
-                it.findViewById<TabLayout>(R.id.bottomTabs).getTabAt(MainActivity.TAB_MINE)!!.select()
+                it.selectDestination(MainActivity.Destination.MINE)
             }
             val deadline = SystemClock.uptimeMillis() + 20_000
             var selected: String? = null
@@ -233,14 +233,14 @@ class HeaderSlideshowDeviceTest {
         registry.replace(GlideUrl::class.java, InputStream::class.java, blockedOrigin)
         try {
             ActivityScenario.launch(MainActivity::class.java).use { scenario ->
-                scenario.onActivity { it.findViewById<TabLayout>(R.id.bottomTabs).getTabAt(MainActivity.TAB_MINE)!!.select() }
+                scenario.onActivity { it.selectDestination(MainActivity.Destination.MINE) }
                 awaitHeader(scenario) { state(it).snapshot().pool.size == 3 && HeaderImageSource.isLocal(HeaderImageSource.allNames[state(it).index]) }
                 assertEquals(2, failures.get())
                 registry.replace(GlideUrl::class.java, InputStream::class.java, defaultFactory)
                 scenario.onActivity {
                     val tabs = it.findViewById<TabLayout>(R.id.bottomTabs)
                     tabs.getTabAt(0)!!.select()
-                    tabs.getTabAt(MainActivity.TAB_MINE)!!.select()
+                    it.selectDestination(MainActivity.Destination.MINE)
                 }
                 awaitHeader(scenario) { state(it).snapshot().pool.size == 188 && !HeaderImageSource.isLocal(HeaderImageSource.allNames[state(it).index]) }
             }
@@ -270,7 +270,7 @@ class HeaderSlideshowDeviceTest {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             scenario.onActivity {
                 it.window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-                it.findViewById<TabLayout>(R.id.bottomTabs).getTabAt(MainActivity.TAB_MINE)!!.select()
+                it.selectDestination(MainActivity.Destination.MINE)
             }
             awaitImage(scenario)
             var previous = -1

@@ -122,7 +122,7 @@ class HeaderGestureDeviceTest {
 
     @Test fun bidirectionalSwipeWhilePausedAndExpandedStateSurviveRecreation() {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
-            scenario.onActivity { it.findViewById<TabLayout>(R.id.bottomTabs).getTabAt(MainActivity.TAB_MINE)!!.select() }
+            scenario.onActivity { it.selectDestination(MainActivity.Destination.MINE) }
             await(scenario) { it.findViewById<ImageButton>(R.id.headerExpand).isEnabled }
             scenario.onActivity { it.findViewById<ImageButton>(R.id.headerPlayback).performClick() }
             var initial = -1
@@ -160,7 +160,7 @@ class HeaderGestureDeviceTest {
 
     @Test fun repeatedCancelledGesturesDoNotChangeImageOrExpandedState() {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
-            scenario.onActivity { it.findViewById<TabLayout>(R.id.bottomTabs).getTabAt(MainActivity.TAB_MINE)!!.select() }
+            scenario.onActivity { it.selectDestination(MainActivity.Destination.MINE) }
             await(scenario) { it.findViewById<ImageButton>(R.id.headerExpand).isEnabled }
             scenario.onActivity { it.findViewById<ImageButton>(R.id.headerPlayback).performClick() }
             var initial = -1

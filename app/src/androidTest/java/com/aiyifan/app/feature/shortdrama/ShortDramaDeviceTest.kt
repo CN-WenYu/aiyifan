@@ -41,7 +41,7 @@ class ShortDramaDeviceTest {
                     listOf("首页", "短剧", "下载", "我的")
                 }
                 assertEquals(expected, (0 until tabs.tabCount).map { tabs.getTabAt(it)?.text.toString() })
-                tabs.getTabAt(MainActivity.TAB_MINE)!!.select()
+                activity.selectDestination(MainActivity.Destination.MINE)
                 activity.supportFragmentManager.executePendingTransactions()
                 val rows = activity.findViewById<android.view.ViewGroup>(R.id.contentGroup)
                 assertFalse((0 until rows.childCount).any {
@@ -51,7 +51,7 @@ class ShortDramaDeviceTest {
             screenshot("mine-without-local-entry")
             scenario.recreate()
             scenario.onActivity {
-                assertEquals(MainActivity.TAB_MINE, it.findViewById<TabLayout>(R.id.bottomTabs).selectedTabPosition)
+                assertEquals(MainActivity.Destination.MINE, it.activeDestination)
             }
         }
     }

@@ -278,7 +278,7 @@ class OfflineDownloadDeviceTest {
             }
             assertEquals("Offline playback must not make HTTP requests", requestsBeforeOffline, server.requests.size)
             ActivityScenario.launch(MainActivity::class.java).use { scenario ->
-                scenario.onActivity { it.findViewById<TabLayout>(R.id.bottomTabs).getTabAt(MainActivity.TAB_DOWNLOADS)!!.select() }
+                scenario.onActivity { it.selectDestination(MainActivity.Destination.DOWNLOADS) }
                 await {
                     var rendered = false
                     scenario.onActivity {

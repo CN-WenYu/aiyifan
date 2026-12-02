@@ -69,4 +69,16 @@
     <dimen name="dialog_action_radius">14dp</dimen>
 
     <dimen name="mine_header_height">280dp</dimen>
+
+    <!-- 网格条目最小宽度：列数由可用宽度换算，保证手机上列数与既有排版一致 -->
+    <dimen name="home_video_card_min_width">160dp</dimen>
+    <!-- 导航页可用宽度 = 屏宽 - 固定 rail 100dp；156dp 使 412dp 及以上手机仍为 2 列 -->
+    <dimen name="navigation_tag_min_width">156dp</dimen>
+    <!-- 两个弹层的内边距与条目布局不同，各自沿用改动前的临界值以保持手机端列数不变 -->
+    <dimen name="download_episode_min_width">86dp</dimen>
+    <dimen name="download_selection_episode_min_width">82dp</dimen>
+
+    <!-- 平板：主内容最大宽度，避免条目在大屏上被过度拉伸 -->
+    <dimen name="content_max_width">960dp</dimen>
+    <dimen name="navigation_rail_width">88dp</dimen>
 </resources>
