@@ -42,7 +42,7 @@ class HeaderFullScreenDeviceTest {
         AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_NO)
         try {
             ActivityScenario.launch(MainActivity::class.java).use { scenario ->
-                scenario.onActivity { it.findViewById<TabLayout>(R.id.bottomTabs).getTabAt(MainActivity.TAB_MINE)!!.select() }
+                scenario.onActivity { it.selectDestination(MainActivity.Destination.MINE) }
                 waitFor(scenario) { it.findViewById<ImageButton>(R.id.headerExpand).isEnabled }
                 scenario.onActivity {
                     val decor = it.window.decorView

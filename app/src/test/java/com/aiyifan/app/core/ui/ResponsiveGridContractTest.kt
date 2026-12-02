@@ -22,7 +22,11 @@ class ResponsiveGridContractTest {
             val source = sourceFile(path)
             val call = source.lineSequence().firstOrNull { it.contains("fitGridSpansToWidth(") }
             assertTrue("$path 未调用 fitGridSpansToWidth", call != null)
-            assertTrue("$path 未传 minSpans = 2，窄屏会退化成单列", call!!.contains("minSpans = 2"))
+            // 容忍 `minSpans=2` 等不同空格写法，只校验参数确实传入
+            assertTrue(
+                "$path 未传 minSpans = 2，窄屏会退化成单列",
+                Regex("""minSpans\s*=\s*2""").containsMatchIn(call!!),
+            )
         }
     }
 

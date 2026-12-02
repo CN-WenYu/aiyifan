@@ -19,6 +19,7 @@ internal object HeaderExpansionSize {
         maxOf(collapsedHeight, (windowHeight.toLong() * 4 / 5).toInt())
 
     // 分子分母分开定义：`2L / 5` 会被当作整数除法直接得 0
+    // 取 2/5 是因为横屏时头部一旦超过窗口高度的四成，下方内容区就不够一屏可见
     private const val COLLAPSED_WINDOW_NUMERATOR = 2L
     private const val COLLAPSED_WINDOW_DENOMINATOR = 5L
 }

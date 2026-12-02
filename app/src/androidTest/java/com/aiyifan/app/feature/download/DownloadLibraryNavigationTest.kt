@@ -88,7 +88,7 @@ class DownloadLibraryNavigationTest {
                     }
                     throw AssertionError("Timed out waiting for $stage")
                 }
-                scenario.onActivity { it.findViewById<TabLayout>(R.id.bottomTabs).getTabAt(MainActivity.TAB_DOWNLOADS)!!.select() }
+                scenario.onActivity { it.selectDestination(MainActivity.Destination.DOWNLOADS) }
                 awaitUi("film card") { it.findViewById<RecyclerView>(R.id.films).findViewHolderForAdapterPosition(0) != null }
                 scenario.onActivity { it.findViewById<RecyclerView>(R.id.films).findViewHolderForAdapterPosition(0)!!.itemView.performClick() }
                 awaitUi("episode grid") { sheetView<RecyclerView>(R.id.episodes)?.childCount?.let { it > 0 } == true }
@@ -182,7 +182,7 @@ class DownloadLibraryNavigationTest {
         StartupSession.mode = AppMode.ONLINE
         try {
             ActivityScenario.launch(MainActivity::class.java).use { mine ->
-                mine.onActivity { it.findViewById<TabLayout>(R.id.bottomTabs).getTabAt(MainActivity.TAB_MINE)!!.select() }
+                mine.onActivity { it.selectDestination(MainActivity.Destination.MINE) }
                 instrumentation.waitForIdleSync()
                 val repo = AppGraph.downloadRepository
                 val previousCount = repo.parallelDownloads
@@ -221,7 +221,7 @@ class DownloadLibraryNavigationTest {
                         clickDialogChoice("3 个")
                     }
                     ActivityScenario.launch(MainActivity::class.java).use { reopened ->
-                        reopened.onActivity { it.findViewById<TabLayout>(R.id.bottomTabs).getTabAt(MainActivity.TAB_MINE)!!.select() }
+                        reopened.onActivity { it.selectDestination(MainActivity.Destination.MINE) }
                         instrumentation.waitForIdleSync()
                         reopened.onActivity {
                             assertTrue(it.findViewById<TextView>(R.id.downloadCountValue).text == "3 个")
@@ -276,7 +276,7 @@ class DownloadLibraryNavigationTest {
                     }
                     assertTrue("Expected queue=$queue, completed=$completed", matches)
                 }
-                scenario.onActivity { it.findViewById<TabLayout>(R.id.bottomTabs).getTabAt(MainActivity.TAB_DOWNLOADS)!!.select() }
+                scenario.onActivity { it.selectDestination(MainActivity.Destination.DOWNLOADS) }
                 awaitScene(false, 0)
                 record(0, false)
                 record(1, false)

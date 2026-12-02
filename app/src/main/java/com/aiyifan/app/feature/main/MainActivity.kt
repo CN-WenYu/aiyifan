@@ -87,7 +87,13 @@ class MainActivity : AppCompatActivity() {
         ViewCompat.requestApplyInsets(window.decorView)
     }
 
-    private fun isCompactLayout(): Boolean = binding.navigationRail == null
+    /**
+     * 与 layout-w600dp 使用同一判据：可用宽度 >= 600dp 走侧边导航。
+     * 不用 binding 是否为空来推断，避免布局目录调整后与判断逻辑脱节；
+     * 同时以 navigationRail 是否存在兜底，防止两者短暂不一致时取到空引用。
+     */
+    private fun isCompactLayout(): Boolean =
+        resources.configuration.screenWidthDp < 600 || binding.navigationRail == null
 
     private fun setupBottomTabs(initialDestination: Destination) {
         binding.bottomTabs.applySystemBarsPadding(left = true, right = true, bottom = true, growHeight = true)
@@ -134,12 +140,6 @@ class MainActivity : AppCompatActivity() {
         renderRailSelection(initialDestination)
     }
 
-    private fun selectDestination(destination: Destination) {
-        renderRailSelection(destination)
-        show(fragmentFor(destination))
-        ViewCompat.requestApplyInsets(window.decorView)
-    }
-
     private fun renderRailSelection(selected: Destination) {
         selectedDestination = selected
         navRailViews.forEach { (destination, item) ->
@@ -169,8 +169,8 @@ class MainActivity : AppCompatActivity() {
         container.post { resizeContent(container) }
         // 清单未声明 configChanges，旋转与分屏会重建 Activity；
         // 但相邻大屏窗口调整只触发布局，这里监听容器宽度兜住
-        (container.parent as? android.view.View)?.addOnLayoutChangeListener { view, left, _, right, _, oldLeft, _, oldRight, _ ->
-            if (right - left != oldRight - oldLeft) resizeContent(container)
+        (container.parent as? android.view.View)?.addOnLayoutChangeListener { _, _, _, right, _, _, _, oldRight, _ ->
+            if (right != oldRight) resizeContent(container)
         }
     }
 
@@ -241,8 +241,23 @@ class MainActivity : AppCompatActivity() {
     }
 
     fun selectHome() {
-        if (isCompactLayout()) binding.bottomTabs.getTabAt(0)?.select()
-        else selectDestination(Destination.HOME)
+        selectDestination(Destination.HOME)
+    }
+
+    /**
+     * 选中指定目的地。底部导航与侧边导航走同一条路径，
+     * 调用方因此不必关心当前是哪种布局形态。
+     */
+    internal fun selectDestination(destination: Destination) {
+        if (isCompactLayout()) {
+            destinations.indexOf(destination)
+                .takeIf { it >= 0 }
+                ?.let { binding.bottomTabs.getTabAt(it)?.select() }
+        } else {
+            renderRailSelection(destination)
+            show(fragmentFor(destination))
+            ViewCompat.requestApplyInsets(window.decorView)
+        }
     }
 
     /** 当前选中的目的地；底部导航与侧边导航共用这一状态。 */
@@ -253,7 +268,10 @@ class MainActivity : AppCompatActivity() {
             selectedDestination
         }
 
-    private enum class Destination(val label: Int, val fragmentType: Class<out Fragment>) {
+    /** 供测试断言当前目的地，不依赖底部导航的索引。 */
+    internal val activeDestination: Destination get() = currentDestination
+
+    internal enum class Destination(val label: Int, val fragmentType: Class<out Fragment>) {
         HOME(R.string.tab_home, HomeFragment::class.java),
         SHORT_DRAMA(R.string.tab_short_drama, ShortDramaFragment::class.java),
         ANIME(R.string.anime_entry, AnimeExploreFragment::class.java),
@@ -264,8 +282,6 @@ class MainActivity : AppCompatActivity() {
     companion object {
         private val legacyDestinations = Destination.entries.filter { it != Destination.ANIME }
         private val destinations = if (BuildConfig.ANIME_ENABLED) Destination.entries else legacyDestinations
-        internal val TAB_DOWNLOADS = destinations.indexOf(Destination.DOWNLOADS)
-        internal val TAB_MINE = destinations.indexOf(Destination.MINE)
         const val KEY_SELECTED_TAB = "selected_tab"
         internal const val KEY_SELECTED_DESTINATION = "selected_destination"
         const val EXTRA_CATEGORY_ID = "categoryId"

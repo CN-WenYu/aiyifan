@@ -628,7 +628,9 @@ class VideoPlayerActivity : AppCompatActivity() {
             ?: resources.displayMetrics.widthPixels
         val byRatio = (width.toLong() * 9 / 16).toInt()
         val maxByWindow = (resources.displayMetrics.heightPixels * 0.5f).toInt()
-        return byRatio.coerceAtMost(maxByWindow).coerceAtLeast(dpToPx(NORMAL_PLAYER_HEIGHT_DP / 2))
+        // 下限同样受窗口上限约束，否则极矮的窗口里下限会反过来超过上限
+        val minHeight = minOf(dpToPx(NORMAL_PLAYER_HEIGHT_DP / 2), maxByWindow)
+        return byRatio.coerceAtMost(maxByWindow).coerceAtLeast(minHeight)
     }
 
     private fun resetFullscreenLock() {
