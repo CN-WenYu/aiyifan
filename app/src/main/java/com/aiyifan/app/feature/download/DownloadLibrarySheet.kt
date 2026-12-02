@@ -15,6 +15,7 @@ import com.aiyifan.app.core.model.Episode
 import com.aiyifan.app.core.model.VideoDetail
 import com.aiyifan.app.core.model.WatchHistory
 import com.aiyifan.app.core.ui.createAppBottomSheet
+import com.aiyifan.app.core.ui.fitGridSpansToWidth
 import com.aiyifan.app.core.ui.setAppSheetContent
 import com.aiyifan.app.core.ui.setupPageSystemBars
 import com.aiyifan.app.core.ui.showDestructiveConfirmation
@@ -60,10 +61,7 @@ internal class DownloadLibrarySheet(
         binding.episodes.layoutManager = grid
         binding.episodes.adapter = adapter
         binding.episodes.itemAnimator = null
-        binding.episodes.addOnLayoutChangeListener { view, _, _, _, _, _, _, _, _ ->
-            val columns = ((view.width - view.paddingLeft - view.paddingRight) / activity.dp(86)).coerceIn(2, 6)
-            if (grid.spanCount != columns) grid.spanCount = columns
-        }
+        binding.episodes.fitGridSpansToWidth(grid, R.dimen.download_episode_min_width, minSpans = 2, maxSpans = 6)
         binding.selectAllButton.setOnClickListener {
             val ids = selectableIds()
             if (ids.isEmpty()) return@setOnClickListener

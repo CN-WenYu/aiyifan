@@ -14,6 +14,7 @@ import com.aiyifan.app.R
 import com.aiyifan.app.core.data.AppGraph
 import com.aiyifan.app.core.data.remote.NavigationChannel
 import com.aiyifan.app.core.ui.applySystemBarsPadding
+import com.aiyifan.app.core.ui.fitGridSpansToWidth
 import com.aiyifan.app.core.ui.setupEdgeToEdge
 import com.aiyifan.app.databinding.ActivityNavigationBinding
 import kotlinx.coroutines.CancellationException
@@ -49,7 +50,9 @@ class NavigationActivity : AppCompatActivity() {
         railAdapter = NavigationCategoryAdapter(rail = true) { selectChannel(it) }
         binding.navigationRailRecycler.layoutManager = LinearLayoutManager(this)
         binding.navigationRailRecycler.adapter = railAdapter
-        binding.navigationRecycler.layoutManager = GridLayoutManager(this, 2)
+        val tagGrid = GridLayoutManager(this, 2)
+        binding.navigationRecycler.layoutManager = tagGrid
+        binding.navigationRecycler.fitGridSpansToWidth(tagGrid, R.dimen.navigation_tag_min_width, maxSpans = 6)
         binding.navigationRecycler.adapter = tagsAdapter
         binding.navigationRetryButton.setOnClickListener { loadCategories() }
         loadCategories()

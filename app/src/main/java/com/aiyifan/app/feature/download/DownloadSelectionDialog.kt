@@ -19,6 +19,7 @@ import com.aiyifan.app.core.data.AppGraph
 import com.aiyifan.app.core.model.VideoDetail
 import com.aiyifan.app.core.model.Episode
 import com.aiyifan.app.core.ui.createAppBottomSheet
+import com.aiyifan.app.core.ui.fitGridSpansToWidth
 import com.aiyifan.app.core.ui.setAppSheetContent
 import com.aiyifan.app.core.ui.setupPageSystemBars
 import com.aiyifan.app.databinding.SheetDownloadSelectionBinding
@@ -62,7 +63,6 @@ object DownloadSelectionDialog {
         @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
         fun show(): BottomSheetDialog {
             dialog.setAppSheetContent(binding.root)
-            val density = activity.resources.displayMetrics.density
             val windowHeight = activity.window.decorView.height.takeIf { it > 0 }
                 ?: activity.resources.displayMetrics.heightPixels
             val landscape = activity.resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
@@ -74,10 +74,7 @@ object DownloadSelectionDialog {
             binding.episodes.layoutManager = grid
             binding.episodes.adapter = adapter
             binding.episodes.itemAnimator = null
-            binding.episodes.addOnLayoutChangeListener { view, _, _, _, _, _, _, _, _ ->
-                val columns = ((view.width - view.paddingLeft - view.paddingRight) / (82 * density)).toInt().coerceIn(2, 6)
-                if (grid.spanCount != columns) grid.spanCount = columns
-            }
+            binding.episodes.fitGridSpansToWidth(grid, R.dimen.download_selection_episode_min_width, minSpans = 2, maxSpans = 6)
             binding.closeButton.setOnClickListener { dialog.dismiss() }
             binding.selectAllButton.setOnClickListener {
                 val available = detail.episodes.map { it.episodeKey }.filter { it !in existing }

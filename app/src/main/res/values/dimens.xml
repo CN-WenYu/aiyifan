@@ -69,4 +69,10 @@
     <dimen name="dialog_action_radius">14dp</dimen>
 
     <dimen name="mine_header_height">280dp</dimen>
+
+    <!-- 网格条目最小宽度：列数由可用宽度换算，保证手机上列数与既有排版一致 -->
+    <dimen name="home_video_card_min_width">160dp</dimen>
+    <dimen name="navigation_tag_min_width">104dp</dimen>
+    <dimen name="download_episode_min_width">86dp</dimen>
+    <dimen name="download_selection_episode_min_width">82dp</dimen>
 </resources>

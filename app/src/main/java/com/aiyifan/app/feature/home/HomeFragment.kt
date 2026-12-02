@@ -25,6 +25,7 @@ import com.aiyifan.app.core.data.AppGraph
 import com.aiyifan.app.core.model.Category
 import com.aiyifan.app.core.model.VideoSummary
 import com.aiyifan.app.core.ui.ChipAppearanceResolver
+import com.aiyifan.app.core.ui.fitGridSpansToWidth
 import com.aiyifan.app.databinding.FragmentHomeBinding
 import com.aiyifan.app.feature.history.HistoryActivity
 import com.aiyifan.app.feature.search.SearchActivity
@@ -78,17 +79,21 @@ class HomeFragment : Fragment() {
             onAll = { startActivity(Intent(requireContext(), HistoryActivity::class.java)) },
         )
         statusAdapter = HomeStatusAdapter { loadHome(forceRefresh = true) }
-        binding.videoRecycler.layoutManager = GridLayoutManager(requireContext(), 2).apply {
-            spanSizeLookup = object : GridLayoutManager.SpanSizeLookup() {
-                override fun getSpanSize(position: Int): Int =
-                    when {
-                        position < bannerAdapter.itemCount -> 2
-                        position < bannerAdapter.itemCount + continueAdapter.itemCount -> 2
-                        position < bannerAdapter.itemCount + continueAdapter.itemCount + statusAdapter.itemCount -> 2
-                        else -> adapter.spanSizeAt(position - bannerAdapter.itemCount - continueAdapter.itemCount - statusAdapter.itemCount)
-                    }
-            }
+        val grid = GridLayoutManager(requireContext(), 2)
+        grid.spanSizeLookup = object : GridLayoutManager.SpanSizeLookup() {
+            override fun getSpanSize(position: Int): Int =
+                when {
+                    position < bannerAdapter.itemCount -> grid.spanCount
+                    position < bannerAdapter.itemCount + continueAdapter.itemCount -> grid.spanCount
+                    position < bannerAdapter.itemCount + continueAdapter.itemCount + statusAdapter.itemCount -> grid.spanCount
+                    else -> adapter.spanSizeAt(
+                        position - bannerAdapter.itemCount - continueAdapter.itemCount - statusAdapter.itemCount,
+                        grid.spanCount,
+                    )
+                }
         }
+        binding.videoRecycler.layoutManager = grid
+        binding.videoRecycler.fitGridSpansToWidth(grid, R.dimen.home_video_card_min_width, maxSpans = 6)
         binding.videoRecycler.adapter = ConcatAdapter(bannerAdapter, continueAdapter, statusAdapter, adapter)
         refreshContinueWatching()
         binding.homeRefresh.setColorSchemeResources(R.color.accent)
