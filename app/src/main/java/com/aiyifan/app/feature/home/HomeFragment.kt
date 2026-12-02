@@ -93,7 +93,7 @@ class HomeFragment : Fragment() {
                 }
         }
         binding.videoRecycler.layoutManager = grid
-        binding.videoRecycler.fitGridSpansToWidth(grid, R.dimen.home_video_card_min_width, maxSpans = 6)
+        binding.videoRecycler.fitGridSpansToWidth(grid, R.dimen.home_video_card_min_width, minSpans = 2, maxSpans = 6)
         binding.videoRecycler.adapter = ConcatAdapter(bannerAdapter, continueAdapter, statusAdapter, adapter)
         refreshContinueWatching()
         binding.homeRefresh.setColorSchemeResources(R.color.accent)

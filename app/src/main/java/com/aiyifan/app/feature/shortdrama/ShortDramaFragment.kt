@@ -46,7 +46,7 @@ class ShortDramaFragment : Fragment() {
         }
         val layout = GridLayoutManager(requireContext(), 2)
         ui.dramaRecycler.layoutManager = layout
-        ui.dramaRecycler.fitGridSpansToWidth(layout, R.dimen.home_video_card_min_width, maxSpans = 6)
+        ui.dramaRecycler.fitGridSpansToWidth(layout, R.dimen.home_video_card_min_width, minSpans = 2, maxSpans = 6)
         ui.dramaRecycler.adapter = adapter
         ui.dramaRecycler.addOnScrollListener(object : RecyclerView.OnScrollListener() {
             override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {

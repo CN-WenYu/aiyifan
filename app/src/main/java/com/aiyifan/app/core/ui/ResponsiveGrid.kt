@@ -7,7 +7,7 @@ import androidx.recyclerview.widget.RecyclerView
 /**
  * 按可用宽度换算网格列数，保证条目宽度不低于 [minItemWidthPx]。
  *
- * 列数被限制在 [[minSpans], [maxSpans]] 内：下限用于锁住手机端既有排版，
+ * 结果被限制在 [minSpans]、[maxSpans] 之间：下限用于锁住手机端既有排版，
  * 上限避免平板上出现过度细碎的列。
  */
 internal fun gridSpansFor(
@@ -23,10 +23,10 @@ internal fun gridSpansFor(
 }
 
 /**
- * 让 [grid] 的列数随 RecyclerView 实际内容宽度变化，使同一套布局在手机与平板上都能铺满。
+ * 让 [grid] 的列数随 RecyclerView 宽度变化，使同一套布局在手机与平板上都能铺满。
  *
- * 使用内边距而非 View 外沿宽度：列表项宽度由内容区决定，`clipToPadding=false` 时
- * 内边距仍会占据布局宽度。
+ * 宽度只扣除 RecyclerView 自身的 padding，不含条目自身的 layout_margin 与分隔线；
+ * 需要在这部分空间上守恒时，由调用方通过 [minSpans] 兜底。
  */
 internal fun RecyclerView.fitGridSpansToWidth(
     grid: GridLayoutManager,

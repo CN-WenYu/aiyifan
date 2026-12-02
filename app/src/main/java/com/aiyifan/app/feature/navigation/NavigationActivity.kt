@@ -52,7 +52,7 @@ class NavigationActivity : AppCompatActivity() {
         binding.navigationRailRecycler.adapter = railAdapter
         val tagGrid = GridLayoutManager(this, 2)
         binding.navigationRecycler.layoutManager = tagGrid
-        binding.navigationRecycler.fitGridSpansToWidth(tagGrid, R.dimen.navigation_tag_min_width, maxSpans = 6)
+        binding.navigationRecycler.fitGridSpansToWidth(tagGrid, R.dimen.navigation_tag_min_width, minSpans = 2, maxSpans = 6)
         binding.navigationRecycler.adapter = tagsAdapter
         binding.navigationRetryButton.setOnClickListener { loadCategories() }
         loadCategories()
