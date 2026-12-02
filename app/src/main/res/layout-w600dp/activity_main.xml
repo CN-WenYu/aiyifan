@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  宽屏形态（可用宽度 >= 600dp，含手机横屏与平板）：
+  左侧是可滚动的目的地列表，右侧是限宽居中的内容区。
+
+  这里不使用 NavigationRailView：它的图标与文字间距写死在内部 item 布局里，
+  且不支持滚动，屏幕较矮时末项会被裁掉。
+-->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/bg_page"
+    android:orientation="horizontal">
+
+    <ScrollView
+        android:id="@+id/navigationRailScroll"
+        android:layout_width="@dimen/navigation_rail_width"
+        android:layout_height="match_parent"
+        android:background="@color/page_bg"
+        android:fillViewport="true"
+        android:scrollbars="none">
+
+        <LinearLayout
+            android:id="@+id/navigationRail"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:paddingTop="@dimen/dp_8"
+            android:paddingBottom="@dimen/dp_8" />
+    </ScrollView>
+
+    <View
+        android:layout_width="@dimen/dp_1"
+        android:layout_height="match_parent"
+        android:background="@color/outline" />
+
+    <FrameLayout
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
+        android:layout_weight="1">
+
+        <!-- 宽度由 MainActivity 按 content_max_width 计算并居中，避免固定宽度在窄屏溢出 -->
+        <FrameLayout
+            android:id="@+id/fragmentContainer"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:layout_gravity="center_horizontal" />
+
+        <!-- 手机布局底部导航的占位，宽屏下始终隐藏，保证 MainActivity 共用同一套代码与测试 -->
+        <com.google.android.material.tabs.TabLayout
+            android:id="@+id/bottomTabs"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:visibility="gone" />
+    </FrameLayout>
+</LinearLayout>

@@ -35,29 +35,23 @@
         <service android:name="androidx.media3.exoplayer.scheduler.PlatformScheduler$PlatformSchedulerService" android:exported="true" android:permission="android.permission.BIND_JOB_SERVICE" />
         <activity
             android:name=".feature.auth.LoginActivity"
-            android:exported="false"
-            android:screenOrientation="portrait" />
+            android:exported="false" />
         <activity
             android:name=".feature.collection.CollectionActivity"
-            android:exported="false"
-            android:screenOrientation="portrait" />
+            android:exported="false" />
         <activity
             android:name=".feature.history.HistoryActivity"
-            android:exported="false"
-            android:screenOrientation="portrait" />
+            android:exported="false" />
         <activity
             android:name=".feature.hot.HotActivity"
-            android:exported="false"
-            android:screenOrientation="portrait" />
+            android:exported="false" />
         <activity
             android:name=".feature.localmedia.LocalMediaActivity"
-            android:exported="false"
-            android:screenOrientation="portrait" />
+            android:exported="false" />
         <activity android:name=".feature.navigation.NavigationResultsActivity" android:exported="false" />
         <activity
             android:name=".feature.navigation.NavigationActivity"
-            android:exported="false"
-            android:screenOrientation="portrait" />
+            android:exported="false" />
         <activity
             android:name=".feature.localmedia.LocalVideoPlayerActivity"
             android:configChanges="keyboardHidden|orientation|screenSize|smallestScreenSize"
@@ -66,8 +60,7 @@
         <activity android:name=".feature.anime.AnimeBrowseActivity" android:exported="false" />
         <activity
             android:name=".feature.search.SearchActivity"
-            android:exported="false"
-            android:screenOrientation="portrait" />
+            android:exported="false" />
         <activity
             android:name=".feature.video.VideoPlayerActivity"
             android:configChanges="keyboardHidden|orientation|screenSize|smallestScreenSize"
@@ -83,8 +76,7 @@
             android:theme="@style/Theme.Aiyifan.HeaderImage" />
         <activity
             android:name=".feature.main.MainActivity"
-            android:exported="false"
-            android:screenOrientation="portrait" />
+            android:exported="false" />
         <activity
             android:name=".feature.startup.StartupActivity"
             android:exported="true"
