@@ -54,6 +54,8 @@ class ShortDramaFragment : Fragment() {
             }
         })
         ui.dramaRefresh.setOnRefreshListener { refreshRequired = true; load(refresh = true) }
+        // 只有列表真正到顶才允许下拉刷新，否则手势会先被刷新容器吃掉，顶部栏收不回去
+        ui.dramaRefresh.setOnChildScrollUpCallback { _, _ -> ui.dramaRecycler.canScrollVertically(-1) }
         ui.dramaStatus.setOnClickListener { if (failed) load() }
         renderCategories()
         loadCategories()

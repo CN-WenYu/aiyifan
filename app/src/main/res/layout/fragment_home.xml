@@ -1,27 +1,60 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="match_parent" android:background="@drawable/bg_page" android:orientation="vertical">
+<!--
+  顶部搜索栏与分类栏共用 AppBarLayout，随列表一起上滑移出屏幕、下滑立即回位。
+  用布局滚动而不是压缩高度：压缩只会让卡片盖住头部，整体位移才是真正的「顶上去」。
+-->
+<androidx.coordinatorlayout.widget.CoordinatorLayout
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/bg_page">
 
-    <LinearLayout android:layout_width="match_parent" android:layout_height="@dimen/dp_60" android:gravity="center_vertical" android:orientation="horizontal" android:paddingStart="@dimen/dp_16" android:paddingEnd="@dimen/dp_16">
+    <com.google.android.material.appbar.AppBarLayout
+        android:id="@+id/homeAppBar"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="@drawable/bg_page"
+        app:elevation="0dp"
+        app:layout_scrollFlags="scroll|enterAlways|snap">
 
-        <TextView android:layout_width="@dimen/dp_44" android:layout_height="@dimen/dp_44" android:gravity="center" android:text="@string/hardcoded_text_033" android:textColor="@color/accent" android:textSize="@dimen/sp_22" android:textStyle="bold" />
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="@dimen/dp_60"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="@dimen/dp_16"
+            android:paddingEnd="@dimen/dp_16"
+            app:layout_scrollFlags="scroll|enterAlways|snap">
 
-        <TextView android:id="@+id/searchBox" android:layout_width="@dimen/dp_0" android:layout_height="@dimen/dp_34" android:layout_marginStart="@dimen/dp_8" android:layout_weight="1" android:background="@drawable/bg_search" android:gravity="center_vertical" android:paddingStart="@dimen/dp_14" android:text="@string/hardcoded_text_034" android:textColor="@color/text_secondary" android:textSize="@dimen/sp_14" />
+            <TextView android:layout_width="@dimen/dp_44" android:layout_height="@dimen/dp_44" android:gravity="center" android:text="@string/hardcoded_text_033" android:textColor="@color/accent" android:textSize="@dimen/sp_22" android:textStyle="bold" />
 
-        <TextView android:id="@+id/historyButton" android:layout_width="@dimen/dp_52" android:layout_height="match_parent" android:gravity="center" android:text="@string/hardcoded_text_035" android:textColor="@color/text_primary" android:textSize="@dimen/sp_13" />
+            <TextView android:id="@+id/searchBox" android:layout_width="@dimen/dp_0" android:layout_height="@dimen/dp_34" android:layout_marginStart="@dimen/dp_8" android:layout_weight="1" android:background="@drawable/bg_search" android:gravity="center_vertical" android:paddingStart="@dimen/dp_14" android:text="@string/hardcoded_text_034" android:textColor="@color/text_secondary" android:textSize="@dimen/sp_14" />
 
+            <TextView android:id="@+id/historyButton" android:layout_width="@dimen/dp_52" android:layout_height="match_parent" android:gravity="center" android:text="@string/hardcoded_text_035" android:textColor="@color/text_primary" android:textSize="@dimen/sp_13" />
+        </LinearLayout>
 
-    </LinearLayout>
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="@dimen/dp_48"
+            android:orientation="horizontal"
+            app:layout_scrollFlags="scroll|enterAlways|snap">
 
-    <LinearLayout android:layout_width="match_parent" android:layout_height="@dimen/dp_48" android:orientation="horizontal">
-    <HorizontalScrollView android:layout_width="0dp" android:layout_weight="1" android:layout_height="@dimen/dp_48" android:overScrollMode="never" android:scrollbars="none">
+            <HorizontalScrollView android:layout_width="0dp" android:layout_weight="1" android:layout_height="@dimen/dp_48" android:overScrollMode="never" android:scrollbars="none">
 
-        <LinearLayout android:id="@+id/categoryContainer" android:layout_width="wrap_content" android:layout_height="match_parent" android:gravity="center_vertical" android:orientation="horizontal" android:paddingStart="@dimen/dp_12" android:paddingEnd="@dimen/dp_12" />
-    </HorizontalScrollView>
-        <ImageButton android:id="@+id/navigationButton" android:layout_width="@dimen/dp_48" android:layout_height="match_parent" android:background="@android:color/transparent" android:contentDescription="@string/navigation_open" android:padding="@dimen/dp_12" android:src="@drawable/ic_grid" />
-    </LinearLayout>
+                <LinearLayout android:id="@+id/categoryContainer" android:layout_width="wrap_content" android:layout_height="match_parent" android:gravity="center_vertical" android:orientation="horizontal" android:paddingStart="@dimen/dp_12" android:paddingEnd="@dimen/dp_12" />
+            </HorizontalScrollView>
 
-    <androidx.swiperefreshlayout.widget.SwipeRefreshLayout android:id="@+id/homeRefresh" android:layout_width="match_parent" android:layout_height="@dimen/dp_0" android:layout_weight="1">
+            <ImageButton android:id="@+id/navigationButton" android:layout_width="@dimen/dp_48" android:layout_height="match_parent" android:background="@android:color/transparent" android:contentDescription="@string/navigation_open" android:padding="@dimen/dp_12" android:src="@drawable/ic_grid" />
+        </LinearLayout>
+    </com.google.android.material.appbar.AppBarLayout>
+
+    <androidx.swiperefreshlayout.widget.SwipeRefreshLayout
+        android:id="@+id/homeRefresh"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        app:layout_behavior="@string/appbar_scrolling_view_behavior">
 
         <androidx.recyclerview.widget.RecyclerView android:id="@+id/videoRecycler" android:layout_width="match_parent" android:layout_height="match_parent" android:clipToPadding="false" android:paddingStart="@dimen/dp_10" android:paddingTop="@dimen/dp_10" android:paddingEnd="@dimen/dp_10" android:paddingBottom="@dimen/dp_16" />
     </androidx.swiperefreshlayout.widget.SwipeRefreshLayout>
-</LinearLayout>
+</androidx.coordinatorlayout.widget.CoordinatorLayout>

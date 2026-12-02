@@ -121,6 +121,11 @@ class HomeFragment : Fragment() {
             startActivity(Intent(requireContext(), com.aiyifan.app.feature.navigation.NavigationActivity::class.java))
         }
         binding.homeRefresh.setOnRefreshListener { loadHome(forceRefresh = true) }
+        // 顶部栏可随列表滚出屏幕：只有列表真正到顶时才允许下拉刷新，
+        // 否则下拽手势会先被 SwipeRefreshLayout 吃掉，AppBarLayout 收不回去
+        binding.homeRefresh.setOnChildScrollUpCallback { _, _ ->
+            binding.videoRecycler.canScrollVertically(-1)
+        }
     }
 
     override fun onStart() {

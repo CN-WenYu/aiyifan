@@ -1,42 +1,54 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<!-- 标题栏与搜索按钮随列表上滑移出屏幕、下滑回位，与首页一致。 -->
+<androidx.coordinatorlayout.widget.CoordinatorLayout
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@drawable/bg_page"
-    android:orientation="vertical">
+    android:background="@drawable/bg_page">
 
-    <LinearLayout
+    <com.google.android.material.appbar.AppBarLayout
+        android:id="@+id/animeAppBar"
         android:layout_width="match_parent"
-        android:layout_height="@dimen/dp_56"
-        android:gravity="center_vertical"
-        android:paddingStart="@dimen/dp_16"
-        android:paddingEnd="@dimen/dp_8">
+        android:layout_height="wrap_content"
+        android:background="@drawable/bg_page"
+        app:elevation="0dp"
+        app:layout_scrollFlags="scroll|enterAlways|snap">
 
-        <TextView
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:text="@string/anime_explore_title"
-            android:textColor="@color/text_primary"
-            android:textSize="@dimen/sp_22"
-            android:textStyle="bold" />
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="@dimen/dp_56"
+            android:gravity="center_vertical"
+            android:paddingStart="@dimen/dp_16"
+            android:paddingEnd="@dimen/dp_8"
+            app:layout_scrollFlags="scroll|enterAlways|snap">
 
-        <ImageButton
-            android:id="@+id/animeSearch"
-            android:layout_width="@dimen/dp_48"
-            android:layout_height="@dimen/dp_48"
-            android:background="?attr/selectableItemBackgroundBorderless"
-            android:contentDescription="@string/anime_search_hint"
-            android:src="@drawable/ic_anime_search" />
-    </LinearLayout>
+            <TextView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="@string/anime_explore_title"
+                android:textColor="@color/text_primary"
+                android:textSize="@dimen/sp_22"
+                android:textStyle="bold" />
+
+            <ImageButton
+                android:id="@+id/animeSearch"
+                android:layout_width="@dimen/dp_48"
+                android:layout_height="@dimen/dp_48"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/anime_search_hint"
+                android:src="@drawable/ic_anime_search" />
+        </LinearLayout>
+    </com.google.android.material.appbar.AppBarLayout>
 
     <androidx.recyclerview.widget.RecyclerView
         android:id="@+id/animeExploreList"
         android:layout_width="match_parent"
-        android:layout_height="0dp"
-        android:layout_weight="1"
+        android:layout_height="match_parent"
         android:clipToPadding="false"
         android:paddingStart="@dimen/dp_10"
         android:paddingEnd="@dimen/dp_10"
-        android:paddingBottom="@dimen/dp_16" />
-</LinearLayout>
+        android:paddingBottom="@dimen/dp_16"
+        app:layout_behavior="@string/appbar_scrolling_view_behavior" />
+</androidx.coordinatorlayout.widget.CoordinatorLayout>
