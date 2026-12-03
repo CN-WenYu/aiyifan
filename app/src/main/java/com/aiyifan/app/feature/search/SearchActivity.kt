@@ -14,9 +14,12 @@ import android.view.inputmethod.EditorInfo
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.view.doOnNextLayout
 import androidx.core.view.isVisible
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.RecyclerView
 import com.aiyifan.app.BuildConfig
 import com.aiyifan.app.R
 import com.aiyifan.app.core.data.AppGraph
@@ -45,6 +48,8 @@ class SearchActivity : AppCompatActivity() {
     }
     private var suggestionJob: Job? = null
     private var searchJob: Job? = null
+    private var resultDetailsJob: Job? = null
+    private var resultDetailsLoader: SearchResultDetailsLoader? = null
     private var searchRequestVersion = 0L
     private var historyExpanded = false
     private var lastSearchKeyword = ""
@@ -74,6 +79,11 @@ class SearchActivity : AppCompatActivity() {
         }
         binding.resultRecycler.layoutManager = LinearLayoutManager(this)
         binding.resultRecycler.adapter = resultAdapter
+        binding.resultRecycler.addOnScrollListener(object : RecyclerView.OnScrollListener() {
+            override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
+                recyclerView.post { loadVisibleResultDetails() }
+            }
+        })
 
         suggestionAdapter = SearchSuggestionAdapter { suggestion ->
             binding.searchEdit.setText(suggestion.keyword)
@@ -117,6 +127,7 @@ class SearchActivity : AppCompatActivity() {
     private fun requestSuggestions(keyword: String) {
         suggestionJob?.cancel()
         searchJob?.cancel()
+        clearResultDetails()
         searchRequestVersion++
         if (keyword.isBlank()) {
             renderInitialState()
@@ -153,6 +164,7 @@ class SearchActivity : AppCompatActivity() {
         }
         suggestionJob?.cancel()
         searchJob?.cancel()
+        clearResultDetails()
         val requestVersion = ++searchRequestVersion
         lastSearchKeyword = keyword
         binding.initialScroll.isVisible = false
@@ -183,12 +195,45 @@ class SearchActivity : AppCompatActivity() {
         binding.searchStatus.isClickable = state.showRetry
         binding.resultRecycler.isVisible = state != SearchPageState.Loading
         resultAdapter.submitList(results)
+        if (state == SearchPageState.Success) {
+            resultDetailsLoader = SearchResultDetailsLoader(AppGraph.catalogRepository::getVideoDetail)
+            binding.resultRecycler.doOnNextLayout { recycler ->
+                recycler.post { loadVisibleResultDetails() }
+            }
+        }
         binding.searchStatus.text = when (state) {
             SearchPageState.Loading -> "正在搜索..."
             SearchPageState.Success -> ""
             SearchPageState.Empty -> if (anime) getString(R.string.anime_search_empty) else "没有找到相关视频"
             SearchPageState.Failure -> "搜索失败，点击重试"
         }
+    }
+
+    private fun loadVisibleResultDetails() {
+        val loader = resultDetailsLoader ?: return
+        if (resultDetailsJob?.isActive == true ||
+            !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
+        ) return
+        val recycler = binding.resultRecycler
+        if (!recycler.isShown || recycler.hasPendingAdapterUpdates()) return
+        val layout = recycler.layoutManager as LinearLayoutManager
+        resultDetailsJob = lifecycleScope.launch {
+            loader.loadVisible(
+                visibleKeys = {
+                    resultAdapter.detailKeysInRange(
+                        layout.findFirstVisibleItemPosition(),
+                        layout.findLastVisibleItemPosition(),
+                    )
+                },
+                onLoaded = resultAdapter::updateDetails,
+            )
+        }
+    }
+
+    private fun clearResultDetails() {
+        resultDetailsJob?.cancel()
+        resultDetailsJob = null
+        resultDetailsLoader = null
     }
 
     private fun renderInitialState() {
@@ -273,9 +318,21 @@ class SearchActivity : AppCompatActivity() {
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        loadVisibleResultDetails()
+    }
+
+    override fun onStop() {
+        resultDetailsJob?.cancel()
+        resultDetailsJob = null
+        super.onStop()
+    }
+
     override fun onDestroy() {
         suggestionJob?.cancel()
         searchJob?.cancel()
+        clearResultDetails()
         super.onDestroy()
     }
 

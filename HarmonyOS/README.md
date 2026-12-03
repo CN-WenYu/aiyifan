@@ -1,4 +1,4 @@
-# 爱壹帆 HarmonyOS NEXT 客户端
+# 影幕 HarmonyOS NEXT 客户端
 
 这是与 Android 工程并行维护的 HarmonyOS NEXT 原生客户端骨架，使用 ArkTS + ArkUI。
 

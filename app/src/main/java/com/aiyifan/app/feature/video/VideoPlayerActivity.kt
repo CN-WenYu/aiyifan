@@ -285,6 +285,7 @@ class VideoPlayerActivity : AppCompatActivity() {
             playbackController.requestedOfflineDownloadId == offlineDownloadId
 
     private fun loadRequestedDetail(mediaKey: String) {
+        binding.playerEpisodeTotal.isVisible = false
         val downloadId = offlineDownloadId
         binding.downloadButton.isVisible = downloadId == null
         if (downloadId == null) {
@@ -399,6 +400,8 @@ class VideoPlayerActivity : AppCompatActivity() {
 
     private fun renderDetail(detail: VideoDetail) {
         binding.title.text = detail.title
+        binding.playerEpisodeTotal.isVisible = detail.episodes.isNotEmpty()
+        binding.playerEpisodeTotal.text = getString(R.string.video_episode_total, detail.episodes.size)
         binding.seriesSkipSettingsButton.isVisible = detail.episodes.size > 1
         binding.videoTitle.text = detail.title
         binding.fullScreenVideoTitle.text = detail.title

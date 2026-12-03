@@ -26,7 +26,12 @@
             android:paddingEnd="@dimen/dp_16"
             app:layout_scrollFlags="scroll|enterAlways|snap">
 
-            <TextView android:layout_width="@dimen/dp_44" android:layout_height="@dimen/dp_44" android:gravity="center" android:text="@string/hardcoded_text_033" android:textColor="@color/accent" android:textSize="@dimen/sp_22" android:textStyle="bold" />
+            <ImageView
+                android:layout_width="@dimen/dp_44"
+                android:layout_height="@dimen/dp_44"
+                android:contentDescription="@string/app_name"
+                android:scaleType="fitCenter"
+                android:src="@mipmap/ic_launcher" />
 
             <TextView android:id="@+id/searchBox" android:layout_width="@dimen/dp_0" android:layout_height="@dimen/dp_34" android:layout_marginStart="@dimen/dp_8" android:layout_weight="1" android:background="@drawable/bg_search" android:gravity="center_vertical" android:paddingStart="@dimen/dp_14" android:text="@string/hardcoded_text_034" android:textColor="@color/text_secondary" android:textSize="@dimen/sp_14" />
 

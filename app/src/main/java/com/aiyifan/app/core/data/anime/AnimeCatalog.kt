@@ -1,5 +1,6 @@
 package com.aiyifan.app.core.data.anime
 
+import com.aiyifan.app.core.data.SearchResultCache
 import com.aiyifan.app.core.model.Episode
 import com.aiyifan.app.core.model.VideoDetail
 import com.aiyifan.app.core.model.VideoSummary
@@ -15,13 +16,22 @@ internal fun String.isAnimeKey(): Boolean = startsWith(ANIME_KEY_PREFIX)
 
 internal class AnimeSourceUnavailable : IOException("No matching anime stream")
 
-internal class AnimeCatalog(private val bangumi: BangumiClient, private val source: XifanSource) {
+internal class AnimeCatalog(
+    private val bangumi: BangumiClient,
+    private val source: XifanSource,
+    clock: () -> Long = System::currentTimeMillis,
+) {
+    private val searchCache = SearchResultCache(clock)
     private val titles = object : LinkedHashMap<String, BangumiTitle>(32, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, BangumiTitle>?): Boolean =
             size > 32
     }
 
-    suspend fun search(keyword: String): List<VideoSummary> = bangumi.search(keyword.trim())
+    suspend fun search(keyword: String): List<VideoSummary> {
+        val query = keyword.trim()
+        if (query.isEmpty()) return emptyList()
+        return searchCache.get(query) { bangumi.search(query) }
+    }
 
     suspend fun detail(mediaKey: String, refresh: Boolean = false): VideoDetail =
         title(mediaKey, refresh).detail

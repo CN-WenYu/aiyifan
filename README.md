@@ -1,8 +1,8 @@
 <p align="center">
-  <img src="app/src/main/ic_launcher-playstore.png" width="96" height="96" alt="爱壹帆应用图标">
+  <img src="app/src/main/ic_launcher-playstore.png" width="96" height="96" alt="影幕应用图标">
 </p>
 
-<h1 align="center">爱壹帆</h1>
+<h1 align="center">影幕</h1>
 
 <p align="center">
   原生视频客户端 · 浏览影视、按日历追番、下载后离线观看

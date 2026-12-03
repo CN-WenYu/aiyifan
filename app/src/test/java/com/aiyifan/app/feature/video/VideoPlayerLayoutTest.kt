@@ -55,6 +55,19 @@ class VideoPlayerLayoutTest {
     }
 
     @Test
+    fun `episode total sits below the title in the fixed normal top bar`() {
+        val document = videoPlayerLayout()
+        val toolbar = viewWithId(document, "playerTopBar")!!
+        val title = viewWithId(toolbar, "videoTitle")!!
+        val total = viewWithId(toolbar, "player_episode_total")!!
+
+        val titleColumn = title.parentNode as Element
+        assertEquals("vertical", titleColumn.getAttribute("android:orientation"))
+        assertEquals(titleColumn, total.parentNode)
+        assertEquals("gone", total.getAttribute("android:visibility"))
+    }
+
+    @Test
     fun `player has no quality selection button`() {
         assertEquals(null, viewWithId(videoPlayerLayout(), "fullScreenQualityButton"))
     }

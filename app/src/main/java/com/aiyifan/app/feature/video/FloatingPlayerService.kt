@@ -239,7 +239,7 @@ class FloatingPlayerService : Service() {
 
     private fun buildMediaNotification() = NotificationCompat.Builder(this, NOTIFICATION_CHANNEL_ID)
         .setSmallIcon(R.mipmap.ic_launcher)
-        .setContentTitle("爱壹帆视频播放中")
+        .setContentTitle(getString(R.string.floating_player_notification_title))
         .setContentText("悬浮播放器正在运行")
         .setCategory(NotificationCompat.CATEGORY_TRANSPORT)
         .setOngoing(true)
