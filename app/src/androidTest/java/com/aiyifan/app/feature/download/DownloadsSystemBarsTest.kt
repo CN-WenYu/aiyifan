@@ -38,7 +38,7 @@ class DownloadsSystemBarsTest {
                     ActivityScenario.launch(target).use { scenario ->
                         val frame = CountDownLatch(1)
                         scenario.onActivity {
-                            if (library) it.findViewById<TabLayout>(R.id.bottomTabs).getTabAt(MainActivity.TAB_DOWNLOADS)!!.select()
+                            if (library) (it as MainActivity).selectDestination(MainActivity.Destination.DOWNLOADS)
                             val decor = it.window.decorView
                             decor.postOnAnimation { decor.postOnAnimation { frame.countDown() } }
                         }

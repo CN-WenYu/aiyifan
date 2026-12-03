@@ -39,9 +39,9 @@ class HomeVideoAdapter(
         notifyDataSetChanged()
     }
 
-    fun spanSizeAt(position: Int): Int = when (items.getOrNull(position)) {
+    fun spanSizeAt(position: Int, spanCount: Int): Int = when (items.getOrNull(position)) {
         is HomeFeedItem.Card -> 1
-        else -> 2
+        else -> spanCount
     }
 
     override fun getItemViewType(position: Int): Int = when (items[position]) {

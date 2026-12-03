@@ -32,7 +32,8 @@ class HeaderGestureLayout @JvmOverloads constructor(context: Context, attrs: Att
     internal var scrollPageTowardTop: ((Int) -> Int)? = null
     var expanded = false
         private set
-    private val baseHeight = resources.getDimensionPixelSize(R.dimen.mine_header_height)
+    private val designHeight = resources.getDimensionPixelSize(R.dimen.mine_header_height)
+    private var baseHeight = designHeight
     private var largerHeight = baseHeight
     private val verticalThreshold = resources.getDimension(R.dimen.dp_32)
     private val configuration = ViewConfiguration.get(context)
@@ -57,10 +58,12 @@ class HeaderGestureLayout @JvmOverloads constructor(context: Context, attrs: Att
     }
 
     internal fun configureSize(windowHeight: Int, inset: Int): Boolean {
-        val targetContentHeight = HeaderExpansionSize.heightPx(windowHeight, baseHeight + inset) - inset
-        if (topInset == inset && largerHeight == targetContentHeight) return false
+        val targetBase = HeaderExpansionSize.collapsedHeightPx(designHeight, windowHeight)
+        val targetContentHeight = HeaderExpansionSize.heightPx(windowHeight, targetBase + inset) - inset
+        if (topInset == inset && largerHeight == targetContentHeight && baseHeight == targetBase) return false
         cancelInteraction()
         topInset = inset
+        baseHeight = targetBase
         largerHeight = targetContentHeight
         if (expanded && largerHeight == baseHeight) {
             expanded = false

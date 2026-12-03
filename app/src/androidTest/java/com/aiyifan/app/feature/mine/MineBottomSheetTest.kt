@@ -31,7 +31,7 @@ class MineBottomSheetTest {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             scenario.onActivity {
                 it.window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-                it.findViewById<TabLayout>(R.id.bottomTabs).getTabAt(MainActivity.TAB_MINE)!!.select()
+                it.selectDestination(MainActivity.Destination.MINE)
                 it.findViewById<View>(R.id.themeSettingsButton).performClick()
             }
             assertBottomSheet(scenario, "theme-sheet.png")

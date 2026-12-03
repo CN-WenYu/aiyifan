@@ -7,6 +7,7 @@ import com.aiyifan.app.feature.startup.StartupActivity
 import android.os.Bundle
 import android.util.TypedValue
 import android.view.Gravity
+import android.view.LayoutInflater
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.fragment.app.Fragment
@@ -33,6 +34,8 @@ import com.aiyifan.app.feature.mine.MineFragment
 class MainActivity : AppCompatActivity() {
     private lateinit var binding: ActivityMainBinding
     private var downloadRecovery: Job? = null
+    private val navRailViews = mutableMapOf<Destination, android.view.View>()
+    private var selectedDestination = Destination.HOME
 
     override fun onStart() {
         super.onStart()
@@ -59,7 +62,7 @@ class MainActivity : AppCompatActivity() {
         }
         super.onCreate(savedInstanceState)
         setupEdgeToEdge {
-            ::binding.isInitialized && binding.bottomTabs.selectedTabPosition == TAB_MINE &&
+            ::binding.isInitialized && currentDestination == Destination.MINE &&
                 (supportFragmentManager.findFragmentByTag(MineFragment::class.java.name) as? MineFragment)
                     ?.headerCoversStatusBar() != false
         }
@@ -68,16 +71,32 @@ class MainActivity : AppCompatActivity() {
         // Mine's header handles its own top inset.
         ViewCompat.setOnApplyWindowInsetsListener(binding.fragmentContainer) { view, insets ->
             val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
+            val compact = isCompactLayout()
             view.updatePadding(
-                left = bars.left,
-                top = if (binding.bottomTabs.selectedTabPosition == TAB_MINE) 0 else bars.top,
-                right = bars.right,
+                left = if (compact) bars.left else 0,
+                top = if (compact && currentDestination == Destination.MINE) 0 else bars.top,
+                right = if (compact) bars.right else 0,
             )
             insets
         }
-        binding.bottomTabs.applySystemBarsPadding(left = true, right = true, bottom = true, growHeight = true)
 
         val initialDestination = restoreDestination(savedInstanceState)
+        if (isCompactLayout()) setupBottomTabs(initialDestination) else setupNavigationRail(initialDestination)
+        applyContentMaxWidth()
+        show(fragmentFor(initialDestination))
+        ViewCompat.requestApplyInsets(window.decorView)
+    }
+
+    /**
+     * 与 layout-w600dp 使用同一判据：可用宽度 >= 600dp 走侧边导航。
+     * 不用 binding 是否为空来推断，避免布局目录调整后与判断逻辑脱节；
+     * 同时以 navigationRail 是否存在兜底，防止两者短暂不一致时取到空引用。
+     */
+    private fun isCompactLayout(): Boolean =
+        resources.configuration.screenWidthDp < 600 || binding.navigationRail == null
+
+    private fun setupBottomTabs(initialDestination: Destination) {
+        binding.bottomTabs.applySystemBarsPadding(left = true, right = true, bottom = true, growHeight = true)
         for (destination in destinations) {
             val tab = binding.bottomTabs.newTab().setText(destination.label)
             tab.customView = TextView(this).apply {
@@ -88,10 +107,8 @@ class MainActivity : AppCompatActivity() {
             }
             binding.bottomTabs.addTab(tab, false)
         }
-        val selectedTabPosition = destinations.indexOf(initialDestination)
-        binding.bottomTabs.getTabAt(selectedTabPosition)?.select()
-        updateTabTextSizes(selectedTabPosition)
-        show(fragmentFor(initialDestination))
+        binding.bottomTabs.getTabAt(destinations.indexOf(initialDestination))?.select()
+        updateTabTextSizes(destinations.indexOf(initialDestination))
         binding.bottomTabs.addOnTabSelectedListener(object : com.google.android.material.tabs.TabLayout.OnTabSelectedListener {
             override fun onTabSelected(tab: com.google.android.material.tabs.TabLayout.Tab) {
                 updateTabTextSizes(tab.position)
@@ -103,6 +120,72 @@ class MainActivity : AppCompatActivity() {
 
             override fun onTabReselected(tab: com.google.android.material.tabs.TabLayout.Tab) = Unit
         })
+    }
+
+    private fun setupNavigationRail(initialDestination: Destination) {
+        val rail = requireNotNull(binding.navigationRail) { "navigationRail 仅存在于宽屏布局" }
+        rail.removeAllViews()
+        navRailViews.clear()
+        for (destination in destinations) {
+            val item = LayoutInflater.from(this).inflate(R.layout.item_navigation_rail, rail, false)
+            val icon = item.findViewById<android.widget.ImageView>(R.id.railIcon)
+            val label = item.findViewById<TextView>(R.id.railLabel)
+            icon.setImageResource(iconFor(destination))
+            label.text = getString(destination.label)
+            item.setOnClickListener { selectDestination(destination) }
+            rail.addView(item)
+            navRailViews[destination] = item
+        }
+        binding.navigationRailScroll?.applySystemBarsPadding(top = true, bottom = true)
+        renderRailSelection(initialDestination)
+    }
+
+    private fun renderRailSelection(selected: Destination) {
+        selectedDestination = selected
+        navRailViews.forEach { (destination, item) ->
+            val active = destination == selected
+            val color = getColor(if (active) R.color.accent else R.color.text_secondary)
+            item.findViewById<android.widget.ImageView>(R.id.railIcon).setColorFilter(color)
+            item.findViewById<TextView>(R.id.railLabel).setTextColor(color)
+            item.isSelected = active
+        }
+    }
+
+    private fun iconFor(destination: Destination): Int = when (destination) {
+        Destination.HOME -> R.drawable.ic_home
+        Destination.SHORT_DRAMA -> R.drawable.ic_movie
+        Destination.ANIME -> R.drawable.ic_live_tv
+        Destination.DOWNLOADS -> R.drawable.ic_download
+        Destination.MINE -> R.drawable.ic_person
+    }
+
+    /**
+     * 大屏下把内容区限制在 content_max_width 并居中；窄屏（如手机横屏）则铺满。
+     * 用代码而非 XML 固定宽度，过窄的屏幕上才不会溢出到导航栏下方。
+     */
+    private fun applyContentMaxWidth() {
+        if (isCompactLayout()) return
+        val container = binding.fragmentContainer
+        container.post { resizeContent(container) }
+        // 清单未声明 configChanges，旋转与分屏会重建 Activity；
+        // 但相邻大屏窗口调整只触发布局，这里监听容器宽度兜住
+        (container.parent as? android.view.View)?.addOnLayoutChangeListener { _, _, _, right, _, _, _, oldRight, _ ->
+            if (right != oldRight) resizeContent(container)
+        }
+    }
+
+    private fun resizeContent(container: android.view.View) {
+        val parent = container.parent as? android.view.View ?: return
+        val available = parent.width
+        if (available <= 0) return
+        val maxWidth = resources.getDimensionPixelSize(R.dimen.content_max_width)
+        val target = maxWidth.coerceAtMost(available)
+        (container.layoutParams as? android.widget.FrameLayout.LayoutParams)?.let { params ->
+            if (params.width != target) {
+                params.width = target
+                container.layoutParams = params
+            }
+        }
     }
 
     private fun updateTabTextSizes(selectedPosition: Int) {
@@ -118,8 +201,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onSaveInstanceState(outState: Bundle) {
         if (::binding.isInitialized) {
-            val destination = destinations.getOrNull(binding.bottomTabs.selectedTabPosition)
-            outState.putString(KEY_SELECTED_DESTINATION, destination?.name)
+            outState.putString(KEY_SELECTED_DESTINATION, currentDestination.name)
         }
         super.onSaveInstanceState(outState)
     }
@@ -159,10 +241,37 @@ class MainActivity : AppCompatActivity() {
     }
 
     fun selectHome() {
-        binding.bottomTabs.getTabAt(0)?.select()
+        selectDestination(Destination.HOME)
     }
 
-    private enum class Destination(val label: Int, val fragmentType: Class<out Fragment>) {
+    /**
+     * 选中指定目的地。底部导航与侧边导航走同一条路径，
+     * 调用方因此不必关心当前是哪种布局形态。
+     */
+    internal fun selectDestination(destination: Destination) {
+        if (isCompactLayout()) {
+            destinations.indexOf(destination)
+                .takeIf { it >= 0 }
+                ?.let { binding.bottomTabs.getTabAt(it)?.select() }
+        } else {
+            renderRailSelection(destination)
+            show(fragmentFor(destination))
+            ViewCompat.requestApplyInsets(window.decorView)
+        }
+    }
+
+    /** 当前选中的目的地；底部导航与侧边导航共用这一状态。 */
+    private val currentDestination: Destination
+        get() = if (isCompactLayout()) {
+            destinations.getOrNull(binding.bottomTabs.selectedTabPosition) ?: Destination.HOME
+        } else {
+            selectedDestination
+        }
+
+    /** 供测试断言当前目的地，不依赖底部导航的索引。 */
+    internal val activeDestination: Destination get() = currentDestination
+
+    internal enum class Destination(val label: Int, val fragmentType: Class<out Fragment>) {
         HOME(R.string.tab_home, HomeFragment::class.java),
         SHORT_DRAMA(R.string.tab_short_drama, ShortDramaFragment::class.java),
         ANIME(R.string.anime_entry, AnimeExploreFragment::class.java),
@@ -173,8 +282,6 @@ class MainActivity : AppCompatActivity() {
     companion object {
         private val legacyDestinations = Destination.entries.filter { it != Destination.ANIME }
         private val destinations = if (BuildConfig.ANIME_ENABLED) Destination.entries else legacyDestinations
-        internal val TAB_DOWNLOADS = destinations.indexOf(Destination.DOWNLOADS)
-        internal val TAB_MINE = destinations.indexOf(Destination.MINE)
         const val KEY_SELECTED_TAB = "selected_tab"
         internal const val KEY_SELECTED_DESTINATION = "selected_destination"
         const val EXTRA_CATEGORY_ID = "categoryId"

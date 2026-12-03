@@ -180,8 +180,21 @@ class VideoPlayerActivity : AppCompatActivity() {
         binding.inAppMiniForwardButton.setOnClickListener { playbackController.seekBy(10_000L) }
         binding.inAppMiniPlayer.configureResize(binding.inAppMiniResizeHandle, ::resizeInAppMiniPlayer)
         binding.root.addOnLayoutChangeListener { _, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom ->
-            if (isInAppMiniPlayerVisible && (right - left != oldRight - oldLeft || bottom - top != oldBottom - oldTop)) {
+            val sizeChanged = right - left != oldRight - oldLeft || bottom - top != oldBottom - oldTop
+            if (isInAppMiniPlayerVisible && sizeChanged) {
                 binding.inAppMiniPlayer.post { resizeInAppMiniPlayer(binding.inAppMiniPlayer.layoutParams.width) }
+            }
+            // 普通播放态高度跟随宽度，旋转或分屏改变尺寸后需要重算
+            if (sizeChanged && !isFullScreen && !isInAppMiniPlayerVisible &&
+                binding.playerContainer.layoutParams.height > 0
+            ) {
+                binding.playerContainer.post {
+                    if (isFullScreen || binding.playerContainer.layoutParams.height <= 0) return@post
+                    (binding.playerContainer.layoutParams as LinearLayout.LayoutParams).apply {
+                        height = normalPlayerHeight()
+                        binding.playerContainer.layoutParams = this
+                    }
+                }
             }
         }
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
@@ -579,10 +592,11 @@ class VideoPlayerActivity : AppCompatActivity() {
     private fun setFullScreen(enabled: Boolean) {
         isFullScreen = enabled
         if (!enabled) resetFullscreenLock()
-        requestedOrientation = if (enabled) {
-            ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-        } else {
-            ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+        // 平板等大屏不强制竖屏，否则退出全屏会把用户按回竖屏
+        requestedOrientation = when {
+            !enabled && isLargeScreen() -> ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+            enabled -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+            else -> ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
         }
         binding.fullScreenButton.setImageResource(
             if (enabled) R.drawable.ic_fullscreen_exit else R.drawable.ic_fullscreen,
@@ -597,11 +611,26 @@ class VideoPlayerActivity : AppCompatActivity() {
         updateFullScreenTitleBar()
         binding.contentScroll.isVisible = !enabled && !isInAppMiniPlayerVisible
         (binding.playerContainer.layoutParams as LinearLayout.LayoutParams).apply {
-            height = if (enabled) 0 else dpToPx(NORMAL_PLAYER_HEIGHT_DP)
+            height = if (enabled) 0 else normalPlayerHeight()
             weight = if (enabled) 1f else 0f
             binding.playerContainer.layoutParams = this
         }
         renderFullscreenLock()
+    }
+
+    /**
+     * 普通播放态的高度：按 16:9 跟随宽度，并限制在窗口高度的一半以内。
+     *
+     * 固定 211dp 在平板上会明显偏小，而纯按比例又会在横屏矮窗口里挤掉内容区。
+     */
+    private fun normalPlayerHeight(): Int {
+        val width = binding.playerContainer.width.takeIf { it > 0 }
+            ?: resources.displayMetrics.widthPixels
+        val byRatio = (width.toLong() * 9 / 16).toInt()
+        val maxByWindow = (resources.displayMetrics.heightPixels * 0.5f).toInt()
+        // 下限同样受窗口上限约束，否则极矮的窗口里下限会反过来超过上限
+        val minHeight = minOf(dpToPx(NORMAL_PLAYER_HEIGHT_DP / 2), maxByWindow)
+        return byRatio.coerceAtMost(maxByWindow).coerceAtLeast(minHeight)
     }
 
     private fun resetFullscreenLock() {
@@ -982,6 +1011,9 @@ class VideoPlayerActivity : AppCompatActivity() {
     }
 
     private fun dpToPx(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+
+    private fun isLargeScreen(): Boolean =
+        resources.configuration.smallestScreenWidthDp >= 600
 
     private fun resizeInAppMiniPlayer(requestedWidth: Int): Int {
         val mini = binding.inAppMiniPlayer
