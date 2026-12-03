@@ -156,6 +156,13 @@ object DownloadSelectionDialog {
             binding.episodes.isVisible = false
             binding.selectionToolbar.isVisible = false
             binding.statusScroll.isVisible = true
+            binding.sheetHeader.isVisible = false
+            binding.sheetBody.layoutParams = (binding.sheetBody.layoutParams as android.widget.LinearLayout.LayoutParams).apply {
+                height = ViewGroup.LayoutParams.WRAP_CONTENT
+                weight = 0f
+            }
+            binding.selectionSummary.isVisible = false
+            binding.networkHint.isVisible = false
             binding.statusTitle.text = activity.getString(R.string.download_preparing, 0, keys.size)
             binding.statusMessage.setText(R.string.download_preparation_hint)
             binding.primaryButton.setText(R.string.download_cancel_preparation)
@@ -168,6 +175,9 @@ object DownloadSelectionDialog {
                         DownloadBatch.prepare(keys, { it in existing }, { key -> repository.enqueue(detail, episodes.getValue(key)) }, { report ->
                             reports += report
                             binding.statusTitle.text = activity.getString(R.string.download_preparing, reports.size, keys.size)
+                            // Anime sources resolve one stream per request, so say what is running now.
+                            binding.statusMessage.text = episodes[report.id]?.episodeTitle
+                                ?.let { activity.getString(R.string.download_preparing_episode, it) }
                         })
                     }
                 } finally {
@@ -179,6 +189,8 @@ object DownloadSelectionDialog {
                             .toSet()
                         val waitingForWifi = waitingIds.isNotEmpty()
                         binding.preparationProgress.isVisible = false
+                        // The header carries the result title; only the preparing stage hides it.
+                        binding.sheetHeader.isVisible = true
                         binding.sheetTitle.setText(R.string.download_sheet_result)
                         binding.statusTitle.text = if (waitingForWifi) activity.getString(R.string.download_added_waiting_wifi,
                             waitingIds.size) else activity.getString(R.string.download_preparation_result,
@@ -193,6 +205,8 @@ object DownloadSelectionDialog {
                             activity.getString(R.string.download_sheet_not_prepared, keys.size - reports.size)
                             else activity.getString(R.string.download_sheet_result_hint)
                         binding.selectionSummary.isVisible = reports.size < keys.size
+                        // Sized to content, the hidden list would still stretch the sheet.
+                        binding.episodes.isVisible = reports.size < keys.size
                         binding.primaryButton.isEnabled = true
                         binding.primaryButton.setText(if (waitingForWifi) R.string.download_sheet_acknowledge else R.string.download_view_tasks)
                         binding.secondaryButton.setText(if (waitingForWifi) R.string.download_sheet_allow_mobile else R.string.download_sheet_acknowledge)
@@ -230,22 +244,23 @@ object DownloadSelectionDialog {
             val episode = episodes[position]
             val row = rows[position]
             val checked = row.checked
-            val status = row.existingStatus
-                ?: if (checked) R.string.download_episode_selected else R.string.download_episode_available
             val context = root.context
             root.isChecked = checked
             root.isEnabled = row.enabled
             root.setCardBackgroundColor(ContextCompat.getColor(context, if (checked) R.color.chip_selected else R.color.field_bg))
             root.strokeColor = ContextCompat.getColor(context, if (checked) R.color.accent else R.color.outline)
-            root.contentDescription = "${episode.episodeTitle}，${context.getString(status)}"
+            // Name the state for screen readers; sighted users read it from the card color.
+            root.contentDescription = "${episode.episodeTitle}，${context.getString(if (checked) {
+                R.string.download_episode_selected
+            } else {
+                row.existingStatus ?: R.string.download_episode_available
+            })}"
             episodeTitle.text = episode.episodeTitle
             episodeTitle.setTextColor(ContextCompat.getColor(context, when {
                 checked -> R.color.accent
                 row.existingStatus != null -> R.color.text_secondary
                 else -> R.color.text_primary
             }))
-            episodeState.setText(status)
-            episodeState.setTextColor(ContextCompat.getColor(context, if (checked) R.color.accent else R.color.text_secondary))
             root.setOnClickListener {
                 val current = holder.bindingAdapterPosition
                 if (current != RecyclerView.NO_POSITION && rows[current].enabled) toggle(episodes[current].episodeKey)

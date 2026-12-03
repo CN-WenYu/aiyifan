@@ -7,7 +7,8 @@
     android:background="@drawable/bg_chip"
     android:gravity="center"
     android:orientation="vertical"
-    android:paddingHorizontal="@dimen/dp_4">
+    android:paddingHorizontal="@dimen/dp_4"
+    android:paddingVertical="@dimen/dp_4">
 
     <TextView
         android:id="@+id/episodeTitle"
@@ -15,7 +16,7 @@
         android:layout_height="wrap_content"
         android:ellipsize="end"
         android:gravity="center"
-        android:maxLines="1"
+        android:maxLines="2"
         android:textColor="@color/text_primary"
         android:textSize="@dimen/sp_13" />
 

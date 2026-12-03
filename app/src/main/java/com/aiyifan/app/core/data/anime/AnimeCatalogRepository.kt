@@ -25,10 +25,10 @@ internal class AnimeCatalogRepository(
         else if (enabled) anime.resolvePlayback(detail, episode)
         else throw AnimeSourceUnavailable()
 
-    override suspend fun resolveDownload(detail: VideoDetail, episode: Episode): Episode {
-        if (detail.mediaKey.isAnimeKey()) throw UnsupportedOperationException("Anime downloads are unavailable")
-        return remote.resolveDownload(detail, episode)
-    }
+    override suspend fun resolveDownload(detail: VideoDetail, episode: Episode): Episode =
+        if (!detail.mediaKey.isAnimeKey()) remote.resolveDownload(detail, episode)
+        else if (enabled) anime.resolveDownload(detail, episode)
+        else throw AnimeSourceUnavailable()
 
     override fun getComments(mediaKey: String) =
         if (mediaKey.isAnimeKey()) emptyList() else remote.getComments(mediaKey)

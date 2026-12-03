@@ -88,6 +88,34 @@ class AnimeCatalogTest {
         assertEquals("https://example.com/right.mp4?v=3", catalog.resolvePlayback(detail, episode).mediaUrl)
     }
 
+    @Test
+    fun `download resolves the same stream and rejects non file targets`() = runBlocking {
+        var url = "https://example.com/episode.m3u8?token=1"
+        val catalog = catalog { request, _, _ ->
+            when {
+                request.endsWith("/v0/subjects/14") ->
+                    """{"id":14,"type":2,"name":"Test","name_cn":"测试","date":"2024-01-01"}"""
+                request.contains("/v0/episodes?") ->
+                    """{"total":1,"data":[{"id":81,"type":0,"sort":1,"ep":1,"name_cn":"正片"}]}"""
+                request.contains("css1.json") ->
+                    """{"mediaSources":[{"id":"xifan-dongman-next","factoryId":"json-api","arguments":{"searchConfig":{"headers":"apikey: test"}}}]}"""
+                request.endsWith("/search_animes") -> """[{"id":23,"title":"测试","release_year":2024}]"""
+                request.endsWith("/get_anime_detail") ->
+                    """{"anime":{"id":23,"title":"测试","release_date":"2024-01-01"},
+                        "sources":[{"name":"主线","episodes":[{"id":91,"kind":"main","episode_number":"1"}]}]}"""
+                request.endsWith("/issue-web-playback") -> """{"candidates":[{"source_name":"主线","url":"$url"}]}"""
+                else -> error("Unexpected endpoint: $request")
+            }
+        }
+        val detail = catalog.detail("bangumi:14")
+        val episode = detail.episodes.single()
+        assertEquals(url, catalog.resolveDownload(detail, episode).mediaUrl)
+        url = "https://example.com/watch/page.html"
+        assertTrue(runCatching { catalog.resolveDownload(detail, episode) }.exceptionOrNull() is AnimeSourceUnavailable)
+        url = "http://example.com/episode.mp4"
+        assertTrue(runCatching { catalog.resolveDownload(detail, episode) }.exceptionOrNull() is AnimeSourceUnavailable)
+    }
+
     private fun catalog(handler: suspend (String, JSONObject?, Map<String, String>) -> String): AnimeCatalog {
         val transport = AnimeTransport { url, body, headers -> handler(url, body, headers) }
         return AnimeCatalog(BangumiClient(transport), XifanSource(transport, requestIntervalMs = 0))

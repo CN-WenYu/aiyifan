@@ -19,6 +19,7 @@
     <string name="download_start">开始下载</string>
     <string name="download_preparing">正在添加 %1$d / %2$d 集</string>
     <string name="download_preparation_result">已添加 %1$d 集，已有 %2$d 集，失败 %3$d 集</string>
+    <string name="download_preparing_episode">正在解析：%1$s</string>
     <string name="download_preparation_hint">正在保存下载任务。网络满足条件后会自动准备并下载，退出页面不会取消已添加的任务。</string>
     <string name="download_sheet_acknowledge">知道了</string>
     <string name="download_preparation_failed">以下剧集未能准备，请检查网络或播放源后重试：%1$s</string>

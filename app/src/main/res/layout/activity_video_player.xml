@@ -52,41 +52,44 @@
 
         <ScrollView android:id="@+id/contentScroll" android:layout_width="match_parent" android:layout_height="@dimen/dp_0" android:layout_weight="1">
 
-            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:padding="@dimen/dp_14">
+            <LinearLayout android:id="@+id/contentColumn" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:paddingHorizontal="@dimen/dp_16" android:paddingTop="@dimen/dp_14" android:paddingBottom="@dimen/dp_24">
 
-                <TextView android:id="@+id/title" android:layout_width="match_parent" android:layout_height="wrap_content" android:textColor="@color/text_primary" android:textSize="@dimen/sp_20" android:textStyle="bold" />
+                <TextView android:id="@+id/title" android:layout_width="match_parent" android:layout_height="wrap_content" android:lineSpacingExtra="@dimen/dp_2" android:textColor="@color/text_primary" android:textSize="@dimen/sp_20" android:textStyle="bold" />
 
-                <TextView android:id="@+id/meta" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="@dimen/dp_8" android:textColor="@color/text_secondary" android:textSize="@dimen/sp_13" />
+                <TextView android:id="@+id/meta" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="@dimen/dp_6" android:textColor="@color/text_secondary" android:textSize="@dimen/sp_12" />
 
-                <TextView android:id="@+id/credits" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="@dimen/dp_12" android:textColor="@color/text_secondary" android:textSize="@dimen/sp_14" />
+                <TextView android:id="@+id/credits" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="@dimen/dp_6" android:textColor="@color/text_secondary" android:textSize="@dimen/sp_13" />
 
-                <com.aiyifan.app.feature.video.ExpandableSynopsisView android:id="@+id/intro" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="@dimen/dp_4" />
+                <com.aiyifan.app.feature.video.ExpandableSynopsisView android:id="@+id/intro" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="@dimen/dp_8" />
 
-                <LinearLayout android:layout_width="match_parent" android:layout_height="@dimen/dp_48" android:layout_marginTop="@dimen/dp_12" android:gravity="center_vertical" android:orientation="horizontal">
+                <LinearLayout android:layout_width="match_parent" android:layout_height="@dimen/dp_44" android:layout_marginTop="@dimen/dp_16" android:gravity="center_vertical" android:orientation="horizontal">
 
-                    <Button android:id="@+id/favoriteButton" android:layout_width="@dimen/dp_0" android:layout_height="@dimen/dp_44" android:layout_weight="1" android:background="@drawable/bg_button_outline" android:gravity="center" android:includeFontPadding="false" android:text="@string/hardcoded_text_025" android:textColor="@color/text_primary" />
+                    <Button android:id="@+id/favoriteButton" android:layout_width="@dimen/dp_0" android:layout_height="@dimen/dp_44" android:layout_weight="1" android:background="@drawable/bg_button_outline" android:gravity="center" android:includeFontPadding="false" android:text="@string/hardcoded_text_025" android:textColor="@color/text_primary" android:textSize="@dimen/sp_14" />
 
-                    <Button android:id="@+id/shareButton" android:layout_width="@dimen/dp_0" android:layout_height="@dimen/dp_44" android:layout_marginStart="@dimen/dp_10" android:layout_weight="1" android:background="@drawable/bg_button_outline" android:gravity="center" android:includeFontPadding="false" android:text="@string/hardcoded_text_026" android:textColor="@color/text_primary" />
-                    <Button android:id="@+id/downloadButton" android:layout_width="0dp" android:layout_height="44dp" android:layout_marginStart="10dp" android:layout_weight="1" android:background="@drawable/bg_button_outline" android:gravity="center" android:includeFontPadding="false" android:text="@string/download_action" android:textColor="@color/text_primary" />
+                    <Button android:id="@+id/shareButton" android:layout_width="@dimen/dp_0" android:layout_height="@dimen/dp_44" android:layout_marginStart="@dimen/dp_8" android:layout_weight="1" android:background="@drawable/bg_button_outline" android:gravity="center" android:includeFontPadding="false" android:text="@string/hardcoded_text_026" android:textColor="@color/text_primary" android:textSize="@dimen/sp_14" />
+
+                    <Button android:id="@+id/downloadButton" android:layout_width="@dimen/dp_0" android:layout_height="@dimen/dp_44" android:layout_marginStart="@dimen/dp_8" android:layout_weight="1" android:background="@drawable/bg_button_outline" android:gravity="center" android:includeFontPadding="false" android:text="@string/download_action" android:textColor="@color/text_primary" android:textSize="@dimen/sp_14" />
                 </LinearLayout>
 
-                <androidx.appcompat.widget.SwitchCompat android:id="@+id/autoSkipIntroOutroSwitch" android:layout_width="match_parent" android:layout_height="@dimen/dp_48" android:layout_marginTop="@dimen/dp_4" android:gravity="center_vertical" android:text="@string/auto_skip_intro_outro" android:textColor="@color/text_primary" android:textSize="@dimen/sp_14" />
+                <androidx.appcompat.widget.SwitchCompat android:id="@+id/autoSkipIntroOutroSwitch" android:layout_width="match_parent" android:layout_height="@dimen/dp_48" android:layout_marginTop="@dimen/dp_8" android:gravity="center_vertical" android:text="@string/auto_skip_intro_outro" android:textColor="@color/text_primary" android:textSize="@dimen/sp_14" />
 
                 <com.google.android.material.button.MaterialButton android:id="@+id/seriesSkipSettingsButton"
                     style="@style/Widget.MaterialComponents.Button.TextButton"
                     android:layout_width="wrap_content" android:layout_height="wrap_content"
-                    android:minHeight="48dp" android:text="@string/series_skip_title"
-                    android:textColor="@color/accent" android:visibility="gone" />
+                    android:layout_marginStart="-12dp" android:minHeight="@dimen/dp_48" android:text="@string/series_skip_title"
+                    android:textColor="@color/accent" android:textSize="@dimen/sp_14" android:visibility="gone" />
 
-                <TextView android:layout_width="match_parent" android:layout_height="@dimen/dp_40" android:gravity="center_vertical" android:text="@string/hardcoded_text_027" android:textColor="@color/text_primary" android:textSize="@dimen/sp_16" android:textStyle="bold" />
+                <View android:layout_width="match_parent" android:layout_height="@dimen/dp_1" android:layout_marginTop="@dimen/dp_16" android:background="@color/outline" />
+
+                <TextView android:layout_width="match_parent" android:layout_height="@dimen/dp_48" android:gravity="center_vertical" android:text="@string/hardcoded_text_027" android:textColor="@color/text_primary" android:textSize="@dimen/sp_16" android:textStyle="bold" />
 
                 <androidx.recyclerview.widget.RecyclerView android:id="@+id/episodeRecycler" android:layout_width="match_parent" android:layout_height="wrap_content" android:nestedScrollingEnabled="false" android:overScrollMode="never" />
 
-                <TextView android:id="@+id/relatedTitle" android:layout_width="match_parent" android:layout_height="@dimen/dp_40" android:layout_marginTop="@dimen/dp_10" android:gravity="center_vertical" android:text="@string/hardcoded_text_028" android:textColor="@color/text_primary" android:textSize="@dimen/sp_16" android:textStyle="bold" />
+                <TextView android:id="@+id/relatedTitle" android:layout_width="match_parent" android:layout_height="@dimen/dp_48" android:layout_marginTop="@dimen/dp_16" android:gravity="center_vertical" android:text="@string/hardcoded_text_028" android:textColor="@color/text_primary" android:textSize="@dimen/sp_16" android:textStyle="bold" />
 
                 <androidx.recyclerview.widget.RecyclerView android:id="@+id/relatedRecycler" android:layout_width="match_parent" android:layout_height="wrap_content" android:nestedScrollingEnabled="false" />
 
-                <TextView android:id="@+id/commentTitle" android:layout_width="match_parent" android:layout_height="@dimen/dp_40" android:layout_marginTop="@dimen/dp_10" android:gravity="center_vertical" android:text="@string/hardcoded_text_029" android:textColor="@color/text_primary" android:textSize="@dimen/sp_16" android:textStyle="bold" />
+                <TextView android:id="@+id/commentTitle" android:layout_width="match_parent" android:layout_height="@dimen/dp_48" android:layout_marginTop="@dimen/dp_16" android:gravity="center_vertical" android:text="@string/hardcoded_text_029" android:textColor="@color/text_primary" android:textSize="@dimen/sp_16" android:textStyle="bold" />
 
                 <androidx.recyclerview.widget.RecyclerView android:id="@+id/commentRecycler" android:layout_width="match_parent" android:layout_height="wrap_content" android:nestedScrollingEnabled="false" />
             </LinearLayout>

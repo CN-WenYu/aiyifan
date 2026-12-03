@@ -113,9 +113,11 @@ internal fun bindLibraryEpisode(
     val state = if (removing) LibraryEpisodeState.DOWNLOADED else episode.state
     val watchPercent = episode.watchPercent?.takeIf { state == LibraryEpisodeState.DOWNLOADED }
     binding.episodeTitle.text = episode.episode.episodeTitle
-    binding.episodeState.text = watchPercent?.let { context.getString(R.string.download_library_watched_percent, it) }
-        ?: context.getString(state.label())
-    binding.episodeState.setTextColor(context.getColor(if (state == LibraryEpisodeState.DOWNLOADED) R.color.accent else R.color.text_secondary))
+    binding.episodeTitle.contentDescription = listOfNotNull(
+        episode.episode.episodeTitle,
+        watchPercent?.let { context.getString(R.string.download_library_watched_percent, it) },
+        context.getString(state.label()),
+    ).joinToString("，")
     // MaterialCardView ignores checked changes while disabled or not checkable.
     binding.root.isEnabled = true
     binding.root.isCheckable = true

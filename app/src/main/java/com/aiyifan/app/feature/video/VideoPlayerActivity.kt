@@ -158,7 +158,7 @@ class VideoPlayerActivity : AppCompatActivity() {
         binding.playerView.findViewById<View>(R.id.playerSleepTimerButton).setOnClickListener { showSleepTimer() }
         binding.inAppMiniSleepTimerButton.setOnClickListener { showSleepTimer() }
         binding.downloadButton.setOnClickListener {
-            detail?.takeUnless { playbackController.isOffline || it.mediaKey.isAnimeKey() }
+            detail?.takeUnless { playbackController.isOffline }
                 ?.let { DownloadSelectionDialog.show(this, it) }
         }
         binding.animePlaybackRetry.setOnClickListener { retryAnimePlayback() }
@@ -285,7 +285,7 @@ class VideoPlayerActivity : AppCompatActivity() {
 
     private fun loadRequestedDetail(mediaKey: String) {
         val downloadId = offlineDownloadId
-        binding.downloadButton.isVisible = downloadId == null && !mediaKey.isAnimeKey()
+        binding.downloadButton.isVisible = downloadId == null
         if (downloadId == null) {
             loadDetail(mediaKey)
         } else {
@@ -333,8 +333,17 @@ class VideoPlayerActivity : AppCompatActivity() {
                 loadEpisodePlayback(currentDetail, episode)
             }
         }
-        binding.episodeRecycler.layoutManager = GridLayoutManager(this, 4)
+        binding.episodeRecycler.layoutManager = GridLayoutManager(this, episodeSpans())
         binding.episodeRecycler.adapter = episodeAdapter
+        binding.root.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, oldBottom ->
+            // Rotation or a split-screen resize changes the span count while the window is live.
+            val spans = episodeSpans()
+            (binding.episodeRecycler.layoutManager as? GridLayoutManager)
+                ?.takeIf { it.spanCount != spans }
+                ?.spanCount = spans
+            if (oldBottom > 0) renderEpisodeSelection()
+        }
+        applyDetailContentWidth()
 
         binding.relatedRecycler.layoutManager = LinearLayoutManager(this)
         binding.commentRecycler.layoutManager = LinearLayoutManager(this)
@@ -363,7 +372,7 @@ class VideoPlayerActivity : AppCompatActivity() {
                     val history = AppGraph.catalogRepository.latestHistory(setOf(mediaKey))[mediaKey]
                     if (playbackController.requestedMediaKey != mediaKey || playbackController.isOffline) return@onSuccess
                     detail = loadedDetail
-                    if (!mediaKey.isAnimeKey()) AppGraph.downloadRepository.rememberFilm(loadedDetail)
+                    AppGraph.downloadRepository.rememberFilm(loadedDetail.copy(related = emptyList()))
                     renderDetail(loadedDetail)
                     AppGraph.catalogRepository.markFavoriteEpisodesKnown(loadedDetail)
                     if (mediaKey.isAnimeKey() && history == null) return@onSuccess
@@ -443,7 +452,7 @@ class VideoPlayerActivity : AppCompatActivity() {
         binding.commentRecycler.isVisible = !playbackController.isOffline && !anime
         binding.commentTitle.isVisible = !playbackController.isOffline && !anime
         commentAdapter.submitList(if (playbackController.isOffline) emptyList() else AppGraph.catalogRepository.getComments(detail.mediaKey))
-        binding.downloadButton.isVisible = !playbackController.isOffline && !anime
+        binding.downloadButton.isVisible = !playbackController.isOffline
         binding.favoriteButton.isVisible = !playbackController.isOffline
     }
 
@@ -624,8 +633,14 @@ class VideoPlayerActivity : AppCompatActivity() {
      * 固定 211dp 在平板上会明显偏小，而纯按比例又会在横屏矮窗口里挤掉内容区。
      */
     private fun normalPlayerHeight(): Int {
-        val width = binding.playerContainer.width.takeIf { it > 0 }
-            ?: resources.displayMetrics.widthPixels
+        // On wide screens the video follows the capped detail column instead of the whole window.
+        val liquidWidth = if (isLargeScreen()) {
+            resources.getDimensionPixelSize(R.dimen.content_max_width)
+                .coerceAtMost(resources.displayMetrics.widthPixels - dpToPx(32))
+        } else {
+            resources.displayMetrics.widthPixels
+        }
+        val width = binding.playerContainer.width.takeIf { it > 0 } ?: liquidWidth
         val byRatio = (width.toLong() * 9 / 16).toInt()
         val maxByWindow = (resources.displayMetrics.heightPixels * 0.5f).toInt()
         // 下限同样受窗口上限约束，否则极矮的窗口里下限会反过来超过上限
@@ -902,7 +917,8 @@ class VideoPlayerActivity : AppCompatActivity() {
         // Reserve every grid row so the parent scrolls the complete episode list.
         val rowHeight = resources.getDimensionPixelSize(R.dimen.dp_56) +
             resources.getDimensionPixelSize(R.dimen.dp_8)
-        val gridHeight = ((currentDetail.episodes.size + 3) / 4) * rowHeight
+        val spans = episodeSpans()
+        val gridHeight = ((currentDetail.episodes.size + spans - 1) / spans) * rowHeight
         if (binding.episodeRecycler.layoutParams.height != gridHeight) {
             binding.episodeRecycler.layoutParams = binding.episodeRecycler.layoutParams.apply {
                 height = gridHeight
@@ -1014,6 +1030,26 @@ class VideoPlayerActivity : AppCompatActivity() {
 
     private fun isLargeScreen(): Boolean =
         resources.configuration.smallestScreenWidthDp >= 600
+
+    /** Wide screens stay readable instead of stretching the synopsis to the full window. */
+    private fun applyDetailContentWidth() {
+        if (!isLargeScreen()) return
+        val available = resources.displayMetrics.widthPixels - dpToPx(32)
+        val column = binding.contentColumn
+        // The column is the ScrollView's direct child, so its params are FrameLayout's.
+        column.layoutParams = (column.layoutParams as android.widget.FrameLayout.LayoutParams).apply {
+            width = resources.getDimensionPixelSize(R.dimen.content_max_width).coerceAtMost(available)
+            gravity = android.view.Gravity.CENTER_HORIZONTAL
+        }
+    }
+
+    /** Episode cells keep room for a full line of title text at the user's font scale. */
+    private fun episodeSpans(): Int {
+        val fontScale = resources.configuration.fontScale.coerceIn(1f, 1.5f)
+        val available = (binding.root.width - dpToPx(32)).takeIf { it > 0 }
+            ?: (resources.displayMetrics.widthPixels - dpToPx(32))
+        return (available / (dpToPx(78) * fontScale)).toInt().coerceIn(2, 6)
+    }
 
     private fun resizeInAppMiniPlayer(requestedWidth: Int): Int {
         val mini = binding.inAppMiniPlayer

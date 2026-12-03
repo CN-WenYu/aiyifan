@@ -54,9 +54,7 @@ class EpisodeAdapter(
             binding.episodeTitle.isSelected = selected
             binding.root.isSelected = selected
             binding.root.setBackgroundResource(appearance.backgroundRes)
-            binding.episodeTitle.setTextColor(
-                binding.root.resources.getColor(appearance.textColorRes, null),
-            )
+            binding.episodeTitle.setTextColor(binding.root.resources.getColor(appearance.textColorRes, null))
             binding.episodeState.isVisible = downloadedKeys != null
             if (downloadedKeys != null) {
                 binding.episodeState.setText(

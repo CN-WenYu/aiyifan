@@ -33,6 +33,12 @@ internal class AnimeCatalog(private val bangumi: BangumiClient, private val sour
         return episode.copy(mediaUrl = url)
     }
 
+    /** Download has no retry UI of its own, so the URL must be a direct file before enqueueing. */
+    suspend fun resolveDownload(detail: VideoDetail, episode: Episode): Episode {
+        val resolved = resolvePlayback(detail, episode)
+        return resolved.copy(mediaUrl = requireDownloadableStream(resolved.mediaUrl))
+    }
+
     private suspend fun title(key: String, refresh: Boolean = false): BangumiTitle {
         if (!refresh) synchronized(titles) { titles[key] }?.let { return it }
         val id = key.takeIf(String::isAnimeKey)?.removePrefix(ANIME_KEY_PREFIX)
