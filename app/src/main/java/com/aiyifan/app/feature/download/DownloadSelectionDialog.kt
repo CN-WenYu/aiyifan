@@ -6,6 +6,7 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.view.LayoutInflater
 import android.view.ViewGroup
+import android.widget.LinearLayout
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
@@ -156,8 +157,9 @@ object DownloadSelectionDialog {
             binding.episodes.isVisible = false
             binding.selectionToolbar.isVisible = false
             binding.statusScroll.isVisible = true
+            // The preparing stage carries its own title in the status block, so the header would be empty.
             binding.sheetHeader.isVisible = false
-            binding.sheetBody.layoutParams = (binding.sheetBody.layoutParams as android.widget.LinearLayout.LayoutParams).apply {
+            binding.sheetBody.layoutParams = (binding.sheetBody.layoutParams as LinearLayout.LayoutParams).apply {
                 height = ViewGroup.LayoutParams.WRAP_CONTENT
                 weight = 0f
             }
@@ -166,20 +168,22 @@ object DownloadSelectionDialog {
             binding.statusTitle.text = activity.getString(R.string.download_preparing, 0, keys.size)
             binding.statusMessage.setText(R.string.download_preparation_hint)
             binding.primaryButton.setText(R.string.download_cancel_preparation)
-            binding.primaryButton.isEnabled = false
+            // Cancelling stops the loop before the next episode; the one already enqueueing completes.
+            binding.primaryButton.isEnabled = true
             requestNotificationOnce(activity)
             preparation = activity.lifecycleScope.launch {
                 try {
-                    // Only local persistence: leaving the sheet does not cancel accepted selections.
-                    withContext(NonCancellable) {
-                        DownloadBatch.prepare(keys, { it in existing }, { key -> repository.enqueue(detail, episodes.getValue(key)) }, { report ->
-                            reports += report
-                            binding.statusTitle.text = activity.getString(R.string.download_preparing, reports.size, keys.size)
-                            // Anime sources resolve one stream per request, so say what is running now.
-                            binding.statusMessage.text = episodes[report.id]?.episodeTitle
-                                ?.let { activity.getString(R.string.download_preparing_episode, it) }
-                        })
-                    }
+                    // Each accepted episode is persisted even if the sheet closes, but the batch itself
+                    // stays cancellable so "cancel remaining" can stop before the next enqueue.
+                    DownloadBatch.prepare(keys, { it in existing }, { key ->
+                        withContext(NonCancellable) { repository.enqueue(detail, episodes.getValue(key)) }
+                    }, { report ->
+                        reports += report
+                        binding.statusTitle.text = activity.getString(R.string.download_preparing, reports.size, keys.size)
+                        // Anime sources resolve one stream per request, so say what is running now.
+                        binding.statusMessage.text = episodes[report.id]?.episodeTitle
+                            ?.let { activity.getString(R.string.download_preparing_episode, it) }
+                    })
                 } finally {
                     if (dialog.isShowing && activity.lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) {
                         stage = Stage.RESULT
@@ -205,8 +209,9 @@ object DownloadSelectionDialog {
                             activity.getString(R.string.download_sheet_not_prepared, keys.size - reports.size)
                             else activity.getString(R.string.download_sheet_result_hint)
                         binding.selectionSummary.isVisible = reports.size < keys.size
-                        // Sized to content, the hidden list would still stretch the sheet.
-                        binding.episodes.isVisible = reports.size < keys.size
+                        // The result already lists every failure; showing the selection grid as well
+                        // would stack two scroll areas in one sheet.
+                        binding.episodes.isVisible = false
                         binding.primaryButton.isEnabled = true
                         binding.primaryButton.setText(if (waitingForWifi) R.string.download_sheet_acknowledge else R.string.download_view_tasks)
                         binding.secondaryButton.setText(if (waitingForWifi) R.string.download_sheet_allow_mobile else R.string.download_sheet_acknowledge)
@@ -256,6 +261,8 @@ object DownloadSelectionDialog {
                 row.existingStatus ?: R.string.download_episode_available
             })}"
             episodeTitle.text = episode.episodeTitle
+            // Card color already states selection; the second line is reserved for the library.
+            episodeState.isVisible = false
             episodeTitle.setTextColor(ContextCompat.getColor(context, when {
                 checked -> R.color.accent
                 row.existingStatus != null -> R.color.text_secondary

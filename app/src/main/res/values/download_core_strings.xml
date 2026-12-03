@@ -8,6 +8,7 @@
     <string name="download_notification_message">正在下载视频，可前往下载页管理</string>
     <string name="download_error_metadata">下载信息已损坏，请删除后重新下载</string>
     <string name="download_error_source">当前播放源不支持离线下载</string>
+    <string name="download_error_no_source">没有找到可下载的播放源</string>
     <string name="download_error_format">暂不支持此视频格式的离线下载</string>
     <string name="download_error_live">直播内容不支持离线下载</string>
     <string name="download_error_drm">受保护的视频不支持离线下载</string>

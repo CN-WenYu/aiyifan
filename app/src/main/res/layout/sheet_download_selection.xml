@@ -15,7 +15,7 @@
         <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content"
             android:layout_weight="1" android:orientation="vertical">
             <TextView android:id="@+id/sheetTitle" android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:text="@string/download_select_episodes" android:textAllCaps="false" android:textColor="@color/text_primary"
+                android:text="@string/download_select_episodes" android:textColor="@color/text_primary"
                 android:textSize="@dimen/sp_20" android:textStyle="bold" />
             <TextView android:id="@+id/videoTitle" android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:layout_marginTop="4dp" android:textColor="@color/text_secondary"
@@ -32,11 +32,11 @@
             android:layout_weight="1" android:textColor="@color/text_secondary" android:textSize="@dimen/sp_13" />
         <com.google.android.material.button.MaterialButton android:id="@+id/manageDoneButton"
             style="@style/Widget.MaterialComponents.Button.TextButton" android:layout_width="wrap_content"
-            android:layout_height="48dp" android:minWidth="48dp" android:text="@string/download_done" android:textAllCaps="false"
+            android:layout_height="48dp" android:minWidth="48dp" android:text="@string/download_done"
             android:textColor="@color/accent" android:textSize="@dimen/sp_14" android:visibility="gone" />
         <com.google.android.material.button.MaterialButton android:id="@+id/selectAllButton"
             style="@style/Widget.MaterialComponents.Button.TextButton" android:layout_width="wrap_content"
-            android:layout_height="48dp" android:minWidth="64dp" android:text="@string/download_select_all" android:textAllCaps="false"
+            android:layout_height="48dp" android:minWidth="64dp" android:text="@string/download_select_all"
             android:textColor="@color/accent" android:textSize="@dimen/sp_14" />
     </LinearLayout>
 
@@ -71,12 +71,12 @@
             android:layout_marginTop="4dp" android:textColor="@color/text_secondary" android:textSize="@dimen/sp_12" />
         <com.google.android.material.button.MaterialButton android:id="@+id/primaryButton"
             android:layout_width="match_parent" android:layout_height="56dp" android:layout_marginTop="10dp"
-            android:insetTop="2dp" android:insetBottom="2dp" android:text="@string/download_start" android:textAllCaps="false"
+            android:insetTop="2dp" android:insetBottom="2dp" android:text="@string/download_start"
             android:textSize="@dimen/sp_15" android:textStyle="bold" android:textColor="@color/download_button_text"
             app:backgroundTint="@color/download_button_background" app:cornerRadius="@dimen/dialog_action_radius" app:elevation="0dp" />
         <com.google.android.material.button.MaterialButton android:id="@+id/secondaryButton"
             style="@style/Widget.MaterialComponents.Button.TextButton" android:layout_width="match_parent"
-            android:layout_height="48dp" android:text="@android:string/ok" android:textAllCaps="false" android:textColor="@color/text_secondary"
+            android:layout_height="48dp" android:text="@android:string/ok" android:textColor="@color/text_secondary"
             android:visibility="gone" />
         <com.google.android.material.button.MaterialButton android:id="@+id/wifiOnlyButton"
             style="@style/Widget.MaterialComponents.Button.TextButton" android:layout_width="match_parent"

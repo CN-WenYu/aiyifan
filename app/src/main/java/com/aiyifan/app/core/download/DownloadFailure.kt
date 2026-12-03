@@ -14,6 +14,7 @@ enum class DownloadFailure(val messageRes: Int) {
     EXPIRED(R.string.download_error_expired),
     NOT_FOUND(R.string.download_error_not_found),
     SOURCE(R.string.download_error_source),
+    NO_SOURCE(R.string.download_error_no_source),
     FORMAT(R.string.download_error_format),
     LIVE(R.string.download_error_live),
     DRM(R.string.download_error_drm),

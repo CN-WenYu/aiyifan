@@ -2,6 +2,8 @@ package com.aiyifan.app.core.data.anime
 
 import com.aiyifan.app.core.data.CatalogRepository
 import com.aiyifan.app.core.data.FavoriteStore
+import com.aiyifan.app.core.download.DownloadFailure
+import com.aiyifan.app.core.download.DownloadPreparationException
 import com.aiyifan.app.core.model.Episode
 import com.aiyifan.app.core.model.VideoDetail
 import kotlinx.coroutines.currentCoroutineContext
@@ -25,10 +27,19 @@ internal class AnimeCatalogRepository(
         else if (enabled) anime.resolvePlayback(detail, episode)
         else throw AnimeSourceUnavailable()
 
+    /** Download failures are classified at this boundary so the sheet and library can name a cause. */
     override suspend fun resolveDownload(detail: VideoDetail, episode: Episode): Episode =
-        if (!detail.mediaKey.isAnimeKey()) remote.resolveDownload(detail, episode)
-        else if (enabled) anime.resolveDownload(detail, episode)
-        else throw AnimeSourceUnavailable()
+        try {
+            if (!detail.mediaKey.isAnimeKey()) remote.resolveDownload(detail, episode)
+            else if (enabled) anime.resolveDownload(detail, episode)
+            else throw AnimeSourceUnavailable()
+        } catch (error: kotlinx.coroutines.CancellationException) {
+            throw error
+        } catch (error: AnimeStreamNotDownloadable) {
+            throw DownloadPreparationException(error, DownloadFailure.FORMAT)
+        } catch (error: AnimeSourceUnavailable) {
+            throw DownloadPreparationException(error, DownloadFailure.NO_SOURCE)
+        }
 
     override fun getComments(mediaKey: String) =
         if (mediaKey.isAnimeKey()) emptyList() else remote.getComments(mediaKey)

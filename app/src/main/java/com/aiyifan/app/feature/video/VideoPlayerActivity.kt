@@ -52,6 +52,7 @@ import com.aiyifan.app.core.ui.EpisodeAdapter
 import com.aiyifan.app.core.ui.FullscreenLockState
 import com.aiyifan.app.core.ui.VideoListAdapter
 import com.aiyifan.app.core.ui.applySystemBarsPadding
+import com.aiyifan.app.core.ui.gridSpansFor
 import com.aiyifan.app.core.ui.setupEdgeToEdge
 import com.aiyifan.app.core.ui.ScreenOffPlaybackObserver
 import com.aiyifan.app.databinding.ActivityVideoPlayerBinding
@@ -634,12 +635,7 @@ class VideoPlayerActivity : AppCompatActivity() {
      */
     private fun normalPlayerHeight(): Int {
         // On wide screens the video follows the capped detail column instead of the whole window.
-        val liquidWidth = if (isLargeScreen()) {
-            resources.getDimensionPixelSize(R.dimen.content_max_width)
-                .coerceAtMost(resources.displayMetrics.widthPixels - dpToPx(32))
-        } else {
-            resources.displayMetrics.widthPixels
-        }
+        val liquidWidth = contentColumnWidthPx(binding.root.width)
         val width = binding.playerContainer.width.takeIf { it > 0 } ?: liquidWidth
         val byRatio = (width.toLong() * 9 / 16).toInt()
         val maxByWindow = (resources.displayMetrics.heightPixels * 0.5f).toInt()
@@ -915,7 +911,8 @@ class VideoPlayerActivity : AppCompatActivity() {
         )
         // ScrollView can give wrap_content RecyclerViews a viewport-sized measurement.
         // Reserve every grid row so the parent scrolls the complete episode list.
-        val rowHeight = resources.getDimensionPixelSize(R.dimen.dp_56) +
+        // Row height lives in a dimen shared with item_episode.xml, so editor and layout agree.
+        val rowHeight = resources.getDimensionPixelSize(R.dimen.episode_cell_height) +
             resources.getDimensionPixelSize(R.dimen.dp_8)
         val spans = episodeSpans()
         val gridHeight = ((currentDetail.episodes.size + spans - 1) / spans) * rowHeight
@@ -1034,21 +1031,35 @@ class VideoPlayerActivity : AppCompatActivity() {
     /** Wide screens stay readable instead of stretching the synopsis to the full window. */
     private fun applyDetailContentWidth() {
         if (!isLargeScreen()) return
-        val available = resources.displayMetrics.widthPixels - dpToPx(32)
         val column = binding.contentColumn
+        val target = contentColumnWidthPx(binding.root.width)
         // The column is the ScrollView's direct child, so its params are FrameLayout's.
-        column.layoutParams = (column.layoutParams as android.widget.FrameLayout.LayoutParams).apply {
-            width = resources.getDimensionPixelSize(R.dimen.content_max_width).coerceAtMost(available)
-            gravity = android.view.Gravity.CENTER_HORIZONTAL
+        (column.layoutParams as android.widget.FrameLayout.LayoutParams).apply {
+            if (width != target) {
+                width = target
+                column.layoutParams = this
+            }
+            if (gravity != android.view.Gravity.CENTER_HORIZONTAL) {
+                gravity = android.view.Gravity.CENTER_HORIZONTAL
+                column.layoutParams = this
+            }
         }
+    }
+
+    /** Width of the detail column itself: capped on wide screens, full window otherwise. */
+    private fun contentColumnWidthPx(windowWidth: Int): Int {
+        val base = windowWidth.takeIf { it > 0 } ?: resources.displayMetrics.widthPixels
+        if (!isLargeScreen()) return base
+        val available = (base - dpToPx(32)).coerceAtLeast(1)
+        return resources.getDimensionPixelSize(R.dimen.content_max_width).coerceAtMost(available)
     }
 
     /** Episode cells keep room for a full line of title text at the user's font scale. */
     private fun episodeSpans(): Int {
         val fontScale = resources.configuration.fontScale.coerceIn(1f, 1.5f)
-        val available = (binding.root.width - dpToPx(32)).takeIf { it > 0 }
-            ?: (resources.displayMetrics.widthPixels - dpToPx(32))
-        return (available / (dpToPx(78) * fontScale)).toInt().coerceIn(2, 6)
+        // The column carries 16dp horizontal padding on each side; measure the inner content width.
+        val available = contentColumnWidthPx(binding.root.width) - dpToPx(32)
+        return gridSpansFor(available, (dpToPx(78) * fontScale).toInt(), minSpans = 2, maxSpans = 6)
     }
 
     private fun resizeInAppMiniPlayer(requestedWidth: Int): Int {

@@ -110,6 +110,7 @@ class AnimeCatalogTest {
         val detail = catalog.detail("bangumi:14")
         val episode = detail.episodes.single()
         assertEquals(url, catalog.resolveDownload(detail, episode).mediaUrl)
+        // The source filter rejects anything that is not an https media file before download validation.
         url = "https://example.com/watch/page.html"
         assertTrue(runCatching { catalog.resolveDownload(detail, episode) }.exceptionOrNull() is AnimeSourceUnavailable)
         url = "http://example.com/episode.mp4"
