@@ -3,6 +3,7 @@ package com.aiyifan.app.core.ui
 import com.aiyifan.app.core.model.Episode
 import com.aiyifan.app.core.model.VideoDetail
 import com.aiyifan.app.core.model.VideoSummary
+import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -106,28 +107,42 @@ class SearchResultPresentationTest {
     }
 
     @Test
-    fun `anime search uses the detail synopsis and previews the first six episode numbers`() {
-        val summary = VideoSummary("bangumi:14", title = "测试番剧", coverUrl = "", videoType = 2)
+    fun `anime search uses the shared metadata rows and previews the first six episode numbers`() {
+        val summary = VideoSummary(
+            "bangumi:14", title = "测试番剧", coverUrl = "", videoType = 2,
+            year = "2026", mediaType = "动漫", contentType = "科幻 / 战斗", actor = "演员甲",
+        )
         val episodes = (1..8).map { Episode("bangumi:${100 + it}", "$it · 第 $it 集标题", 100 + it, null) }
         val detail = VideoDetail(summary.mediaKey, summary.title, "", 2, introduce = " 番剧简介 ", episodes = episodes)
 
         val result = SearchResultPresentation.from(summary, detail)
 
-        assertEquals("番剧简介", result.synopsis)
+        assertEquals("2026 / 动漫", result.primaryMeta)
+        assertEquals("科幻 / 战斗", result.secondaryMeta)
+        assertEquals("主演：演员甲", result.credits)
         assertEquals(8, result.episodeCount)
         assertEquals(listOf("1", "2", "3", "4", "5", "6"), result.episodeLabels)
         assertTrue(result.showEpisodePreviews)
     }
 
     @Test
-    fun `anime search hides missing synopsis and empty episode list`() {
-        val summary = VideoSummary("bangumi:14", title = "测试番剧", coverUrl = "", videoType = 2)
-        val detail = VideoDetail(summary.mediaKey, summary.title, "", 2, introduce = " ")
+    fun `anime search hides absent optional metadata and empty episode list`() {
+        val summary = VideoSummary("bangumi:14", title = "测试番剧", coverUrl = "", videoType = 2, mediaType = "动漫")
+        val detail = VideoDetail(summary.mediaKey, summary.title, "", 2)
 
         val result = SearchResultPresentation.from(summary, detail)
 
-        assertEquals("", result.synopsis)
+        assertEquals("动漫", result.primaryMeta)
+        assertEquals("", result.secondaryMeta)
+        assertEquals("", result.credits)
         assertNull(result.episodeCount)
         assertFalse(result.showEpisodePreviews)
+    }
+
+    @Test
+    fun `the shared search card has no synopsis row`() {
+        val layout = File("src/main/res/layout/item_search_result.xml").readText()
+
+        assertFalse(layout.contains("@+id/search_synopsis"))
     }
 }

@@ -42,6 +42,10 @@ data class Episode(
     val watchProgressMs: Long = 0L,
     val opSecond: Long? = null,
     val epSecond: Long? = null,
+    val playbackHeaders: Map<String, String> = emptyMap(),
+    val playbackMimeType: String? = null,
+    val playbackSourceId: String? = null,
+    val sourceEpisodeNumber: String? = null,
 )
 
 data class PlaybackLanguage(
@@ -78,6 +82,7 @@ data class VideoDetail(
     val episodes: List<Episode> = emptyList(),
     val languages: List<PlaybackLanguage> = emptyList(),
     val related: List<VideoSummary> = emptyList(),
+    val sourceOriginalTitle: String? = null,
 ) {
     val defaultEpisode: Episode?
         get() = episodes.firstOrNull()

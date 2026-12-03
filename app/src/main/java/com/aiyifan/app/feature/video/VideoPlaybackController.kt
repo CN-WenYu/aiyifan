@@ -5,6 +5,8 @@ import android.os.Handler
 import android.os.Looper
 import androidx.annotation.OptIn as AndroidxOptIn
 import androidx.media3.datasource.DefaultDataSource
+import androidx.media3.datasource.okhttp.OkHttpDataSource
+import androidx.media3.common.MediaItem
 import com.aiyifan.app.core.download.OfflineDownloadRepository
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.common.Player
@@ -14,6 +16,8 @@ import androidx.media3.session.MediaSession
 import androidx.media3.ui.PlayerView
 import com.aiyifan.app.core.data.CatalogRepository
 import com.aiyifan.app.core.data.anime.AnimeSourceUnavailable
+import com.aiyifan.app.core.data.anime.AnimeConfigMissing
+import com.aiyifan.app.core.data.anime.AnimeHttpException
 import com.aiyifan.app.core.data.anime.isAnimeKey
 import com.aiyifan.app.core.model.Episode
 import com.aiyifan.app.core.model.VideoDetail
@@ -22,6 +26,8 @@ import com.aiyifan.app.core.ui.ScreenOffPlaybackObserver
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.OkHttpClient
 
 interface PlaybackEngine {
     val isPlaying: Boolean
@@ -36,6 +42,7 @@ interface PlaybackEngine {
     fun setOfflineMedia(downloadId: String) { error("Offline playback is unavailable") }
 
     fun setMediaUrl(mediaUrl: String)
+    fun setMediaUrl(mediaUrl: String, headers: Map<String, String>, mimeType: String?) = setMediaUrl(mediaUrl)
 
     fun prepare()
 
@@ -78,6 +85,9 @@ internal data class AnimePlaybackFailure(
     val episode: Episode,
     val resumePositionMs: Long,
     val noSource: Boolean,
+    val configMissing: Boolean = false,
+    val sourceId: String? = null,
+    val rateLimited: Boolean = false,
 )
 
 class VideoPlaybackController(
@@ -90,7 +100,19 @@ class VideoPlaybackController(
     private val offlineCatalog: OfflinePlaybackCatalog? = null,
     monotonicClock: () -> Long = { System.nanoTime() / 1_000_000L },
     private val seriesSkipTimes: (String) -> SeriesSkipTimes = { SeriesSkipTimes() },
+    private val resolveAnime: (suspend (VideoDetail, Episode, String?) -> Episode)? = null,
+    private val rememberAnimeSource: (String, String) -> Unit = { _, _ -> },
 ) {
+    private data class StreamSwitch(
+        val previous: ActivePlaybackSession,
+        val position: Long,
+        val shouldPlay: Boolean,
+        val sourceId: String,
+    )
+
+    private var streamSwitch: StreamSwitch? = null
+    private var rememberedStream: Episode? = null
+    internal val isSwitchingAnimeSource get() = streamSwitch != null
     private val sleepTimer = SleepTimer(monotonicClock)
     private var stoppedForSleep = false
     private var removeTimerTicker: (() -> Unit)? = null
@@ -157,6 +179,7 @@ class VideoPlaybackController(
 
     private val removeStateListener = engine.addStateListener {
         if (!replacingMedia && !released) {
+            if (settleAnimeStream()) return@addStateListener
             if (consumeSleepExpiry()) return@addStateListener
             if (engine.playWhenReady && !lastPlayWhenReady) stoppedForSleep = false
             // Leaving the ended state (for example, replaying after a failed request)
@@ -205,6 +228,8 @@ class VideoPlaybackController(
         offlineSession = offlineDownloadId != null
         offlineLoadFailed = false
         animePlaybackFailure = null
+        streamSwitch = null
+        rememberedStream = null
         if (activeDetail?.mediaKey != mediaKey || sourceChanged) {
             replacingMedia = true
             engine.pause()
@@ -272,7 +297,9 @@ class VideoPlaybackController(
         automaticAdvanceAtEnd = false
         replacingMedia = true
         try {
-            if (offlineDownloadId == null) engine.setMediaUrl(mediaUrl) else engine.setOfflineMedia(offlineDownloadId)
+            if (offlineDownloadId == null) {
+                engine.setMediaUrl(mediaUrl, episode.playbackHeaders, episode.playbackMimeType)
+            } else engine.setOfflineMedia(offlineDownloadId)
             activeOfflineDownloadId = offlineDownloadId
             if (offlineDownloadId != null) requestedOfflineDownloadId = offlineDownloadId
             offlineLoadFailed = false
@@ -295,6 +322,7 @@ class VideoPlaybackController(
         } finally {
             replacingMedia = false
         }
+        settleAnimeStream()
         notifyState()
         return true
     }
@@ -366,7 +394,7 @@ class VideoPlaybackController(
         val (detail, episode) = activeSession ?: return EpisodeSwitchResult.Unavailable
         if (offset != -1 && offset != 1) return EpisodeSwitchResult.Unavailable
         val targetEpisode = adjacentEpisode(detail, episode, offset) ?: return EpisodeSwitchResult.Unavailable
-        return loadEpisode(detail, targetEpisode)
+        return loadEpisode(detail, targetEpisode, sourceId = episode.playbackSourceId)
     }
 
     suspend fun advanceToNextEpisodeIfEnded(): EpisodeSwitchResult = advanceAutomatically()
@@ -416,7 +444,7 @@ class VideoPlaybackController(
         automaticAdvanceAtEnd = ended
         return try {
             val result = if (transition.downloadId != null) loadOfflineDownload(transition.downloadId)
-            else loadEpisode(transition.session.detail, transition.next)
+            else loadEpisode(transition.session.detail, transition.next, sourceId = transition.session.episode.playbackSourceId)
             result.also {
                 if (result is EpisodeSwitchResult.Failed) {
                     pause()
@@ -438,8 +466,9 @@ class VideoPlaybackController(
         detail: VideoDetail,
         episode: Episode,
         resumePositionMs: Long = 0L,
+        sourceId: String? = null,
     ): EpisodeSwitchResult {
-        if (released || isLoading) return EpisodeSwitchResult.Unavailable
+        if (released || isLoading || streamSwitch != null) return EpisodeSwitchResult.Unavailable
         if (requestedMediaKey != null && requestedMediaKey != detail.mediaKey) return EpisodeSwitchResult.Unavailable
         if (isOffline) {
             val entry = offlineCatalog?.completed(detail.mediaKey)?.firstOrNull { it.episode.episodeKey == episode.episodeKey }
@@ -451,23 +480,45 @@ class VideoPlaybackController(
         pendingEpisode = episode
         animePlaybackFailure = null
         notifyState()
+        var ownedSwitch: StreamSwitch? = null
         try {
             // A stream variant must not replace the identity used by the catalog and history.
-            val playable = repository.resolvePlayback(detail, episode).copy(
+            val resolved = if (detail.mediaKey.isAnimeKey() && resolveAnime != null) {
+                resolveAnime.invoke(detail, episode, sourceId)
+            } else repository.resolvePlayback(detail, episode)
+            val playable = resolved.copy(
                 episodeKey = episode.episodeKey,
                 uniqueId = episode.uniqueId,
                 episodeTitle = episode.episodeTitle,
             )
             currentCoroutineContext().ensureActive()
             if (released || version != requestVersion) return EpisodeSwitchResult.Unavailable
-            return if (prepareEpisode(detail, playable, resumePositionMs)) EpisodeSwitchResult.Switched(playable)
-            else EpisodeSwitchResult.Failed
+            val previous = activeSession?.takeIf {
+                sourceId != null && !engine.hasPlaybackError && it.detail.mediaKey == detail.mediaKey &&
+                    it.episode.episodeKey == episode.episodeKey
+            }
+            val position = if (previous == null) resumePositionMs else currentPositionMs
+            val shouldPlay = if (previous == null) true else playWhenReady
+            ownedSwitch = if (previous != null && sourceId != null) StreamSwitch(previous, position, shouldPlay, sourceId) else null
+            streamSwitch = ownedSwitch
+            val prepared = prepareEpisode(detail, playable, position, shouldPlay, applyIntro = previous == null)
+            if (prepared && animePlaybackFailure == null) return EpisodeSwitchResult.Switched(playable)
+            if (ownedSwitch != null && streamSwitch === ownedSwitch) restoreAnimeStream()
+            return EpisodeSwitchResult.Failed
         } catch (error: CancellationException) {
             throw error
         } catch (error: Exception) {
             if (version == requestVersion && detail.mediaKey.isAnimeKey()) {
-                animePlaybackFailure = AnimePlaybackFailure(episode, resumePositionMs, error is AnimeSourceUnavailable)
+                animePlaybackFailure = AnimePlaybackFailure(
+                    episode = episode,
+                    resumePositionMs = resumePositionMs,
+                    noSource = error is AnimeSourceUnavailable,
+                    configMissing = error is AnimeConfigMissing,
+                    sourceId = sourceId,
+                    rateLimited = (error as? AnimeHttpException)?.status == 429,
+                )
             }
+            if (ownedSwitch != null && streamSwitch === ownedSwitch) restoreAnimeStream()
             return EpisodeSwitchResult.Failed
         } finally {
             if (version == requestVersion) {
@@ -476,6 +527,30 @@ class VideoPlaybackController(
                 notifyState()
             }
         }
+    }
+
+    private fun settleAnimeStream(): Boolean {
+        if (engine.hasPlaybackError && restoreAnimeStream()) return true
+        val attempt = streamSwitch
+        if (attempt != null && (engine.isPlaying || engine.isReady && !engine.playWhenReady)) streamSwitch = null
+        val episode = activeEpisode ?: return false
+        val sourceId = episode.playbackSourceId ?: return false
+        if (engine.isPlaying && rememberedStream !== episode) {
+            activeDetail?.let { rememberAnimeSource(it.mediaKey, sourceId) }
+            rememberedStream = episode
+        }
+        return false
+    }
+
+    private fun restoreAnimeStream(): Boolean {
+        val attempt = streamSwitch ?: return false
+        streamSwitch = null
+        val previous = attempt.previous
+        animePlaybackFailure = AnimePlaybackFailure(previous.episode, attempt.position, false, sourceId = attempt.sourceId)
+        runCatching {
+            prepareEpisode(previous.detail, previous.episode, attempt.position, attempt.shouldPlay, applyIntro = false)
+        }
+        return true
     }
 
     /** Uses persisted metadata and completed cache entries only; never resolves a remote URL. */
@@ -562,6 +637,8 @@ class VideoPlaybackController(
             applicationContext: Context,
             repository: CatalogRepository,
             downloads: OfflineDownloadRepository? = null,
+            resolveAnime: (suspend (VideoDetail, Episode, String?) -> Episode)? = null,
+            rememberAnimeSource: (String, String) -> Unit = { _, _ -> },
         ): VideoPlaybackController {
             val autoSkipPreferences = AutoSkipPreferenceStore(applicationContext)
             val player = ExoPlayer.Builder(applicationContext)
@@ -571,7 +648,7 @@ class VideoPlaybackController(
                 .build()
             val session = MediaSession.Builder(applicationContext, player).build()
             return VideoPlaybackController(
-                engine = Media3PlaybackEngine(player, downloads),
+                engine = Media3PlaybackEngine(player, downloads, applicationContext),
                 offlineCatalog = downloads?.let(::RepositoryOfflinePlaybackCatalog),
                 repository = repository,
                 session = Media3PlaybackSession(session),
@@ -579,6 +656,8 @@ class VideoPlaybackController(
                 skipIntro = autoSkipPreferences::isEnabled,
                 seriesSkipTimes = autoSkipPreferences::getSeriesTimes,
                 monotonicClock = android.os.SystemClock::elapsedRealtime,
+                resolveAnime = resolveAnime,
+                rememberAnimeSource = rememberAnimeSource,
             ).also { controller ->
                 controller.screenObserver = ScreenOffPlaybackObserver(applicationContext, controller::pause)
                 val timerHandler = Handler(Looper.getMainLooper())
@@ -618,6 +697,7 @@ class VideoPlaybackControllerProvider(
 private class Media3PlaybackEngine(
     private val player: ExoPlayer,
     private val downloads: OfflineDownloadRepository?,
+    private val context: Context,
 ) : PlaybackEngine {
     private var attachedPlayerView: PlayerView? = null
     private var screenAwakeController: PlaybackScreenAwakeController? = null
@@ -696,6 +776,27 @@ private class Media3PlaybackEngine(
         player.setMediaItem(androidx.media3.common.MediaItem.fromUri(mediaUrl))
     }
 
+    @AndroidxOptIn(markerClass = [UnstableApi::class])
+    override fun setMediaUrl(mediaUrl: String, headers: Map<String, String>, mimeType: String?) {
+        if (headers.isEmpty() && mimeType == null) {
+            setMediaUrl(mediaUrl)
+            return
+        }
+        val target = mediaUrl.toHttpUrl()
+        val cookie = headers["Cookie"]
+        val client = mediaHttpClient.newBuilder().addNetworkInterceptor { chain ->
+            val request = chain.request()
+            val address = request.url
+            val sameOrigin = address.scheme == target.scheme && address.host == target.host && address.port == target.port
+            if (sameOrigin && cookie != null) chain.proceed(request.newBuilder().header("Cookie", cookie).build())
+            else chain.proceed(request)
+        }.build()
+        val upstream = OkHttpDataSource.Factory(client).setDefaultRequestProperties(headers - "Cookie")
+        val media = MediaItem.Builder().setUri(mediaUrl).setMimeType(mimeType).build()
+        pendingInitialSeek = true
+        player.setMediaSource(DefaultMediaSourceFactory(DefaultDataSource.Factory(context, upstream)).createMediaSource(media))
+    }
+
     override fun prepare() {
         player.prepare()
     }
@@ -757,6 +858,7 @@ private class Media3PlaybackEngine(
     }
 
     private companion object {
+        val mediaHttpClient = OkHttpClient()
         const val POSITION_UPDATE_INTERVAL_MS = 1_000L
     }
 }

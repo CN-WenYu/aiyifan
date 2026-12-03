@@ -22,6 +22,32 @@ class AnimeCatalogTest {
         assertEquals("bangumi:14", result.mediaKey)
         assertEquals("中文", result.title)
         assertEquals("2023", result.year)
+        assertEquals("动漫", result.mediaType)
+        assertNull(result.contentType)
+        assertNull(result.director)
+        assertNull(result.actor)
+    }
+
+    @Test
+    fun `search reads up to three distinct tags and explicitly labelled credits in result order`() = runBlocking {
+        val catalog = catalog { _, _, _ ->
+            """{"data":[
+                {"id":14,"type":2,"name":"上半季","meta_tags":[" 科幻 ","",null,"战斗","科幻","原创","WEB"],
+                 "infobox":[{"key":"总导演","value":"导演甲"},
+                            {"key":"主演","value":[{"v":"演员甲"},{"v":"演员乙"},{"v":"演员甲"}]}]},
+                {"id":15,"type":2,"name":"下半季",
+                 "infobox":[{"key":"导演","value":"导演乙"},{"key":"配音监督","value":"演员丙"}]}
+            ]}"""
+        }
+
+        val results = catalog.search("示例")
+
+        assertEquals(listOf("bangumi:14", "bangumi:15"), results.map { it.mediaKey })
+        assertEquals("科幻 / 战斗 / 原创", results[0].contentType)
+        assertEquals("导演甲", results[0].director)
+        assertEquals("演员甲、演员乙", results[0].actor)
+        assertEquals("导演乙", results[1].director)
+        assertNull(results[1].actor)
     }
 
     @Test
@@ -82,6 +108,8 @@ class AnimeCatalogTest {
     @Test
     fun `playback matches the line and obtains a fresh URL when retried`() = runBlocking {
         var playRequests = 0
+        var searchRequests = 0
+        var sourceDetails = 0
         val catalog = catalog { url, body, _ ->
             when {
                 url.endsWith("/v0/subjects/14") ->
@@ -89,12 +117,15 @@ class AnimeCatalogTest {
                 url.contains("/v0/episodes?") ->
                     """{"total":2,"data":[{"id":81,"type":0,"sort":13,"ep":1.5,"name_cn":"正片"},
                                           {"id":82,"type":1,"sort":1.5,"ep":1.5,"name_cn":"特典"}]}"""
-                url.contains("css1.json") ->
-                    """{"mediaSources":[{"id":"xifan-dongman-next","factoryId":"json-api","arguments":{"searchConfig":{"headers":"apikey: test\nAuthorization: Bearer test\nOrigin: https://next.xifanacg.com"}}}]}"""
-                url.endsWith("/search_animes") -> """[{"id":23,"title":"测试","release_year":2024}]"""
-                url.endsWith("/get_anime_detail") ->
+                url.endsWith("/search_animes") -> {
+                    searchRequests++
+                    """[{"id":23,"title":"测试","release_year":2024}]"""
+                }
+                url.endsWith("/get_anime_detail") -> {
+                    sourceDetails++
                     """{"anime":{"id":23,"title":"测试","release_date":"2024-01-01"},
                         "sources":[{"name":"主线","episodes":[{"id":91,"kind":"main","episode_number":"1.50"}]}]}"""
+                }
                 url.endsWith("/issue-web-playback") -> {
                     assertEquals(91, body!!.getInt("episode_id"))
                     playRequests++
@@ -111,6 +142,8 @@ class AnimeCatalogTest {
         assertTrue(runCatching { catalog.resolvePlayback(detail, episode) }.exceptionOrNull() is AnimeSourceUnavailable)
         assertEquals("https://example.com/right.mp4?v=2", catalog.resolvePlayback(detail, episode).mediaUrl)
         assertEquals("https://example.com/right.mp4?v=3", catalog.resolvePlayback(detail, episode).mediaUrl)
+        assertEquals(2, searchRequests)
+        assertEquals(1, sourceDetails)
     }
 
     @Test
@@ -147,6 +180,6 @@ class AnimeCatalogTest {
         handler: suspend (String, JSONObject?, Map<String, String>) -> String,
     ): AnimeCatalog {
         val transport = AnimeTransport { url, body, headers -> handler(url, body, headers) }
-        return AnimeCatalog(BangumiClient(transport), XifanSource(transport, requestIntervalMs = 0), clock)
+        return AnimeCatalog(BangumiClient(transport), XifanSource(transport, apiKey = { "test" }, requestIntervalMs = 0), clock)
     }
 }

@@ -6,21 +6,73 @@ import kotlinx.coroutines.sync.withLock
 import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
-import java.io.IOException
 import java.net.URI
 import java.util.concurrent.TimeUnit
 
 internal class XifanSource(
     private val transport: AnimeTransport,
+    private val apiKey: suspend () -> String?,
     private val requestIntervalMs: Long = 1_000,
 ) {
+    private data class MatchedTitle(val lines: List<JSONObject>, val matchedAt: Long)
+
     private val requestLock = Mutex()
+    private val matchLock = Mutex()
+    private val matchedTitles = object : LinkedHashMap<AnimeSubjectNames, MatchedTitle>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<AnimeSubjectNames, MatchedTitle>?) =
+            size > MAX_MATCHED_TITLES
+    }
     private var lastRequest: Long? = null
-    private var headers: Map<String, String>? = null
-    private var headersUpdatedAt = 0L
+
+    suspend fun invalidateMatches() = matchLock.withLock { matchedTitles.clear() }
+
+    suspend fun titles(query: String): List<ProviderHit> =
+        search(query, exhaustive = false).orEmpty().mapNotNull { row ->
+            val title = row.toSourceTitle() ?: return@mapNotNull null
+            ProviderHit(title.id.toString(), title.title ?: title.original ?: return@mapNotNull null,
+                row.text("cover_url"), title.year, title.original)
+        }
+
+    suspend fun title(id: Int): ProviderTitle {
+        val payload = detail(id)
+        val row = payload.getJSONObject("anime")
+        val title = row.toSourceTitle()?.takeIf { it.id == id } ?: throw AnimeSourceUnavailable()
+        val episodes = payload.getJSONArray("sources").objects().flatMap { line ->
+            val name = line.text("name") ?: return@flatMap emptyList()
+            line.getJSONArray("episodes").objects().mapNotNull { item ->
+                val number = item.text("episode_number") ?: return@mapNotNull null
+                val episodeId = item.optInt("id").takeIf { it > 0 } ?: return@mapNotNull null
+                if (item.text("kind") !in setOf("main", "movie")) return@mapNotNull null
+                ProviderEpisode(episodeId.toString(), item.text("title") ?: "第 $number 集", number, name)
+            }
+        }
+        return ProviderTitle(
+            ProviderHit(id.toString(), title.title ?: title.original ?: throw AnimeSourceUnavailable(),
+                row.text("cover_url"), title.year, title.original),
+            row.text("description"),
+            episodes,
+        )
+    }
+
+    suspend fun stream(episode: ProviderEpisode): AnimeStream? {
+        val channel = episode.channel ?: return null
+        return stream(episode.id.toInt(), channel)?.let { AnimeStream(it) }
+    }
 
     suspend fun play(subject: AnimeSubjectNames, number: String): String? {
         if (subject.year == null || subject.queries.isEmpty()) return null
+        val lines = matchLock.withLock {
+            val cached = matchedTitles[subject]
+            if (cached != null && elapsedMs(cached.matchedAt, System.nanoTime()) < MATCH_TTL_MS) {
+                cached.lines
+            } else {
+                matchLines(subject)?.also { matchedTitles[subject] = MatchedTitle(it, System.nanoTime()) }
+            }
+        } ?: return null
+        return playLine(lines, number)
+    }
+
+    private suspend fun matchLines(subject: AnimeSubjectNames): List<JSONObject>? {
         val matches = linkedMapOf<Int, Pair<SourceTitle, JSONObject>>()
         val seen = mutableSetOf<Int>()
         for (query in subject.queries) {
@@ -38,7 +90,10 @@ internal class XifanSource(
             }
         }
         val selected = matchSourceTitle(subject, matches.values.map { it.first }) ?: return null
-        val lines = matches.getValue(selected.id).second.getJSONArray("sources").objects()
+        return matches.getValue(selected.id).second.getJSONArray("sources").objects()
+    }
+
+    private suspend fun playLine(lines: List<JSONObject>, number: String): String? {
         var lineError: Exception? = null
         for (line in lines) {
             val name = line.text("name") ?: continue
@@ -61,7 +116,7 @@ internal class XifanSource(
         return null
     }
 
-    private suspend fun search(query: String): List<JSONObject>? {
+    private suspend fun search(query: String, exhaustive: Boolean = true): List<JSONObject>? {
         val results = mutableListOf<JSONObject>()
         var page = 1
         do {
@@ -70,7 +125,7 @@ internal class XifanSource(
                 .put("sort_by", "bangumi_score").put("sort_order", "desc").put("filter_only_published", true)
             val rows = JSONArray(post("/rest/v1/rpc/search_animes", body))
             results += rows.objects()
-            if (rows.length() < PAGE_SIZE) return results
+            if (!exhaustive || rows.length() < PAGE_SIZE) return results
         } while (page <= MAX_SEARCH_PAGES)
         // An incomplete result cannot rule out duplicate matches.
         return null
@@ -88,36 +143,12 @@ internal class XifanSource(
     }
 
     private suspend fun post(path: String, body: JSONObject): String = requestLock.withLock {
-        val now = System.nanoTime()
-        val current = headers?.takeIf { elapsedMs(headersUpdatedAt, now) < HEADER_TTL_MS } ?: readHeaders()
+        val key = apiKey() ?: throw AnimeConfigMissing()
+        val current = mapOf("apikey" to key, "Authorization" to "Bearer $key", "Origin" to "https://next.xifanacg.com")
         val last = lastRequest
         if (last != null) delay((requestIntervalMs - elapsedMs(last, System.nanoTime())).coerceAtLeast(0L))
         lastRequest = System.nanoTime()
-        try {
-            transport.request("$API$path", body, current)
-        } catch (error: AnimeHttpException) {
-            if (error.status == 401 || error.status == 403) headers = null
-            throw error
-        }
-    }
-
-    private suspend fun readHeaders(): Map<String, String> {
-        val source = JSONObject(transport.request(SUBSCRIPTION, null, emptyMap()))
-            .getJSONArray("mediaSources").objects().singleOrNull {
-                it.text("id") == "xifan-dongman-next" && it.text("factoryId") == "json-api"
-            } ?: throw IOException("Anime source configuration is unavailable")
-        val published = source.getJSONObject("arguments").getJSONObject("searchConfig")
-            .getString("headers").lineSequence().mapNotNull { line ->
-                val parts = line.split(':', limit = 2)
-                if (parts.size == 2) parts[0].trim().lowercase() to parts[1].trim() else null
-            }.toMap()
-        val apiKey = published["apikey"]?.takeIf { it.isNotBlank() }
-            ?: throw IOException("Anime source request configuration has changed")
-        return mapOf("apikey" to apiKey, "Authorization" to "Bearer $apiKey", "Origin" to "https://next.xifanacg.com")
-            .also {
-                headers = it
-                headersUpdatedAt = System.nanoTime()
-            }
+        transport.request("$API$path", body, current)
     }
 
     private fun JSONObject.toSourceTitle(): SourceTitle? =
@@ -135,10 +166,10 @@ internal class XifanSource(
     }
 
     private companion object {
-        const val SUBSCRIPTION = "https://sub.creamycake.org/v1/css1.json"
         const val API = "https://api.xifanacg.com"
-        const val HEADER_TTL_MS = 30 * 60_000L
         const val PAGE_SIZE = 50
         const val MAX_SEARCH_PAGES = 4
+        const val MAX_MATCHED_TITLES = 16
+        const val MATCH_TTL_MS = 5 * 60_000L
     }
 }

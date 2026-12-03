@@ -298,14 +298,16 @@ class AnimeDeviceTest {
                 AppGraph.videoPlaybackController.release()
                 AppGraph.videoPlaybackController.apply {
                     openVideo(detail.mediaKey)
-                    assertTrue(prepare(detail, episode))
+                    assertTrue(prepare(detail, episode, shouldPlay = false))
                 }
             }
-            ActivityScenario.launch<VideoPlayerActivity>(VideoPlayerActivity.intent(context, detail.mediaKey)).use { scenario ->
+            val intent = VideoPlayerActivity.intent(context, detail.mediaKey, autoPlayAnime = true)
+            ActivityScenario.launch<VideoPlayerActivity>(intent).use { scenario ->
                 awaitPlayback()
                 scenario.onActivity { activity ->
                     assertEquals(View.GONE, activity.findViewById<View>(R.id.downloadButton).visibility)
                     assertEquals(View.GONE, activity.findViewById<View>(R.id.commentTitle).visibility)
+                    assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.player_episode_total).visibility)
                     assertEquals(episode.episodeKey, AppGraph.videoPlaybackController.activeSession?.episode?.episodeKey)
                     AppGraph.videoPlaybackController.seekBy(8_000L)
                 }
@@ -315,6 +317,70 @@ class AnimeDeviceTest {
             assertTrue((history?.progressMs ?: 0L) >= 7_000L)
         } finally {
             clip.delete()
+        }
+    }
+
+    @Test
+    fun liveHomeAndAnimeSearchUseTheSameCardControls() {
+        assumeTrue(BuildConfig.ANIME_ENABLED)
+        assumeTrue(InstrumentationRegistry.getArguments().getString("searchCardsLive") == "true")
+        val originalMode = AppCompatDelegate.getDefaultNightMode()
+        try {
+            setNightMode(AppCompatDelegate.MODE_NIGHT_YES)
+            ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+                selectExplore(scenario)
+                verifySearchCards(scenario, R.id.animeSearch, "anime-search-linglong")
+                scenario.onActivity { it.findViewById<TabLayout>(R.id.bottomTabs).getTabAt(0)?.select() }
+                verifySearchCards(scenario, R.id.searchBox, "home-search-linglong")
+            }
+        } finally {
+            setNightMode(originalMode)
+        }
+    }
+
+    private fun verifySearchCards(scenario: ActivityScenario<MainActivity>, entryId: Int, screenshotName: String) {
+        val monitor = instrumentation.addMonitor(SearchActivity::class.java.name, null, false)
+        try {
+            scenario.onActivity { assertTrue(it.findViewById<View>(entryId).performClick()) }
+            val search = checkNotNull(instrumentation.waitForMonitorWithTimeout(monitor, 8_000L))
+            try {
+                val results = search.findViewById<RecyclerView>(R.id.resultRecycler)
+                instrumentation.runOnMainSync {
+                    search.findViewById<EditText>(R.id.searchEdit).setText("灵笼")
+                    search.findViewById<View>(R.id.searchButton).performClick()
+                }
+                fun awaitCard(position: Int) = await("$screenshotName, card $position") {
+                    onMain {
+                        val row = results.findViewHolderForAdapterPosition(position)?.itemView
+                            ?: return@onMain false
+                        val posterLoaded = row.findViewById<ImageView>(R.id.poster).drawable != null
+                        val previews = row.findViewById<ViewGroup>(R.id.episodePreviewContainer)
+                        posterLoaded && row.findViewById<View>(R.id.search_episode_total).isShown &&
+                            previews.childCount in 1..6 && row.findViewById<View>(R.id.viewAllButton).isShown &&
+                            row.findViewById<TextView>(R.id.playButton).text.toString() == "立即播放"
+                    }
+                }
+                try {
+                    awaitCard(0)
+                    awaitCard(1)
+                } catch (error: IllegalStateException) {
+                    var state = ""
+                    instrumentation.runOnMainSync {
+                        val status = search.findViewById<TextView>(R.id.searchStatus)
+                        state = "results=${results.adapter?.itemCount}, status=${status.text}"
+                    }
+                    screenshot("$screenshotName-failure")
+                    throw IllegalStateException("$screenshotName did not load both search cards ($state)", error)
+                }
+                screenshot(screenshotName)
+                instrumentation.runOnMainSync { results.scrollToPosition(1) }
+                awaitCard(1)
+            } finally {
+                instrumentation.runOnMainSync { search.finish() }
+                await("search closed") { onMain { search.isDestroyed } }
+            }
+        } finally {
+            instrumentation.removeMonitor(monitor)
         }
     }
 
@@ -342,24 +408,21 @@ class AnimeDeviceTest {
                 scenario.onActivity { activity ->
                     val results = activity.findViewById<RecyclerView>(R.id.resultRecycler)
                     val first = checkNotNull(results.findViewHolderForAdapterPosition(0))
-                    first.itemView.performClick()
+                    val playButton = first.itemView.findViewById<TextView>(R.id.playButton)
+                    assertEquals("立即播放", playButton.text.toString())
+                    assertTrue(playButton.performClick())
                 }
                 val player = checkNotNull(instrumentation.waitForMonitorWithTimeout(monitor, 8_000L))
                 try {
-                    await("First episode") {
+                    await("First episode starts from the search button") {
                         onMain {
-                            !AppGraph.videoPlaybackController.isLoading &&
-                                player.findViewById<RecyclerView>(R.id.episodeRecycler)
-                                    .findViewHolderForAdapterPosition(0) != null
+                            val controller = AppGraph.videoPlaybackController
+                            check(controller.animePlaybackFailure == null) { "Could not start the first episode" }
+                            val session = controller.activeSession
+                            controller.isPlaying && session?.detail?.mediaKey == liveKey &&
+                                session.episode.episodeKey == session.detail.defaultEpisode?.episodeKey
                         }
                     }
-                    instrumentation.runOnMainSync {
-                        assertEquals(liveKey, AppGraph.videoPlaybackController.requestedMediaKey)
-                        assertEquals(null, AppGraph.videoPlaybackController.activeSession)
-                        player.findViewById<RecyclerView>(R.id.episodeRecycler)
-                            .findViewHolderForAdapterPosition(0)!!.itemView.performClick()
-                    }
-                    await("First episode start") { onMain { AppGraph.videoPlaybackController.isPlaying } }
                     instrumentation.runOnMainSync {
                         AppGraph.videoPlaybackController.seekBy(15_000L)
                         player.findViewById<View>(R.id.fullScreenButton).performClick()

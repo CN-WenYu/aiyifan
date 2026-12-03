@@ -10,6 +10,16 @@
         <TextView android:id="@+id/searchButton" android:layout_width="@dimen/dp_54" android:layout_height="match_parent" android:gravity="center" android:text="@string/hardcoded_text_016" android:textColor="@color/text_primary" android:textSize="@dimen/sp_16" />
     </LinearLayout>
 
+    <com.google.android.material.button.MaterialButton
+        android:id="@+id/anime_search_source"
+        style="@style/Widget.MaterialComponents.Button.TextButton"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="12dp"
+        android:minHeight="48dp"
+        android:textColor="@color/accent"
+        android:visibility="gone" />
+
     <FrameLayout android:layout_width="match_parent" android:layout_height="@dimen/dp_0" android:layout_weight="1">
 
         <ScrollView android:id="@+id/initialScroll" android:layout_width="match_parent" android:layout_height="match_parent" android:fillViewport="true" android:scrollbars="none">

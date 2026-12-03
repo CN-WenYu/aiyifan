@@ -45,6 +45,7 @@ import com.aiyifan.app.R
 import com.aiyifan.app.core.data.AppGraph
 import com.aiyifan.app.core.data.anime.isAnimeKey
 import com.aiyifan.app.feature.download.DownloadSelectionDialog
+import com.aiyifan.app.feature.anime.showAnimeSources
 import com.aiyifan.app.core.model.Episode
 import com.aiyifan.app.core.model.VideoDetail
 import com.aiyifan.app.core.ui.CommentAdapter
@@ -81,6 +82,11 @@ class VideoPlayerActivity : AppCompatActivity() {
     private var playbackJob: Job? = null
     private var detailJob: Job? = null
     private var animeDetailFailed = false
+    private var animeDetailConfigMissing = false
+    private var chosenAnimeSource: String? = null
+    private var shownAnimeSource: String? = null
+    private var sourceLabelJob: Job? = null
+    private var autoPlayAnimeRequested = false
     private var overlayHandoffPending = false
     private var openingOverlaySettings = false
     private var overlayRequestId = 0L
@@ -108,6 +114,8 @@ class VideoPlayerActivity : AppCompatActivity() {
             return
         }
         super.onCreate(savedInstanceState)
+        autoPlayAnimeRequested = savedInstanceState?.getBoolean(EXTRA_AUTO_PLAY_ANIME) ?: intent.requestsAnimeAutoPlay()
+        chosenAnimeSource = savedInstanceState?.getString(EXTRA_ANIME_SOURCE) ?: intent.getStringExtra(EXTRA_ANIME_SOURCE)
         setupEdgeToEdge()
         binding = ActivityVideoPlayerBinding.inflate(layoutInflater)
         setContentView(binding.root)
@@ -163,6 +171,8 @@ class VideoPlayerActivity : AppCompatActivity() {
                 ?.let { DownloadSelectionDialog.show(this, it) }
         }
         binding.animePlaybackRetry.setOnClickListener { retryAnimePlayback() }
+        binding.animePlaybackSource.isVisible = offlineDownloadId == null && intent.getStringExtra(EXTRA_MEDIA_KEY).orEmpty().isAnimeKey()
+        binding.animePlaybackSource.setOnClickListener { selectAnimeSource() }
         binding.floatingWindowButton.setOnClickListener { showFloatingPresentation() }
         binding.autoSkipIntroOutroSwitch.apply {
             isChecked = autoSkipPreferenceStore.isEnabled()
@@ -248,7 +258,11 @@ class VideoPlayerActivity : AppCompatActivity() {
         }
         syncFromActivePlaybackSession()
         renderAnimePlaybackRetry()
-        if (needsLoad) loadRequestedDetail(mediaKey)
+        if (needsLoad) {
+            loadRequestedDetail(mediaKey)
+        } else if (autoPlayAnimeRequested && !playbackController.isLoading) {
+            loadDetail(mediaKey)
+        }
         val recovery = FloatingPlayerRecovery.consumePosition(this)
         if (playbackController.activeSession?.detail?.mediaKey == intent.getStringExtra(EXTRA_MEDIA_KEY)) {
             if (recovery != null || playbackController.hasOverlayOwner) {
@@ -268,6 +282,7 @@ class VideoPlayerActivity : AppCompatActivity() {
         cancelPendingOverlayStart()
         resetFullscreenLock()
         setIntent(intent)
+        autoPlayAnimeRequested = intent.requestsAnimeAutoPlay()
         detailJob?.cancel()
         playbackJob?.cancel()
         detail = null
@@ -278,6 +293,17 @@ class VideoPlayerActivity : AppCompatActivity() {
         playbackSelectionToken = playbackController.selectionToken
         loadRequestedDetail(intent.getStringExtra(EXTRA_MEDIA_KEY).orEmpty())
     }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putBoolean(EXTRA_AUTO_PLAY_ANIME, autoPlayAnimeRequested)
+        outState.putString(EXTRA_ANIME_SOURCE, chosenAnimeSource)
+    }
+
+    private fun Intent.requestsAnimeAutoPlay(): Boolean =
+        getBooleanExtra(EXTRA_AUTO_PLAY_ANIME, false) &&
+            getStringExtra(EXTRA_MEDIA_KEY)?.isAnimeKey() == true &&
+            getStringExtra(EXTRA_DOWNLOAD_ID) == null
 
     private fun ownsPlaybackSelection(): Boolean =
         playbackSelectionToken == playbackController.selectionToken &&
@@ -357,12 +383,23 @@ class VideoPlayerActivity : AppCompatActivity() {
             finish()
             return
         }
-        if (playbackController.activeSession?.detail?.mediaKey == mediaKey) {
+        val canResumeActiveSession = !playbackController.isPlaybackEnded &&
+            !playbackController.hasPlaybackError && playbackController.animePlaybackFailure == null
+        val active = playbackController.activeSession
+        if (active?.detail?.mediaKey == mediaKey &&
+            (chosenAnimeSource == null || chosenAnimeSource == active.episode.playbackSourceId) &&
+            (!autoPlayAnimeRequested || canResumeActiveSession)
+        ) {
             syncFromActivePlaybackSession()
             attachPlayerToCurrentSurface()
+            if (autoPlayAnimeRequested) {
+                autoPlayAnimeRequested = false
+                if (!playbackController.playWhenReady) playbackController.togglePlayPause()
+            }
             return
         }
         animeDetailFailed = false
+        animeDetailConfigMissing = false
         renderAnimePlaybackRetry()
         binding.title.setText(R.string.video_loading)
         binding.videoTitle.setText(R.string.video_loading)
@@ -377,8 +414,15 @@ class VideoPlayerActivity : AppCompatActivity() {
                     AppGraph.downloadRepository.rememberFilm(loadedDetail.copy(related = emptyList()))
                     renderDetail(loadedDetail)
                     AppGraph.catalogRepository.markFavoriteEpisodesKnown(loadedDetail)
-                    if (mediaKey.isAnimeKey() && history == null) return@onSuccess
-                    PlaybackResumePolicy.target(loadedDetail, history)?.let { target ->
+                    val target = when {
+                        autoPlayAnimeRequested -> {
+                            autoPlayAnimeRequested = false
+                            PlaybackResumePolicy.animeSearchTarget(loadedDetail, history)
+                        }
+                        mediaKey.isAnimeKey() && history == null -> null
+                        else -> PlaybackResumePolicy.target(loadedDetail, history)
+                    }
+                    target?.let { target ->
                         episodeAdapter.submitList(loadedDetail.episodes, target.episode)
                         loadEpisodePlayback(loadedDetail, target.episode, resumePositionMs = target.positionMs)
                     }
@@ -388,6 +432,7 @@ class VideoPlayerActivity : AppCompatActivity() {
                     if (playbackController.requestedMediaKey != mediaKey || playbackController.isOffline) return@onFailure
                     if (mediaKey.isAnimeKey()) {
                         animeDetailFailed = true
+                        animeDetailConfigMissing = error is com.aiyifan.app.core.data.anime.AnimeConfigMissing
                         binding.title.setText(R.string.video_detail_load_failed)
                         renderAnimePlaybackRetry()
                     } else {
@@ -464,8 +509,10 @@ class VideoPlayerActivity : AppCompatActivity() {
         detail: VideoDetail,
         episode: Episode,
         resumePositionMs: Long = 0L,
+        sourceId: String? = chosenAnimeSource ?: playbackController.activeSession?.episode?.playbackSourceId,
+        userSwitch: Boolean = false,
     ) {
-        if (playbackController.isLoading) return
+        if (playbackController.isLoading || playbackController.isSwitchingAnimeSource) return
         binding.meta.text = listOfNotNull(
             detail.typeName,
             detail.publishTime,
@@ -474,7 +521,18 @@ class VideoPlayerActivity : AppCompatActivity() {
             getString(R.string.video_stream_loading),
         ).joinToString(" / ")
         playbackJob = lifecycleScope.launch {
-            handleEpisodeResult(playbackController.loadEpisode(detail, episode, resumePositionMs))
+            val result = playbackController.loadEpisode(detail, episode, resumePositionMs, sourceId)
+            if (result is EpisodeSwitchResult.Switched) chosenAnimeSource = null
+            if (userSwitch && result == EpisodeSwitchResult.Failed) {
+                val failure = playbackController.animePlaybackFailure
+                val message = when {
+                    failure?.rateLimited == true -> R.string.anime_source_rate_limited
+                    failure?.noSource == true -> R.string.anime_source_match_failed
+                    else -> R.string.anime_play_retry
+                }
+                Toast.makeText(this@VideoPlayerActivity, message, Toast.LENGTH_SHORT).show()
+            }
+            handleEpisodeResult(result)
             binding.meta.text = listOfNotNull(
                 detail.typeName, detail.publishTime, detail.updateMsg,
                 if (!detail.mediaKey.isAnimeKey()) getString(R.string.video_play_count, detail.playCount) else null,
@@ -509,10 +567,26 @@ class VideoPlayerActivity : AppCompatActivity() {
         val failure = playbackController.animePlaybackFailure
         val activeError = playbackController.activeSession?.detail?.mediaKey == mediaKey &&
             playbackController.hasPlaybackError
+        if (binding.animePlaybackSource.isVisible && ownsPlaybackSelection()) {
+            val activeSource = playbackController.activeSession?.episode?.playbackSourceId
+            val shown = activeSource ?: chosenAnimeSource
+            if (shownAnimeSource != shown || sourceLabelJob == null) {
+                shownAnimeSource = shown
+                sourceLabelJob?.cancel()
+                sourceLabelJob = lifecycleScope.launch {
+                    val displayId = shown ?: AppGraph.animeSources.defaultSource(mediaKey)
+                    val name = AppGraph.animeSources.available().firstOrNull { it.id == displayId }?.name
+                    binding.animePlaybackSource.text = if (name == null) getString(R.string.anime_source_picker)
+                    else getString(R.string.anime_source_label, name)
+                }
+            }
+        }
         val message = when {
             !mediaKey.isAnimeKey() || !ownsPlaybackSelection() ||
                 playbackController.isLoading || restorePipLayout != null -> null
+            animeDetailConfigMissing || failure?.configMissing == true -> R.string.anime_source_missing
             animeDetailFailed -> R.string.anime_detail_retry
+            failure?.rateLimited == true -> R.string.anime_source_rate_limited
             failure?.noSource == true -> R.string.anime_no_source_retry
             failure != null || activeError -> R.string.anime_play_retry
             else -> null
@@ -525,6 +599,10 @@ class VideoPlayerActivity : AppCompatActivity() {
         if (!ownsPlaybackSelection() || playbackController.isLoading) return
         val mediaKey = intent.getStringExtra(EXTRA_MEDIA_KEY).orEmpty()
         if (!mediaKey.isAnimeKey()) return
+        if (animeDetailConfigMissing || playbackController.animePlaybackFailure?.configMissing == true) {
+            selectAnimeSource()
+            return
+        }
         if (animeDetailFailed) {
             loadDetail(mediaKey)
             return
@@ -534,7 +612,34 @@ class VideoPlayerActivity : AppCompatActivity() {
         val failure = playbackController.animePlaybackFailure
         val episode = failure?.episode ?: active?.episode ?: return
         val resume = failure?.resumePositionMs ?: playbackController.currentPositionMs
-        loadEpisodePlayback(currentDetail, episode, resume)
+        loadEpisodePlayback(currentDetail, episode, resume, failure?.sourceId ?: chosenAnimeSource ?: active?.episode?.playbackSourceId)
+    }
+
+    private fun selectAnimeSource() {
+        if (!ownsPlaybackSelection() || playbackController.isLoading || playbackController.isSwitchingAnimeSource) return
+        val mediaKey = intent.getStringExtra(EXTRA_MEDIA_KEY).orEmpty()
+        lifecycleScope.launch {
+            val active = playbackController.activeSession?.takeIf { it.detail.mediaKey == mediaKey }
+            val source = active?.episode?.playbackSourceId ?: chosenAnimeSource ?: AppGraph.animeSources.defaultSource(mediaKey)
+            showAnimeSources(source, includeBangumi = false, onUpdated = {
+                sourceLabelJob?.cancel()
+                sourceLabelJob = null
+                if (animeDetailConfigMissing) loadDetail(mediaKey) else renderAnimePlaybackRetry()
+            }) { id, _ ->
+                if (!ownsPlaybackSelection() || playbackController.isLoading || playbackController.isSwitchingAnimeSource) return@showAnimeSources
+                val currentDetail = detail ?: return@showAnimeSources
+                val current = playbackController.activeSession?.takeIf { it.detail.mediaKey == mediaKey }
+                val failure = playbackController.animePlaybackFailure
+                val episode = current?.episode ?: failure?.episode ?: selectedEpisode
+                if (episode == null) {
+                    chosenAnimeSource = id
+                    renderAnimePlaybackRetry()
+                } else if (id != current?.episode?.playbackSourceId || failure != null || playbackController.hasPlaybackError) {
+                    val position = if (current != null) playbackController.currentPositionMs else failure?.resumePositionMs ?: 0L
+                    loadEpisodePlayback(currentDetail, episode, position, id, userSwitch = true)
+                }
+            }
+        }
     }
 
     private fun updateEpisodeButtons() {
@@ -1184,6 +1289,8 @@ class VideoPlayerActivity : AppCompatActivity() {
     companion object {
         private const val EXTRA_MEDIA_KEY = "mediaKey"
         private const val EXTRA_DOWNLOAD_ID = "offlineDownloadId"
+        private const val EXTRA_AUTO_PLAY_ANIME = "autoPlayAnime"
+        private const val EXTRA_ANIME_SOURCE = "preferredAnimeSource"
         private const val NORMAL_PLAYER_HEIGHT_DP = 211
         private const val IN_APP_MINI_MIN_WIDTH_DP = 180
         private const val IN_APP_MINI_MARGIN_DP = 16
@@ -1192,7 +1299,14 @@ class VideoPlayerActivity : AppCompatActivity() {
         fun offlineIntent(context: Context, taskId: String, mediaKey: String): Intent =
             intent(context, mediaKey).putExtra(EXTRA_DOWNLOAD_ID, taskId)
 
-        fun intent(context: Context, mediaKey: String): Intent =
-            Intent(context, VideoPlayerActivity::class.java).putExtra(EXTRA_MEDIA_KEY, mediaKey)
+        fun intent(
+            context: Context, mediaKey: String, autoPlayAnime: Boolean = false, preferredAnimeSource: String? = null,
+        ): Intent =
+            Intent(context, VideoPlayerActivity::class.java)
+                .putExtra(EXTRA_MEDIA_KEY, mediaKey)
+                .apply {
+                    if (autoPlayAnime) putExtra(EXTRA_AUTO_PLAY_ANIME, true)
+                    if (preferredAnimeSource != null) putExtra(EXTRA_ANIME_SOURCE, preferredAnimeSource)
+                }
     }
 }
