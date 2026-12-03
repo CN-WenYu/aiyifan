@@ -47,8 +47,9 @@ class SearchSuggestionAdapter(
 }
 
 class SearchResultAdapter(
-    private val anime: Boolean = false,
+    private val anime: Boolean,
     private val onClick: (VideoSummary) -> Unit,
+    private val onPlayClick: (VideoSummary) -> Unit,
 ) : RecyclerView.Adapter<SearchResultAdapter.ResultViewHolder>() {
     private val items = mutableListOf<VideoSummary>()
     private val details = mutableMapOf<String, VideoDetail>()
@@ -75,7 +76,11 @@ class SearchResultAdapter(
     }
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ResultViewHolder =
-        ResultViewHolder(ItemSearchResultBinding.inflate(LayoutInflater.from(parent.context), parent, false), anime, onClick)
+        ResultViewHolder(
+            ItemSearchResultBinding.inflate(LayoutInflater.from(parent.context), parent, false),
+            onClick,
+            onPlayClick,
+        )
 
     override fun onBindViewHolder(holder: ResultViewHolder, position: Int) {
         val item = items[position]
@@ -95,8 +100,8 @@ class SearchResultAdapter(
 
     class ResultViewHolder(
         private val binding: ItemSearchResultBinding,
-        private val anime: Boolean,
         private val onClick: (VideoSummary) -> Unit,
+        private val onPlayClick: (VideoSummary) -> Unit,
     ) : RecyclerView.ViewHolder(binding.root) {
         fun bind(item: VideoSummary, detail: VideoDetail?) {
             val presentation = SearchResultPresentation.from(item, detail)
@@ -116,13 +121,11 @@ class SearchResultAdapter(
                     .into(binding.poster)
             }
             binding.root.setOnClickListener { onClick(item) }
-            if (anime) binding.playButton.setText(R.string.anime_open_details)
-            binding.playButton.setOnClickListener { onClick(item) }
+            binding.playButton.setOnClickListener { onPlayClick(item) }
             binding.viewAllButton.setOnClickListener { onClick(item) }
         }
 
         fun bindDetails(item: VideoSummary, presentation: SearchResultPresentation) {
-            binding.searchSynopsis.setOptionalText(presentation.synopsis)
             val countText = presentation.episodeCount?.let {
                 binding.root.context.getString(R.string.video_episode_total, it)
             }

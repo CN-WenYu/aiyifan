@@ -18,6 +18,31 @@ import org.junit.Test
 class VideoPlaybackControllerTest {
 
     @Test
+    fun `a failed source switch restores the paused episode and its position`() = runBlocking {
+        val initial = sampleEpisode(key = "bangumi:42").copy(playbackSourceId = "first")
+        val detail = sampleDetail(listOf(initial)).copy(mediaKey = "bangumi:14")
+        val engine = FakePlaybackEngine()
+        val remembered = mutableListOf<String>()
+        val controller = VideoPlaybackController(
+            engine, FakeCatalogRepository(), FakePlaybackSession(),
+            resolveAnime = { _, episode, source -> episode.copy(mediaUrl = "https://example.com/second.mp4", playbackSourceId = source) },
+            rememberAnimeSource = { _, source -> remembered += source },
+        )
+        controller.openVideo(detail.mediaKey)
+        controller.prepare(detail, initial, 23_000L, shouldPlay = false)
+        engine.isReady = false
+        assertTrue(controller.loadEpisode(detail, initial, sourceId = "second") is EpisodeSwitchResult.Switched)
+        assertFalse(engine.playWhenReady)
+        assertEquals(23_000L, engine.currentPosition)
+        engine.hasPlaybackError = true
+        engine.dispatchState()
+        assertEquals(initial, controller.activeSession?.episode)
+        assertEquals(23_000L, engine.currentPosition)
+        assertFalse(engine.playWhenReady)
+        assertTrue(remembered.isEmpty())
+    }
+
+    @Test
     fun `online playback errors are observable by presentation listeners`() {
         val engine = FakePlaybackEngine()
         val controller = VideoPlaybackController(engine, FakeCatalogRepository(), FakePlaybackSession())
@@ -817,6 +842,7 @@ class VideoPlaybackControllerTest {
         override var duration: Long = 0L,
     ) : PlaybackEngine {
         override var hasPlaybackError = false
+        override var isReady = true
         override var hasEnded = false
         override var isPlaying = false
         override var playWhenReady = false
@@ -829,6 +855,7 @@ class VideoPlaybackControllerTest {
         override fun setMediaUrl(mediaUrl: String) {
             setMediaCalls++
             hasEnded = false
+            hasPlaybackError = false
         }
 
         override fun addStateListener(listener: () -> Unit): () -> Unit {

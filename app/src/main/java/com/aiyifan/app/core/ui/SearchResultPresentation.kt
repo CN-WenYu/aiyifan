@@ -22,7 +22,6 @@ data class SearchResultPresentation(
     val credits: String,
     val episodeLabels: List<String>,
     val showEpisodePreviews: Boolean,
-    val synopsis: String,
     val episodeCount: Int?,
 ) {
     companion object {
@@ -48,7 +47,6 @@ data class SearchResultPresentation(
                 ).joinToString("\n"),
                 episodeLabels = episodeLabels,
                 showEpisodePreviews = episodeLabels.isNotEmpty(),
-                synopsis = if (anime) detail?.introduce.orEmpty().trim() else "",
                 episodeCount = detail?.episodes?.size?.takeIf { it > 0 },
             )
         }

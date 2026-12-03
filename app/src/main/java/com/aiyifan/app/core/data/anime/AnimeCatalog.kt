@@ -12,7 +12,7 @@ import java.text.Normalizer
 import java.util.Locale
 
 internal const val ANIME_KEY_PREFIX = "bangumi:"
-internal fun String.isAnimeKey(): Boolean = startsWith(ANIME_KEY_PREFIX)
+internal fun String.isAnimeKey(): Boolean = startsWith(ANIME_KEY_PREFIX) || AnimeSourceKey.parse(this) != null
 
 internal class AnimeSourceUnavailable : IOException("No matching anime stream")
 
@@ -20,6 +20,7 @@ internal class AnimeCatalog(
     private val bangumi: BangumiClient,
     private val source: XifanSource,
     clock: () -> Long = System::currentTimeMillis,
+    private val online: AnimeOnlineSources? = null,
 ) {
     private val searchCache = SearchResultCache(clock)
     private val titles = object : LinkedHashMap<String, BangumiTitle>(32, 0.75f, true) {
@@ -27,16 +28,23 @@ internal class AnimeCatalog(
             size > 32
     }
 
-    suspend fun search(keyword: String): List<VideoSummary> {
+    suspend fun search(keyword: String, sourceId: String = BANGUMI_SOURCE_ID): List<VideoSummary> {
         val query = keyword.trim()
         if (query.isEmpty()) return emptyList()
+        if (sourceId != BANGUMI_SOURCE_ID) return (online ?: throw AnimeConfigMissing()).search(sourceId, query)
         return searchCache.get(query) { bangumi.search(query) }
     }
 
-    suspend fun detail(mediaKey: String, refresh: Boolean = false): VideoDetail =
-        title(mediaKey, refresh).detail
+    suspend fun detail(mediaKey: String, refresh: Boolean = false): VideoDetail {
+        val key = AnimeSourceKey.parse(mediaKey) ?: return title(mediaKey, refresh).detail
+        return (online ?: throw AnimeConfigMissing()).detail(key)
+    }
 
-    suspend fun resolvePlayback(detail: VideoDetail, episode: Episode): Episode {
+    suspend fun resolvePlayback(detail: VideoDetail, episode: Episode, sourceId: String? = null): Episode {
+        if (online != null) {
+            val metadata = if (detail.mediaKey.startsWith(ANIME_KEY_PREFIX)) title(detail.mediaKey) else null
+            return online.resolve(detail, episode, metadata, sourceId)
+        }
         val title = title(detail.mediaKey)
         val number = title.episodeNumbers[episode.episodeKey] ?: throw AnimeSourceUnavailable()
         val url = source.play(title.names, number) ?: throw AnimeSourceUnavailable()
@@ -45,7 +53,7 @@ internal class AnimeCatalog(
 
     private suspend fun title(key: String, refresh: Boolean = false): BangumiTitle {
         if (!refresh) synchronized(titles) { titles[key] }?.let { return it }
-        val id = key.takeIf(String::isAnimeKey)?.removePrefix(ANIME_KEY_PREFIX)
+        val id = key.takeIf { it.startsWith(ANIME_KEY_PREFIX) }?.removePrefix(ANIME_KEY_PREFIX)
             ?.toIntOrNull()?.takeIf { it > 0 } ?: throw AnimeHttpException(404)
         return bangumi.title(id).also { title ->
             synchronized(titles) { titles[key] = title }
@@ -99,13 +107,23 @@ internal class BangumiClient(private val transport: AnimeTransport) {
             .mapNotNull { item ->
                 val id = item.optInt("id").takeIf { it > 0 } ?: return@mapNotNull null
                 val name = item.text("name_cn") ?: item.text("name") ?: return@mapNotNull null
+                val tags = item.optJSONArray("meta_tags")
+                val infobox = item.optJSONArray("infobox")?.objects().orEmpty()
                 VideoSummary(
                     mediaKey = key(id),
                     title = name,
                     coverUrl = cover(item),
                     videoType = ANIMATION_TYPE,
+                    mediaType = "动漫",
+                    contentType = tags?.let { array ->
+                        (0 until array.length()).asSequence()
+                            .mapNotNull { (array.opt(it) as? String)?.trim()?.takeIf(String::isNotEmpty) }
+                            .distinct().take(3).joinToString(" / ").takeIf(String::isNotEmpty)
+                    },
                     year = year(item.text("date")),
                     score = item.optJSONObject("rating")?.text("score"),
+                    director = infobox.credit("导演") ?: infobox.credit("总导演"),
+                    actor = infobox.credit("主演"),
                 )
             }.distinctBy(VideoSummary::mediaKey)
     }
@@ -161,6 +179,17 @@ internal class BangumiClient(private val transport: AnimeTransport) {
     private fun cover(item: JSONObject) = item.optJSONObject("images")?.let {
         it.text("large") ?: it.text("common") ?: it.text("medium")
     }.orEmpty()
+
+    private fun List<JSONObject>.credit(label: String): String? =
+        firstNotNullOfOrNull { entry ->
+            if (entry.text("key") != label) return@firstNotNullOfOrNull null
+            when (val value = entry.opt("value")) {
+                is String -> value.trim().takeIf(String::isNotEmpty)
+                is JSONArray -> value.objects().mapNotNull { it.text("v") }.distinct()
+                    .joinToString("、").takeIf(String::isNotEmpty)
+                else -> null
+            }
+        }
 
     private companion object {
         const val ANIMATION_TYPE = 2

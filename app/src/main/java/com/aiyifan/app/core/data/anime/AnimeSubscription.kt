@@ -1,0 +1,99 @@
+package com.aiyifan.app.core.data.anime
+
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+import java.io.IOException
+
+internal const val XIFAN_SOURCE_ID = "xifan-dongman-next"
+internal const val BANGUMI_SOURCE_ID = "bangumi"
+
+internal data class AnimeSourceConfig(val id: String, val name: String, val factory: String, val search: JSONObject) {
+    val isWeb get() = factory == "web-selector"
+}
+
+internal data class AnimeSourceSnapshot(val sources: List<AnimeSourceConfig>) {
+    fun source(id: String) = sources.firstOrNull { it.id == id }
+}
+
+internal class AnimeSubscription(
+    private val transport: AnimeTransport,
+    private val readCache: () -> String?,
+    private val writeCache: (String) -> Unit,
+) {
+    private val lock = Mutex()
+    private var snapshot: AnimeSourceSnapshot? = null
+
+    suspend fun current(): AnimeSourceSnapshot = withContext(Dispatchers.IO) {
+        lock.withLock {
+            snapshot ?: runCatching { readCache()?.let(::parse) }.getOrNull()
+                .orEmptySnapshot().also { snapshot = it }
+        }
+    }
+
+    suspend fun update(): AnimeSourceSnapshot = withContext(Dispatchers.IO) {
+        lock.withLock {
+            val raw = transport.request(URL, null, emptyMap())
+            val next = parse(raw)
+            ensureActive()
+            writeCache(raw)
+            snapshot = next
+            next
+        }
+    }
+
+    private fun parse(raw: String): AnimeSourceSnapshot {
+        val value = JSONObject(raw)
+        require(value.optInt("schemaVersion") == 2) { "Unsupported anime subscription schema" }
+        val entries = value.getJSONArray("mediaSources")
+        val sources = (0 until entries.length()).mapNotNull { index ->
+            val entry = entries.getJSONObject(index)
+            val factory = entry.getString("factoryId")
+            val id = entry.getString("id")
+            if (factory != "web-selector" && !(factory == "json-api" && id == XIFAN_SOURCE_ID)) {
+                return@mapNotNull null
+            }
+            require(id.matches(Regex("[a-zA-Z0-9_-]+")) && id != BANGUMI_SOURCE_ID)
+            val args = entry.getJSONObject("arguments")
+            val search = args.getJSONObject("searchConfig")
+            if (factory == "web-selector") WebAnimeRules.validate(search)
+            else require(search.xifanApiKey() != null) { "Missing Xifan API configuration" }
+            AnimeSourceConfig(id, args.getString("name").trim().also { require(it.isNotEmpty()) }, factory, search)
+        }
+        require(sources.isNotEmpty() && sources.distinctBy { it.id }.size == sources.size)
+        return AnimeSourceSnapshot(sources)
+    }
+
+    private fun AnimeSourceSnapshot?.orEmptySnapshot() = this ?: AnimeSourceSnapshot(emptyList())
+
+    companion object {
+        const val URL = "https://sub.creamycake.org/v1/css1.json"
+    }
+}
+
+internal fun JSONObject.xifanApiKey(): String? = text("headers")?.lineSequence()?.firstNotNullOfOrNull { line ->
+    val parts = line.split(':', limit = 2)
+    parts.getOrNull(1)?.trim()?.takeIf {
+        parts[0].trim().equals("apikey", ignoreCase = true) && it.isNotBlank()
+    }
+}
+
+internal class AnimeConfigMissing : IOException("Anime source configuration is unavailable")
+
+internal data class AnimeSourceKey(val sourceId: String, val entryId: String) {
+    fun encode() = "$PREFIX$sourceId:$entryId"
+
+    companion object {
+        const val PREFIX = "anime-source:"
+
+        fun parse(key: String): AnimeSourceKey? {
+            if (!key.startsWith(PREFIX)) return null
+            val parts = key.removePrefix(PREFIX).split(':', limit = 2)
+            if (parts.size != 2 || parts.any(String::isBlank)) return null
+            return AnimeSourceKey(parts[0], parts[1])
+        }
+    }
+}

@@ -4,6 +4,7 @@ import com.aiyifan.app.core.model.Episode
 import com.aiyifan.app.core.model.VideoDetail
 import com.aiyifan.app.core.model.WatchHistory
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 class PlaybackResumePolicyTest {
@@ -33,6 +34,21 @@ class PlaybackResumePolicyTest {
 
     @Test fun `another video history is never reused`() {
         assertEquals(PlaybackResumeTarget(first, 0L), PlaybackResumePolicy.target(detail, history().copy(mediaKey = "other")))
+    }
+
+    @Test fun `playing from anime search resumes a valid positive position`() {
+        assertEquals(PlaybackResumeTarget(second, 42_000L), PlaybackResumePolicy.animeSearchTarget(detail, history()))
+    }
+
+    @Test fun `playing from anime search starts at the first episode without resumable progress`() {
+        for (saved in listOf(null, history("deleted"), history(position = -1L), history(position = 0L),
+            history(position = 100_000L))) {
+            assertEquals(PlaybackResumeTarget(first, 0L), PlaybackResumePolicy.animeSearchTarget(detail, saved))
+        }
+    }
+
+    @Test fun `playing from anime search has no target when the title has no episodes`() {
+        assertNull(PlaybackResumePolicy.animeSearchTarget(detail.copy(episodes = emptyList()), history()))
     }
 
     @Test fun `brightness starts from window override and remains visible at minimum`() {
