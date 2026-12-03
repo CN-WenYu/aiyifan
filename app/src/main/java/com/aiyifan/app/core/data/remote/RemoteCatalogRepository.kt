@@ -5,6 +5,7 @@ import com.aiyifan.app.core.data.InMemoryFavoriteStore
 import com.aiyifan.app.core.data.CatalogRepository
 import com.aiyifan.app.core.data.HomeVideoPage
 import com.aiyifan.app.core.data.InMemoryWatchHistoryStore
+import com.aiyifan.app.core.data.SearchResultCache
 import com.aiyifan.app.core.data.WatchHistoryStore
 import com.aiyifan.app.core.model.Category
 import com.aiyifan.app.core.model.Comment
@@ -43,6 +44,7 @@ class RemoteCatalogRepository(
     private val cacheLock = Mutex()
     private val detailLock = Mutex()
     private val pageCache = CatalogPageCache(clock)
+    private val searchCache = SearchResultCache(clock)
 
     @Volatile
     private var cachedSections: List<TripDataHomeSection>? = null
@@ -215,7 +217,7 @@ class RemoteCatalogRepository(
         val query = keyword.trim()
         if (query.isEmpty()) return emptyList()
         return try {
-            searchRemoteVideos(query)
+            searchCache.get(query) { searchRemoteVideos(query) }
         } catch (exception: Exception) {
             if (exception is kotlinx.coroutines.CancellationException) throw exception
             searchCachedVideos(query).ifEmpty { throw exception }

@@ -1,9 +1,11 @@
 package com.aiyifan.app.core.ui
 
 import com.aiyifan.app.core.model.Episode
+import com.aiyifan.app.core.model.VideoDetail
 import com.aiyifan.app.core.model.VideoSummary
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -88,4 +90,44 @@ class SearchResultPresentationTest {
         assertTrue(oneEpisodeResult.showEpisodePreviews)
     }
 
+    @Test
+    fun `regular search counts specials and episodes beyond the previews`() {
+        val episodes = (1..64).map { Episode("ep-$it", "$it", it, null) } +
+            (1..4).map { Episode("sp-$it", "SP0$it", 64 + it, null) }
+        val summary = VideoSummary("demo", title = "示例", coverUrl = "", videoType = 1,
+            episodePreviews = episodes.take(6))
+        val detail = VideoDetail("demo", "示例", "", 1, episodes = episodes)
+
+        val result = SearchResultPresentation.from(summary, detail)
+
+        assertEquals(68, result.episodeCount)
+        assertEquals(listOf("1", "2", "3", "4", "5", "6"), result.episodeLabels)
+        assertNull(SearchResultPresentation.from(summary).episodeCount)
+    }
+
+    @Test
+    fun `anime search uses the detail synopsis and previews the first six episode numbers`() {
+        val summary = VideoSummary("bangumi:14", title = "测试番剧", coverUrl = "", videoType = 2)
+        val episodes = (1..8).map { Episode("bangumi:${100 + it}", "$it · 第 $it 集标题", 100 + it, null) }
+        val detail = VideoDetail(summary.mediaKey, summary.title, "", 2, introduce = " 番剧简介 ", episodes = episodes)
+
+        val result = SearchResultPresentation.from(summary, detail)
+
+        assertEquals("番剧简介", result.synopsis)
+        assertEquals(8, result.episodeCount)
+        assertEquals(listOf("1", "2", "3", "4", "5", "6"), result.episodeLabels)
+        assertTrue(result.showEpisodePreviews)
+    }
+
+    @Test
+    fun `anime search hides missing synopsis and empty episode list`() {
+        val summary = VideoSummary("bangumi:14", title = "测试番剧", coverUrl = "", videoType = 2)
+        val detail = VideoDetail(summary.mediaKey, summary.title, "", 2, introduce = " ")
+
+        val result = SearchResultPresentation.from(summary, detail)
+
+        assertEquals("", result.synopsis)
+        assertNull(result.episodeCount)
+        assertFalse(result.showEpisodePreviews)
+    }
 }

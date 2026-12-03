@@ -16,6 +16,7 @@
     <string name="video_stream_loading">正在加载播放源</string>
     <string name="video_stream_load_failed">播放源加载失败</string>
     <string name="player_episode_title">%1$s · 第 %2$d 集</string>
+    <string name="video_episode_total">共 %1$d 集</string>
     <string name="player_rewind_ten_seconds">快退 10s</string>
     <string name="player_forward_ten_seconds">快进 10s</string>
     <string name="player_lock_screen">锁定屏幕</string>

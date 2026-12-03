@@ -26,11 +26,36 @@ class AnimeCatalogTest {
 
     @Test
     fun `empty results are distinct from rate limiting`() = runBlocking {
-        val empty = catalog { _, _, _ -> """{"data":[]}""" }
-        assertTrue(empty.search("不存在").isEmpty())
-        val limited = catalog { _, _, _ -> throw AnimeHttpException(429) }
+        var attempts = 0
+        val limited = catalog { _, _, _ ->
+            if (++attempts == 1) throw AnimeHttpException(429)
+            """{"data":[]}"""
+        }
         assertEquals(429, (runCatching { limited.search("葬送的芙莉莲") }
             .exceptionOrNull() as AnimeHttpException).status)
+        assertTrue(limited.search("葬送的芙莉莲").isEmpty())
+        assertEquals(2, attempts)
+    }
+
+    @Test
+    fun `repeated anime search reuses successful results even when empty`() = runBlocking {
+        var now = 100L
+        val requested = mutableListOf<String>()
+        val catalog = catalog(clock = { now }) { _, body, _ ->
+            val query = body!!.getString("keyword")
+            requested += query
+            if (query == "示例") """{"data":[{"id":14,"type":2,"name":"示例"}]}"""
+            else """{"data":[]}"""
+        }
+
+        assertEquals("bangumi:14", catalog.search(" 示例 ").single().mediaKey)
+        assertEquals("bangumi:14", catalog.search("示例").single().mediaKey)
+        assertTrue(catalog.search("空结果").isEmpty())
+        assertTrue(catalog.search("空结果").isEmpty())
+        now += 120_000
+        assertEquals("bangumi:14", catalog.search("示例").single().mediaKey)
+        assertTrue(catalog.search("空结果").isEmpty())
+        assertEquals(listOf("示例", "空结果", "示例", "空结果"), requested)
     }
 
     @Test
@@ -88,8 +113,11 @@ class AnimeCatalogTest {
         assertEquals("https://example.com/right.mp4?v=3", catalog.resolvePlayback(detail, episode).mediaUrl)
     }
 
-    private fun catalog(handler: suspend (String, JSONObject?, Map<String, String>) -> String): AnimeCatalog {
+    private fun catalog(
+        clock: () -> Long = System::currentTimeMillis,
+        handler: suspend (String, JSONObject?, Map<String, String>) -> String,
+    ): AnimeCatalog {
         val transport = AnimeTransport { url, body, headers -> handler(url, body, headers) }
-        return AnimeCatalog(BangumiClient(transport), XifanSource(transport, requestIntervalMs = 0))
+        return AnimeCatalog(BangumiClient(transport), XifanSource(transport, requestIntervalMs = 0), clock)
     }
 }
