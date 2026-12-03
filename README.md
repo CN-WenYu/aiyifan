@@ -35,13 +35,11 @@
 
 ## 界面预览
 
-<p align="center">
-  <img src="docs/app-replica-v1/screenshots/downloads-queue-controls.png" width="200" alt="下载任务页面，显示队列和全部暂停按钮">
-  &nbsp;
-  <img src="docs/app-replica-v1/screenshots/downloads-queue-edit.png" width="200" alt="下载任务编辑页面，显示多选和批量删除按钮">
-  <br>
-  <sub>下载队列 · 批量编辑</sub>
-</p>
+| 首页 | 追番 | 播放器 |
+| :---: | :---: | :---: |
+| [<img src="docs/app-replica-v1/screenshots/home.png" width="220" alt="首页的影视分类、推荐横幅和封面列表">](docs/app-replica-v1/screenshots/home.png) | [<img src="docs/app-replica-v1/screenshots/anime.png" width="220" alt="追番探索页的热门番剧、新番时间表入口和推荐">](docs/app-replica-v1/screenshots/anime.png) | [<img src="docs/app-replica-v1/screenshots/player.png" width="220" alt="竖屏播放器中的在线视频、全屏按钮和选集区">](docs/app-replica-v1/screenshots/player.png) |
+
+<sub>Pixel 7a 真机实拍 · Android API 37 预览版 · 深色主题</sub>
 
 ## 快速开始
 
