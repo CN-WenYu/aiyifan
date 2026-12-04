@@ -181,7 +181,7 @@
                     android:textColor="@color/accent"
                     android:visibility="gone" />
 
-                <androidx.recyclerview.widget.RecyclerView android:id="@+id/episodeRecycler" android:layout_width="match_parent" android:layout_height="wrap_content" android:nestedScrollingEnabled="false" android:overScrollMode="never" />
+                <com.aiyifan.app.core.ui.WrapContentRecyclerView android:id="@+id/episodeRecycler" android:layout_width="match_parent" android:layout_height="wrap_content" android:overScrollMode="never" />
 
                 <TextView android:id="@+id/relatedTitle" android:layout_width="match_parent" android:layout_height="@dimen/dp_48" android:layout_marginTop="@dimen/dp_16" android:gravity="center_vertical" android:text="@string/hardcoded_text_028" android:textColor="@color/text_primary" android:textSize="@dimen/sp_16" android:textStyle="bold" />
 

@@ -74,10 +74,16 @@ class VideoPlayerLayoutTest {
 
     @Test
     fun `player offers an auto skip intro and outro switch`() {
-        val autoSkipSwitch = viewWithId(videoPlayerLayout(), "autoSkipIntroOutroSwitch")
+        val document = videoPlayerLayout()
+        val autoSkipSwitch = viewWithId(document, "autoSkipIntroOutroSwitch")
 
         assertNotNull(autoSkipSwitch)
-        assertEquals("@string/auto_skip_intro_outro", autoSkipSwitch!!.getAttribute("android:text"))
+        // 文字已经移到同级的标题行，开关只保留无障碍描述，避免一行里挤两份同样的文案。
+        assertEquals("@string/auto_skip_intro_outro", autoSkipSwitch!!.getAttribute("android:contentDescription"))
+        val missingLabel = (0 until document.getElementsByTagName("TextView").length)
+            .map { document.getElementsByTagName("TextView").item(it) as Element }
+            .none { it.getAttribute("android:text") == "@string/auto_skip_intro_outro" }
+        assertFalse("跳过设置缺少可见的标题文字", missingLabel)
     }
 
     @Test

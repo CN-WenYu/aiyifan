@@ -1,6 +1,7 @@
 package com.aiyifan.app.feature.video
 
 import com.aiyifan.app.core.data.FakeCatalogRepository
+import com.aiyifan.app.core.data.anime.AnimeHttpException
 import com.aiyifan.app.core.data.anime.AnimeSourceUnavailable
 import com.aiyifan.app.core.model.Episode
 import com.aiyifan.app.core.model.VideoDetail
@@ -107,6 +108,30 @@ class VideoPlaybackControllerTest {
         assertTrue(controller.loadEpisode(detail, failure.episode, failure.resumePositionMs) is EpisodeSwitchResult.Switched)
         assertEquals(17_000L, engine.currentPosition)
         assertEquals(null, controller.animePlaybackFailure)
+    }
+
+    @Test
+    fun `failed source switch keeps its rate limit reason after restoring the old stream`() = runBlocking {
+        val initial = sampleEpisode(key = "bangumi:42").copy(playbackSourceId = "first")
+        val detail = sampleDetail(listOf(initial)).copy(mediaKey = "bangumi:14")
+        val engine = FakePlaybackEngine()
+        val repository = object : CatalogRepository by FakeCatalogRepository() {
+            var rateLimited = false
+            override suspend fun resolvePlayback(detail: VideoDetail, episode: Episode, forceRefresh: Boolean): Episode {
+                if (rateLimited) throw AnimeHttpException(429)
+                return episode
+            }
+        }
+        val controller = VideoPlaybackController(engine, repository, FakePlaybackSession())
+        controller.openVideo(detail.mediaKey)
+        controller.prepare(detail, initial, shouldPlay = false)
+        repository.rateLimited = true
+
+        assertEquals(EpisodeSwitchResult.Failed, controller.loadEpisode(detail, initial, sourceId = "second"))
+        // 恢复旧片源只负责让画面继续播，不能把「429」这个用户可读的失败原因覆盖成通用重试。
+        val failure = checkNotNull(controller.animePlaybackFailure)
+        assertTrue(failure.rateLimited)
+        assertEquals("second", failure.sourceId)
     }
 
     @Test

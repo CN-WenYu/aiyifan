@@ -430,6 +430,15 @@ class VideoPlayerActivity : AppCompatActivity() {
                     AppGraph.downloadRepository.rememberFilm(loadedDetail.copy(related = emptyList()))
                     renderDetail(loadedDetail)
                     AppGraph.catalogRepository.markFavoriteEpisodesKnown(loadedDetail)
+                    // 用户为了换片源才重新拉的详情：详情到位后必须真的用新源解析一次，
+                    // 只记录下来不播放的话，界面会停在「详情好了但没播」的半截状态。
+                    val sourceId = chosenAnimeSource
+                    val retryEpisode = if (sourceId != null) {
+                        playbackController.activeSession?.takeIf { it.detail.mediaKey == mediaKey }?.episode
+                            ?: selectedEpisode
+                            ?: playbackController.animePlaybackFailure?.episode
+                                ?.takeIf { failure -> loadedDetail.episodes.any { it.episodeKey == failure.episodeKey } }
+                    } else null
                     val target = when {
                         autoPlayAnimeRequested -> {
                             autoPlayAnimeRequested = false
@@ -438,9 +447,12 @@ class VideoPlayerActivity : AppCompatActivity() {
                         mediaKey.isAnimeKey() && history == null -> null
                         else -> PlaybackResumePolicy.target(loadedDetail, history)
                     }
-                    target?.let { target ->
-                        episodeAdapter.submitList(loadedDetail.episodes, target.episode)
-                        loadEpisodePlayback(loadedDetail, target.episode, resumePositionMs = target.positionMs)
+                    val playTarget = retryEpisode?.let { episode ->
+                        PlaybackResumeTarget(episode, playbackController.animePlaybackFailure?.resumePositionMs ?: 0L)
+                    } ?: target
+                    playTarget?.let { play ->
+                        episodeAdapter.submitList(loadedDetail.episodes, play.episode)
+                        loadEpisodePlayback(loadedDetail, play.episode, resumePositionMs = play.positionMs, sourceId = sourceId)
                     }
                 }
                 .onFailure { error ->
@@ -611,7 +623,13 @@ class VideoPlayerActivity : AppCompatActivity() {
         ).joinToString(" / ")
         playbackJob = lifecycleScope.launch {
             val result = playbackController.loadEpisode(detail, episode, resumePositionMs, sourceId)
-            if (result is EpisodeSwitchResult.Switched) chosenAnimeSource = null
+            // chosenAnimeSource 是「用户手选的源」，只应作用于紧接着的那一次解析：
+            // 只要这次请求真的执行了（Switched / Failed），它就被消费掉；
+            // 失败的源已经记在 animePlaybackFailure.sourceId 里，重试仍会命中同一个源。
+            // Unavailable 说明请求根本没跑，这时保留选择，等下一次真正解析再消费。
+            if (result != EpisodeSwitchResult.Unavailable && sourceId != null && sourceId == chosenAnimeSource) {
+                chosenAnimeSource = null
+            }
             if (userSwitch && result == EpisodeSwitchResult.Failed) {
                 val failure = playbackController.animePlaybackFailure
                 val message = when {
@@ -716,7 +734,14 @@ class VideoPlayerActivity : AppCompatActivity() {
                 if (animeDetailConfigMissing) loadDetail(mediaKey) else renderAnimePlaybackRetry()
             }) { id, _ ->
                 if (!ownsPlaybackSelection() || playbackController.isLoading || playbackController.isSwitchingAnimeSource) return@showAnimeSources
-                val currentDetail = detail ?: return@showAnimeSources
+                // 用户在「片源配置不可用」时换了源：详情还没加载出来，但选择必须记下来并重新拉详情，
+                // 否则弹窗关闭后什么都不会发生，选择被静默丢弃。
+                val currentDetail = detail
+                if (currentDetail == null) {
+                    chosenAnimeSource = id
+                    loadDetail(mediaKey)
+                    return@showAnimeSources
+                }
                 val current = playbackController.activeSession?.takeIf { it.detail.mediaKey == mediaKey }
                 val failure = playbackController.animePlaybackFailure
                 val episode = current?.episode ?: failure?.episode ?: selectedEpisode
@@ -1107,15 +1132,6 @@ class VideoPlayerActivity : AppCompatActivity() {
             enabled = !playbackController.isLoading,
             downloadedEpisodeKeys = downloadedEpisodeKeys,
         )
-        // ScrollView can give wrap_content RecyclerViews a viewport-sized measurement.
-        // Reserve every row so the parent scrolls the complete episode list.
-        val spans = if (currentDetail.hasTitledEpisodes) 1 else episodeSpans()
-        val gridHeight = episodeGridHeight(currentDetail.episodes.size, spans)
-        if (binding.episodeRecycler.layoutParams.height != gridHeight) {
-            binding.episodeRecycler.layoutParams = binding.episodeRecycler.layoutParams.apply {
-                height = gridHeight
-            }
-        }
         val title = PlayerEpisodePresentation.title(currentDetail, selectedEpisode, getString(R.string.player_episode_title))
         binding.videoTitle.text = title
         binding.fullScreenVideoTitle.text = title
@@ -1256,25 +1272,6 @@ class VideoPlayerActivity : AppCompatActivity() {
         val available = contentColumnWidthPx(binding.root.width) - dpToPx(32)
         val minCellWidth = (resources.getDimensionPixelSize(R.dimen.episode_cell_min_width) * fontScale).toInt()
         return gridSpansFor(available, minCellWidth, minSpans = 2, maxSpans = 6)
-    }
-
-    /**
-     * 选集区的实际高度。
-     *
-     * 单列条目高度由内容决定（标题可能换行），网格条目高度固定，两者不能共用一条公式。
-     * 这里按形态取各自的行高，再把行数乘上去，让外层 ScrollView 能滚到最后一集。
-     */
-    private fun episodeGridHeight(episodeCount: Int, spans: Int): Int {
-        if (episodeCount <= 0) return 0
-        val rows = (episodeCount + spans - 1) / spans
-        return if (spans == 1) {
-            val rowHeight = resources.getDimensionPixelSize(R.dimen.episode_row_min_height)
-            rows * rowHeight
-        } else {
-            val rowHeight = resources.getDimensionPixelSize(R.dimen.episode_cell_height) +
-                resources.getDimensionPixelSize(R.dimen.dp_8)
-            rows * rowHeight
-        }
     }
 
     private fun resizeInAppMiniPlayer(requestedWidth: Int): Int {

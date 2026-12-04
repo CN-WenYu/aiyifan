@@ -48,7 +48,7 @@ class EpisodeGridRefreshTest {
         assertEquals(0, observer.fullRefreshes)
     }
 
-    private fun adapter() = DownloadSelectionDialog.EpisodeGridAdapter(
+    private fun adapter() = EpisodeGridAdapter(
         (1..3).map { Episode("ep-$it", "第 $it 集", it, null) },
     ) { }
 

@@ -546,7 +546,17 @@ class VideoPlaybackController(
         val attempt = streamSwitch ?: return false
         streamSwitch = null
         val previous = attempt.previous
-        animePlaybackFailure = AnimePlaybackFailure(previous.episode, attempt.position, false, sourceId = attempt.sourceId)
+        // 切源失败的分类（429 / 配置缺失 / 无可用源）属于用户刚做的这次选择，
+        // 恢复旧片源只是让画面继续播，不能把这份诊断信息一起覆盖掉，否则 UI 只能报通用的「重试」。
+        val attemptedFailure = animePlaybackFailure
+        animePlaybackFailure = AnimePlaybackFailure(
+            episode = previous.episode,
+            resumePositionMs = attempt.position,
+            noSource = attemptedFailure?.noSource == true,
+            configMissing = attemptedFailure?.configMissing == true,
+            sourceId = attempt.sourceId,
+            rateLimited = attemptedFailure?.rateLimited == true,
+        )
         runCatching {
             prepareEpisode(previous.detail, previous.episode, attempt.position, attempt.shouldPlay, applyIntro = false)
         }
