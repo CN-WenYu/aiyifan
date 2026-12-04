@@ -75,4 +75,39 @@
         <item name="android:layout_height">20dp</item>
         <item name="android:importantForAccessibility">no</item>
     </style>
+
+    <!--
+      EpisodeActionButton：详情页三个动作按钮的基底。
+      不能直接用 Widget.MaterialComponents.Button.TextButton：它继承 UnelevatedButton，
+      那条链把 insetTop/insetBottom 与 iconSize 一起归零，app:icon 因此渲染成 0 尺寸——
+      图标"写了但看不见"就是这个原因。这里从 Button 基底重开，只保留我们要的部分。
+    -->
+    <style name="EpisodeActionButton" parent="Widget.MaterialComponents.Button">
+        <item name="android:insetTop">0dp</item>
+        <item name="android:insetBottom">0dp</item>
+        <item name="android:minWidth">0dp</item>
+        <item name="android:minHeight">@dimen/dp_44</item>
+        <item name="android:stateListAnimator">@null</item>
+        <item name="backgroundTint">@color/chip_bg</item>
+        <item name="strokeColor">@color/outline</item>
+        <item name="strokeWidth">@dimen/dp_1</item>
+        <item name="cornerRadius">@dimen/dp_12</item>
+        <item name="iconSize">@dimen/dp_16</item>
+        <item name="iconGravity">textStart</item>
+        <item name="iconPadding">@dimen/dp_7</item>
+        <item name="iconTint">@color/text_primary</item>
+        <item name="android:textColor">@color/text_primary</item>
+        <item name="android:textSize">@dimen/sp_14</item>
+        <item name="android:includeFontPadding">false</item>
+        <item name="android:gravity">center</item>
+    </style>
+
+    <!-- 下载：同一基底，填强调色。前景用墨色保证 ≥4.5:1。 -->
+    <style name="EpisodeActionButton.Primary">
+        <item name="backgroundTint">@color/accent</item>
+        <item name="strokeWidth">0dp</item>
+        <item name="iconTint">@color/text_on_accent</item>
+        <item name="android:textColor">@color/text_on_accent</item>
+        <item name="android:textStyle">bold</item>
+    </style>
 </resources>

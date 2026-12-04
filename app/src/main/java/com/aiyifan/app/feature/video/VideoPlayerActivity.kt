@@ -506,6 +506,9 @@ class VideoPlayerActivity : AppCompatActivity() {
         binding.playerEpisodeTotal.isVisible = detail.episodes.isNotEmpty()
         binding.playerEpisodeTotal.text = getString(R.string.video_episode_total, detail.episodes.size)
         binding.seriesSkipSettingsButton.isVisible = detail.episodes.size > 1
+        // 开关行的副标题文案之前只在 strings 里定义、从来没有绑到界面上，
+        // 真机上那一行就是空的。预览里它是「按本剧设置的时长跳过」。
+        binding.autoSkipIntroOutroHint.setText(R.string.auto_skip_intro_outro_hint)
         binding.videoTitle.text = detail.title
         binding.fullScreenVideoTitle.text = detail.title
         renderEpisodeSelection()

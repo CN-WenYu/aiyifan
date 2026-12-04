@@ -15,7 +15,7 @@
 
     <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
         android:gravity="center_vertical" android:orientation="horizontal"
-        android:paddingStart="@dimen/dp_20" android:paddingTop="@dimen/dp_12" android:paddingEnd="@dimen/dp_8">
+        android:paddingStart="@dimen/dp_20" android:paddingTop="@dimen/dp_12" android:paddingEnd="@dimen/dp_20">
 
         <LinearLayout android:layout_width="@dimen/dp_0" android:layout_height="wrap_content"
             android:layout_weight="1" android:orientation="vertical">
@@ -44,6 +44,10 @@
     <!--
       网格高度由代码按行数设：集数少时贴合内容，多时封顶并在内部滚动。
       这里给 wrap_content，代码在 show() 之后写入精确高度。
+
+      注意水平内边距写在这里而不是 RecyclerView 上：
+      标题行与网格必须共用同一条内容边（20dp），否则「已下载 N/M」的右缘
+      会比格子的右缘多缩进 12dp。左右各留 20dp，条目自身的 margin 再补 4dp。
     -->
     <androidx.recyclerview.widget.RecyclerView android:id="@+id/episodeGrid"
         android:layout_width="match_parent" android:layout_height="wrap_content"

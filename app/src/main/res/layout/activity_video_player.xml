@@ -118,39 +118,34 @@
                 <LinearLayout android:layout_width="match_parent" android:layout_height="@dimen/dp_44" android:layout_marginTop="@dimen/dp_16" android:gravity="center_vertical" android:orientation="horizontal">
 
                     <!--
-                      三个动作按钮：图标 + 文字。用 Button 而不是 MaterialButton：
-                      MaterialButton 自带的 shapeAppearance 会把 android:background 的圆角覆盖掉，
-                      这里要沿用 bg_button_outline 的 12dp 圆角，所以图标走 drawableStart/drawableTint。
-                      下载是主行动，用品牌橙填充 + 墨色前景；收藏 / 分享保持 outline 描边。
+                      三个动作按钮：图标 + 文字。样式统一走 EpisodeActionButton：
+                      MaterialButton 的 TextButton 家族会把 iconSize 归零，图标就渲染不出来，
+                      所以从 Button 基底重开一条只有我们需要的属性的 style（见 styles.xml）。
+                      收藏 / 分享：chip 底 + outline 描边；下载：品牌橙填充，唯一的强调动作。
                     -->
-                    <Button android:id="@+id/favoriteButton"
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/favoriteButton"
+                        style="@style/EpisodeActionButton"
                         android:layout_width="@dimen/dp_0" android:layout_height="@dimen/dp_44"
-                        android:layout_weight="1" android:background="@drawable/bg_button_outline"
-                        android:backgroundTint="@null"
-                        android:drawableStart="@drawable/ic_heart" android:drawablePadding="@dimen/dp_7"
-                        android:drawableTint="@color/text_primary" android:gravity="center"
-                        android:includeFontPadding="false" android:text="@string/hardcoded_text_025"
-                        android:textColor="@color/text_primary" android:textSize="@dimen/sp_14" />
+                        android:layout_weight="1" android:text="@string/hardcoded_text_025"
+                        android:textColor="@color/text_primary" app:icon="@drawable/ic_heart"
+                        app:iconTint="@color/text_primary" />
 
-                    <Button android:id="@+id/shareButton"
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/shareButton"
+                        style="@style/EpisodeActionButton"
                         android:layout_width="@dimen/dp_0" android:layout_height="@dimen/dp_44"
                         android:layout_marginStart="@dimen/dp_8" android:layout_weight="1"
-                        android:background="@drawable/bg_button_outline" android:backgroundTint="@null"
-                        android:drawableStart="@drawable/ic_share"
-                        android:drawablePadding="@dimen/dp_7" android:drawableTint="@color/text_primary"
-                        android:gravity="center" android:includeFontPadding="false"
                         android:text="@string/hardcoded_text_026" android:textColor="@color/text_primary"
-                        android:textSize="@dimen/sp_14" />
+                        app:icon="@drawable/ic_share" app:iconTint="@color/text_primary" />
 
-                    <Button android:id="@+id/downloadButton"
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/downloadButton"
+                        style="@style/EpisodeActionButton.Primary"
                         android:layout_width="@dimen/dp_0" android:layout_height="@dimen/dp_44"
                         android:layout_marginStart="@dimen/dp_8" android:layout_weight="1"
-                        android:background="@drawable/bg_button_accent" android:backgroundTint="@null"
-                        android:drawableStart="@drawable/ic_download"
-                        android:drawablePadding="@dimen/dp_7" android:drawableTint="@color/download_primary_ink"
-                        android:gravity="center" android:includeFontPadding="false"
-                        android:text="@string/download_action" android:textColor="@color/download_primary_ink"
-                        android:textSize="@dimen/sp_14" android:textStyle="bold" />
+                        android:text="@string/download_action" android:textColor="@color/text_on_accent"
+                        app:icon="@drawable/ic_download" app:iconTint="@color/text_on_accent" />
                 </LinearLayout>
 
                 <!--
