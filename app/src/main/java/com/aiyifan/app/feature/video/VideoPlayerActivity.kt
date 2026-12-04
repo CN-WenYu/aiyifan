@@ -364,6 +364,9 @@ class VideoPlayerActivity : AppCompatActivity() {
         binding.episodeRecycler.adapter = episodeAdapter
         binding.root.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, oldBottom ->
             // Rotation or a split-screen resize changes the listing geometry while the window is live.
+            // 清单声明了 configChanges，旋转不会重建 Activity，所以列宽和播放器高度都要在这里重算；
+            // 否则平板从竖屏转横屏后详情列还按旧窗口宽度限宽，文字会贴到屏幕边缘。
+            applyDetailContentWidth()
             applyEpisodeLayout(detail)
             if (oldBottom > 0) renderEpisodeSelection()
         }

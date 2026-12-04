@@ -20,6 +20,7 @@ import com.aiyifan.app.R
 import com.aiyifan.app.core.data.AppGraph
 import com.aiyifan.app.core.model.VideoDetail
 import com.aiyifan.app.core.model.Episode
+import com.aiyifan.app.core.ui.APP_SHEET_MAX_WIDTH_DP
 import com.aiyifan.app.core.ui.ChipAppearanceResolver
 import com.aiyifan.app.core.ui.EpisodeAdapter
 import com.aiyifan.app.core.ui.gridSpansFor
@@ -294,14 +295,26 @@ object DownloadSelectionDialog {
                 val grid = recycler.layoutManager as? GridLayoutManager
                     ?: GridLayoutManager(activity, spans).also { recycler.layoutManager = it }
                 if (grid.spanCount != spans) grid.spanCount = spans
+                // 弹窗在平板上限宽 640dp，比窗口窄得多：列数必须按列表真实宽度换，
+                // 不能按整屏宽度。横屏时整屏 1280dp 会算出 6 列，塞进 640dp 的弹窗后每格只剩一半宽。
+                recycler.fitGridSpansToWidth(
+                    grid,
+                    R.dimen.episode_cell_min_width,
+                    minSpans = 2,
+                    maxSpans = 6,
+                )
             }
         }
 
+        /** 首帧（列表尚未测量）时的列数估计；后续由 fitGridSpansToWidth 按真实宽度校正。 */
         private fun selectionSpans(): Int {
             val fontScale = activity.resources.configuration.fontScale.coerceIn(1f, 1.5f)
-            val width = activity.resources.displayMetrics.widthPixels
+            val sheetWidth = minOf(
+                activity.resources.displayMetrics.widthPixels,
+                (APP_SHEET_MAX_WIDTH_DP * activity.resources.displayMetrics.density).toInt(),
+            )
             val minWidth = (activity.resources.getDimensionPixelSize(R.dimen.episode_cell_min_width) * fontScale).toInt()
-            return gridSpansFor(width - dpToPx(40), minWidth, minSpans = 2, maxSpans = 6)
+            return gridSpansFor(sheetWidth - dpToPx(40), minWidth, minSpans = 2, maxSpans = 6)
         }
 
         private fun dpToPx(dp: Int): Int =

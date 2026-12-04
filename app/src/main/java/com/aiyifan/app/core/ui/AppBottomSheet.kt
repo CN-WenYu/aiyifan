@@ -14,10 +14,13 @@ import com.google.android.material.bottomsheet.BottomSheetBehavior
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import kotlin.math.roundToInt
 
+/** 底部弹层的最大宽度。平板上限宽居中，避免内容被拉成一整屏宽的行。 */
+internal const val APP_SHEET_MAX_WIDTH_DP = 640
+
 internal fun Context.createAppBottomSheet(): BottomSheetDialog =
     BottomSheetDialog(this, R.style.ThemeOverlay_Aiyifan_BottomSheet).apply {
         behavior.apply {
-            maxWidth = (640 * resources.displayMetrics.density).roundToInt()
+            maxWidth = (APP_SHEET_MAX_WIDTH_DP * resources.displayMetrics.density).roundToInt()
             skipCollapsed = true
             setShouldRemoveExpandedCorners(false)
             state = BottomSheetBehavior.STATE_EXPANDED
