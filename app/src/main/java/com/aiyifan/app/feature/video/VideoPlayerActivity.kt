@@ -361,20 +361,38 @@ class VideoPlayerActivity : AppCompatActivity() {
                 loadEpisodePlayback(currentDetail, episode)
             }
         }
-        binding.episodeRecycler.layoutManager = GridLayoutManager(this, episodeSpans())
         binding.episodeRecycler.adapter = episodeAdapter
         binding.root.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, oldBottom ->
-            // Rotation or a split-screen resize changes the span count while the window is live.
-            val spans = episodeSpans()
-            (binding.episodeRecycler.layoutManager as? GridLayoutManager)
-                ?.takeIf { it.spanCount != spans }
-                ?.spanCount = spans
+            // Rotation or a split-screen resize changes the listing geometry while the window is live.
+            applyEpisodeLayout(detail)
             if (oldBottom > 0) renderEpisodeSelection()
         }
         applyDetailContentWidth()
 
         binding.relatedRecycler.layoutManager = LinearLayoutManager(this)
         binding.commentRecycler.layoutManager = LinearLayoutManager(this)
+    }
+
+    /**
+     * 选集形态由内容决定：番剧有真实剧集标题，单列把宽度全给标题；
+     * 影视与短剧只有序号，网格能在同屏放下更多集。
+     */
+    private fun applyEpisodeLayout(source: VideoDetail?) {
+        val titled = source?.hasTitledEpisodes == true
+        episodeAdapter.setTitled(titled)
+        val recycler = binding.episodeRecycler
+        if (titled) {
+            // GridLayoutManager is a LinearLayoutManager subclass, so `!is LinearLayoutManager`
+            // is false for an existing grid and would leave it in place. Compare the concrete type.
+            if (recycler.layoutManager?.javaClass != LinearLayoutManager::class.java) {
+                recycler.layoutManager = LinearLayoutManager(this)
+            }
+        } else {
+            val spans = episodeSpans()
+            val grid = recycler.layoutManager as? GridLayoutManager
+                ?: GridLayoutManager(this, spans).also { recycler.layoutManager = it }
+            if (grid.spanCount != spans) grid.spanCount = spans
+        }
     }
 
     private fun loadDetail(mediaKey: String) {
@@ -401,9 +419,7 @@ class VideoPlayerActivity : AppCompatActivity() {
         animeDetailFailed = false
         animeDetailConfigMissing = false
         renderAnimePlaybackRetry()
-        binding.title.setText(R.string.video_loading)
-        binding.videoTitle.setText(R.string.video_loading)
-        binding.fullScreenVideoTitle.setText(R.string.video_loading)
+        showDetailSkeleton()
         detailJob?.cancel()
         detailJob = lifecycleScope.launch {
             runCatching { AppGraph.catalogRepository.getVideoDetail(mediaKey) }
@@ -430,6 +446,8 @@ class VideoPlayerActivity : AppCompatActivity() {
                 .onFailure { error ->
                     if (error is CancellationException) throw error
                     if (playbackController.requestedMediaKey != mediaKey || playbackController.isOffline) return@onFailure
+                    // 失败也要收起骨架：否则占位块会一直悬在页面上，读起来像卡死。
+                    hideDetailSkeleton()
                     if (mediaKey.isAnimeKey()) {
                         animeDetailFailed = true
                         animeDetailConfigMissing = error is com.aiyifan.app.core.data.anime.AnimeConfigMissing
@@ -444,6 +462,7 @@ class VideoPlayerActivity : AppCompatActivity() {
     }
 
     private fun renderDetail(detail: VideoDetail) {
+        hideDetailSkeleton()
         binding.title.text = detail.title
         binding.playerEpisodeTotal.isVisible = detail.episodes.isNotEmpty()
         binding.playerEpisodeTotal.text = getString(R.string.video_episode_total, detail.episodes.size)
@@ -451,22 +470,18 @@ class VideoPlayerActivity : AppCompatActivity() {
         binding.videoTitle.text = detail.title
         binding.fullScreenVideoTitle.text = detail.title
         renderEpisodeSelection()
-        binding.meta.text = listOfNotNull(
-            detail.typeName,
-            detail.publishTime,
-            detail.updateMsg,
-            getString(R.string.video_play_count, detail.playCount),
-        ).joinToString(" / ")
+        // 概览行只写会变的信息：更新进度。类型、地区与集数交给标签行和资料表，避免三处重复。
+        binding.meta.text = detail.updateMsg
+            ?.takeIf(String::isNotBlank)
+            ?: getString(R.string.video_play_count, detail.playCount)
         if (detail.mediaKey.isAnimeKey() && detail.episodes.isEmpty()) {
             binding.meta.setText(R.string.anime_empty_episodes)
         } else if (detail.mediaKey.isAnimeKey()) {
             binding.meta.text = detail.publishTime.orEmpty()
         }
-        binding.credits.text = listOfNotNull(
-            detail.director?.takeIf(String::isNotBlank)?.let { getString(R.string.video_director, it) },
-            detail.actor?.takeIf(String::isNotBlank)?.let { getString(R.string.video_cast, it) },
-        ).joinToString("\n")
-        binding.credits.isVisible = binding.credits.text.isNotBlank()
+        renderDetailTags(detail)
+        renderDetailFacts(detail)
+        binding.credits.isVisible = false
         binding.intro.setSynopsis(detail.introduce.orEmpty())
         binding.favoriteButton.setText(
             if (AppGraph.catalogRepository.isFavorite(detail.mediaKey)) R.string.video_favorited else R.string.video_favorite,
@@ -498,11 +513,85 @@ class VideoPlayerActivity : AppCompatActivity() {
 
         val commentAdapter = CommentAdapter()
         binding.commentRecycler.adapter = commentAdapter
-        binding.commentRecycler.isVisible = !playbackController.isOffline && !anime
-        binding.commentTitle.isVisible = !playbackController.isOffline && !anime
-        commentAdapter.submitList(if (playbackController.isOffline) emptyList() else AppGraph.catalogRepository.getComments(detail.mediaKey))
+        // 上游目前不返回评论，标题和列表都为空。空标题既没有信息也不好看，按实际内容隐藏。
+        val comments = if (playbackController.isOffline) emptyList() else AppGraph.catalogRepository.getComments(detail.mediaKey)
+        val showComments = !playbackController.isOffline && !anime && comments.isNotEmpty()
+        binding.commentRecycler.isVisible = showComments
+        binding.commentTitle.isVisible = showComments
+        commentAdapter.submitList(comments)
         binding.downloadButton.isVisible = !playbackController.isOffline
         binding.favoriteButton.isVisible = !playbackController.isOffline
+    }
+
+    /** 题材标签：类型 + cidMapper 解析出的题材，横向排布，超出宽度由父布局裁切。 */
+    private fun renderDetailTags(detail: VideoDetail) {
+        val container = binding.detailTags
+        container.removeAllViews()
+        val labels = buildList {
+            detail.typeName?.takeIf(String::isNotBlank)?.let(::add)
+            addAll(detail.genres.filterNot { it == detail.typeName })
+        }
+        labels.forEach { label ->
+            val chip = layoutInflater.inflate(R.layout.item_detail_tag, container, false) as android.widget.TextView
+            chip.text = label
+            container.addView(chip)
+        }
+        container.isVisible = labels.isNotEmpty()
+    }
+
+    /**
+     * 资料表：逐行渲染「字段—取值」，值为空的行不创建。
+     *
+     * 字段会随上游变化增长，因此这里按数据驱动，而不是在布局里写死一组 TextView。
+     */
+    private fun renderDetailFacts(detail: VideoDetail) {
+        val container = binding.detailFacts
+        container.removeAllViews()
+        val facts = buildList {
+            detail.score?.takeIf(String::isNotBlank)?.let { add(getString(R.string.video_fact_score) to it) }
+            detail.region?.takeIf(String::isNotBlank)?.let { add(getString(R.string.video_fact_region) to it) }
+            detail.language?.takeIf(String::isNotBlank)?.let { add(getString(R.string.video_fact_language) to it) }
+            val total = detail.totalEpisodes.takeIf { it > 0 } ?: detail.episodes.size
+            if (total > 0) add(getString(R.string.video_fact_episodes) to getString(R.string.video_episode_total, total))
+            if (detail.playCount > 0) add(getString(R.string.video_fact_plays) to "%,d".format(detail.playCount))
+            detail.publishTime?.takeIf(String::isNotBlank)?.let {
+                add(getString(R.string.video_fact_published) to it.take(10))
+            }
+            detail.director?.takeIf(String::isNotBlank)?.let { add(getString(R.string.video_fact_director) to it) }
+            detail.actor?.takeIf(String::isNotBlank)?.let { add(getString(R.string.video_fact_cast) to it) }
+        }
+        facts.forEach { (label, value) ->
+            val row = layoutInflater.inflate(R.layout.item_detail_fact, container, false)
+            row.findViewById<android.widget.TextView>(R.id.factLabel).text = label
+            row.findViewById<android.widget.TextView>(R.id.factValue).text = value
+            container.addView(row)
+        }
+        container.isVisible = facts.isNotEmpty()
+    }
+
+    /**
+     * 进入详情页时先显示与真实版式同构的骨架，而不是空标题 + 转圈。
+     *
+     * 骨架占住标题、简介、标签和选集格的位置，内容到位后整体淡出；
+     * 这样加载中和加载完成的版式一致，不会出现「先看到一堆空标题再跳一下」。
+     */
+    private fun showDetailSkeleton() {
+        val skeleton = binding.detailSkeleton
+        if (skeleton.isVisible) return
+        skeleton.alpha = 0f
+        skeleton.isVisible = true
+        skeleton.animate().alpha(1f).setDuration(SKELETON_FADE_MS).start()
+        // 占位块本身不冒泡点击，避免用户在骨架期误触下方的空区块。
+        skeleton.setOnClickListener(null)
+    }
+
+    /** 内容到位后淡出骨架；动画结束后再隐藏，避免淡出过程中遮挡刚渲染好的内容。 */
+    private fun hideDetailSkeleton() {
+        val skeleton = binding.detailSkeleton
+        if (!skeleton.isVisible) return
+        skeleton.animate().alpha(0f).setDuration(SKELETON_FADE_MS).withEndAction {
+            skeleton.isVisible = false
+        }.start()
     }
 
     private fun loadEpisodePlayback(
@@ -1011,6 +1100,7 @@ class VideoPlayerActivity : AppCompatActivity() {
         val downloadedEpisodeKeys = if (playbackController.isOffline) {
             AppGraph.downloadRepository.completed(currentDetail.mediaKey).mapTo(mutableSetOf()) { it.metadata!!.episode.episodeKey }
         } else null
+        applyEpisodeLayout(currentDetail)
         episodeAdapter.submitList(
             currentDetail.episodes,
             selectedEpisode,
@@ -1018,12 +1108,9 @@ class VideoPlayerActivity : AppCompatActivity() {
             downloadedEpisodeKeys = downloadedEpisodeKeys,
         )
         // ScrollView can give wrap_content RecyclerViews a viewport-sized measurement.
-        // Reserve every grid row so the parent scrolls the complete episode list.
-        // Row height lives in a dimen shared with item_episode.xml, so editor and layout agree.
-        val rowHeight = resources.getDimensionPixelSize(R.dimen.episode_cell_height) +
-            resources.getDimensionPixelSize(R.dimen.dp_8)
-        val spans = episodeSpans()
-        val gridHeight = ((currentDetail.episodes.size + spans - 1) / spans) * rowHeight
+        // Reserve every row so the parent scrolls the complete episode list.
+        val spans = if (currentDetail.hasTitledEpisodes) 1 else episodeSpans()
+        val gridHeight = episodeGridHeight(currentDetail.episodes.size, spans)
         if (binding.episodeRecycler.layoutParams.height != gridHeight) {
             binding.episodeRecycler.layoutParams = binding.episodeRecycler.layoutParams.apply {
                 height = gridHeight
@@ -1162,12 +1249,32 @@ class VideoPlayerActivity : AppCompatActivity() {
         return resources.getDimensionPixelSize(R.dimen.content_max_width).coerceAtMost(available)
     }
 
-    /** Episode cells keep room for a full line of title text at the user's font scale. */
+    /** Episode cells keep room for the user's font scale without shrinking below the touch floor. */
     private fun episodeSpans(): Int {
         val fontScale = resources.configuration.fontScale.coerceIn(1f, 1.5f)
         // The column carries 16dp horizontal padding on each side; measure the inner content width.
         val available = contentColumnWidthPx(binding.root.width) - dpToPx(32)
-        return gridSpansFor(available, (dpToPx(78) * fontScale).toInt(), minSpans = 2, maxSpans = 6)
+        val minCellWidth = (resources.getDimensionPixelSize(R.dimen.episode_cell_min_width) * fontScale).toInt()
+        return gridSpansFor(available, minCellWidth, minSpans = 2, maxSpans = 6)
+    }
+
+    /**
+     * 选集区的实际高度。
+     *
+     * 单列条目高度由内容决定（标题可能换行），网格条目高度固定，两者不能共用一条公式。
+     * 这里按形态取各自的行高，再把行数乘上去，让外层 ScrollView 能滚到最后一集。
+     */
+    private fun episodeGridHeight(episodeCount: Int, spans: Int): Int {
+        if (episodeCount <= 0) return 0
+        val rows = (episodeCount + spans - 1) / spans
+        return if (spans == 1) {
+            val rowHeight = resources.getDimensionPixelSize(R.dimen.episode_row_min_height)
+            rows * rowHeight
+        } else {
+            val rowHeight = resources.getDimensionPixelSize(R.dimen.episode_cell_height) +
+                resources.getDimensionPixelSize(R.dimen.dp_8)
+            rows * rowHeight
+        }
     }
 
     private fun resizeInAppMiniPlayer(requestedWidth: Int): Int {
@@ -1296,6 +1403,9 @@ class VideoPlayerActivity : AppCompatActivity() {
         private const val IN_APP_MINI_MARGIN_DP = 16
         private const val DEFAULT_SYSTEM_BRIGHTNESS = 128
         private const val GESTURE_FEEDBACK_HIDE_DELAY_MS = 1_500L
+
+        /** 骨架淡入淡出时长：与 Material 的短过渡一致，不做循环闪烁。 */
+        private const val SKELETON_FADE_MS = 180L
         fun offlineIntent(context: Context, taskId: String, mediaKey: String): Intent =
             intent(context, mediaKey).putExtra(EXTRA_DOWNLOAD_ID, taskId)
 

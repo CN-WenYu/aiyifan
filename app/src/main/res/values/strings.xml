@@ -24,6 +24,7 @@
     <string name="player_locked_hint">屏幕已锁定，点击显示解锁按钮</string>
     <string name="video_no_playable_stream">暂无可播放视频</string>
     <string name="auto_skip_intro_outro">自动跳过片头片尾</string>
+    <string name="auto_skip_intro_outro_hint">开启后按本剧设置的时长跳过</string>
     <string name="auto_skip_intro">已为您跳过片头</string>
     <string name="auto_skip_outro">即将跳过片尾，播放下一集</string>
     <string name="series_skip_title">设置本剧跳过时间</string>
@@ -51,6 +52,15 @@
     <string name="video_play_count">播放 %1$d</string>
     <string name="video_director">导演：%1$s</string>
     <string name="video_cast">主演：%1$s</string>
+    <!-- 详情资料表的字段名 -->
+    <string name="video_fact_score">评分</string>
+    <string name="video_fact_region">地区</string>
+    <string name="video_fact_language">语言</string>
+    <string name="video_fact_episodes">集数</string>
+    <string name="video_fact_plays">播放</string>
+    <string name="video_fact_published">更新</string>
+    <string name="video_fact_director">导演</string>
+    <string name="video_fact_cast">主演</string>
     <string name="video_synopsis_expand">展开剧情简介</string>
     <string name="video_synopsis_collapse">收起剧情简介</string>
     <string name="video_favorite">收藏</string>

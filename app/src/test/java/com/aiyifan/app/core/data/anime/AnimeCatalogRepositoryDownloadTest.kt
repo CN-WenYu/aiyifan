@@ -108,7 +108,7 @@ class AnimeCatalogRepositoryDownloadTest {
                 else -> error("Unexpected endpoint: $url")
             }
         }
-        return AnimeCatalog(BangumiClient(transport), XifanSource(transport, requestIntervalMs = 0))
+        return AnimeCatalog(BangumiClient(transport), XifanSource(transport, apiKey = { "test" }, requestIntervalMs = 0))
     }
 
     private suspend fun detail(): VideoDetail = catalog("https://example.com/e.m3u8").detail("bangumi:14")

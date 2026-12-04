@@ -20,6 +20,8 @@
     <string name="anime_play_retry">播放失败 · 重试</string>
     <string name="anime_detail_retry">详情加载失败 · 重试</string>
     <string name="anime_source_picker">选择片源</string>
+    <string name="anime_source_close">关闭</string>
+    <string name="anime_source_empty_hint">还没有可用的片源。可以更新片源配置后再试。</string>
     <string name="anime_source_label">片源 · %1$s</string>
     <string name="anime_source_bangumi">Bangumi</string>
     <string name="anime_source_update">更新片源配置</string>

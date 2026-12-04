@@ -1,21 +1,58 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+  下载选集的一个格子：只放序号。
+  状态差异靠形状而不只靠颜色：
+    未选   → 空心描边
+    已选   → 强调色填充 + 勾
+    已下载 → 勾形角标 + 降透明度，且不可点选
+-->
 <com.google.android.material.card.MaterialCardView xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
-    android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="@dimen/dp_72"
-    android:layout_margin="4dp" android:checkable="true" android:clickable="true" android:focusable="true"
-    app:cardBackgroundColor="@color/field_bg" app:cardCornerRadius="12dp" app:cardElevation="0dp"
-    app:strokeColor="@color/outline" app:strokeWidth="1dp"
-    app:checkedIcon="@drawable/ic_download_selected" app:checkedIconTint="@color/accent"
-    app:checkedIconSize="16dp" app:checkedIconMargin="4dp">
-    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:orientation="vertical" android:gravity="center" android:paddingHorizontal="10dp"
-        android:paddingVertical="8dp">
-        <TextView android:id="@+id/episodeTitle" android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:gravity="center" android:maxLines="2" android:ellipsize="end" android:lineSpacingExtra="1dp"
-            android:textSize="14sp" android:textColor="@color/text_primary" />
-        <!-- Optional second line: the library shows download state/progress; the picker hides it. -->
-        <TextView android:id="@+id/episodeState" android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:layout_marginTop="2dp" android:gravity="center" android:maxLines="1" android:ellipsize="end"
-            android:textSize="10sp" android:textColor="@color/text_secondary" android:visibility="gone" />
-    </LinearLayout>
+    android:layout_width="match_parent"
+    android:layout_height="@dimen/episode_cell_height"
+    android:layout_margin="4dp"
+    android:checkable="true"
+    android:clickable="true"
+    android:focusable="true"
+    app:cardBackgroundColor="@color/field_bg"
+    app:cardCornerRadius="12dp"
+    app:cardElevation="0dp"
+    app:checkedIcon="@drawable/ic_download_selected"
+    app:checkedIconTint="@color/accent"
+    app:checkedIconMargin="4dp"
+    app:checkedIconSize="16dp"
+    app:strokeColor="@color/outline"
+    app:strokeWidth="1dp">
+
+    <TextView
+        android:id="@+id/episodeTitle"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:gravity="center"
+        android:paddingHorizontal="@dimen/dp_2"
+        android:textColor="@color/text_primary"
+        android:textSize="@dimen/sp_14" />
+
+    <ImageView
+        android:id="@+id/episodeDownloaded"
+        android:layout_width="@dimen/dp_12"
+        android:layout_height="@dimen/dp_12"
+        android:layout_gravity="top|end"
+        android:layout_margin="@dimen/dp_4"
+        android:contentDescription="@string/download_library_downloaded"
+        android:src="@drawable/ic_episode_downloaded"
+        android:visibility="gone" />
+
+    <!-- 下载库复用同一布局，用它显示观看进度 / 下载状态；选集弹窗里由代码置为 gone。 -->
+    <TextView
+        android:id="@+id/episodeState"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom|center_horizontal"
+        android:gravity="center"
+        android:maxLines="1"
+        android:ellipsize="end"
+        android:textColor="@color/text_secondary"
+        android:textSize="@dimen/sp_10"
+        android:visibility="gone" />
 </com.google.android.material.card.MaterialCardView>

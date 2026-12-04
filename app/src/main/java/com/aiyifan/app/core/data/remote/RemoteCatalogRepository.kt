@@ -442,8 +442,13 @@ class RemoteCatalogRepository(
             coverUrl = detailInfo.optionalRemoteText("coverImgUrl").orEmpty(),
             videoType = detailInfo.optInt("videoType"),
             typeName = detailInfo.optionalRemoteText("typeName"),
+            genres = detailInfo.parseGenres(),
+            region = detailInfo.optionalRemoteText("regional"),
+            language = detailInfo.optionalRemoteText("lang"),
+            score = detailInfo.optionalRemoteText("score"),
+            totalEpisodes = detailInfo.optInt("serialCount").takeIf { it > 0 } ?: episodes.size,
             director = detailInfo.optionalRemoteText("director"),
-            actor = detailInfo.optionalRemoteText("actor"),
+            actor = detailInfo.optionalRemoteText("actor") ?: detailInfo.optionalRemoteText("starring"),
             introduce = detailInfo.optionalRemoteText("introduce"),
             playCount = detailInfo.optInt("playCount"),
             comments = detailInfo.optInt("comments"),
@@ -456,6 +461,18 @@ class RemoteCatalogRepository(
             related = related,
         )
     }
+
+    /**
+     * `cidMapper` 是上游的题材串，用全角中点分隔，例如「剧情·悬疑·横屏」。
+     * 其中「横屏 / 竖屏」描述画面方向而不是题材，展示前需要剔除。
+     */
+    private fun JSONObject.parseGenres(): List<String> =
+        optionalRemoteText("cidMapper")
+            .orEmpty()
+            .split('·', '・', '|', '/')
+            .map(String::trim)
+            .filter { it.isNotEmpty() && it !in SCREEN_ORIENTATION_TAGS }
+            .distinct()
 
     private fun parseEpisodes(items: JSONArray?): List<Episode> =
         buildList {
@@ -662,5 +679,8 @@ class RemoteCatalogRepository(
         const val DEFAULT_REGION = "cn"
         const val SHORT_DRAMA_CHANNEL_ID = "8"
         const val MAX_PLAYBACK_SECOND = Long.MAX_VALUE / 1_000L
+
+        /** `cidMapper` 里描述画面方向的项，不属于题材。 */
+        val SCREEN_ORIENTATION_TAGS = setOf("横屏", "竖屏", "横版", "竖版")
     }
 }

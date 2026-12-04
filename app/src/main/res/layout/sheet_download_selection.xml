@@ -49,15 +49,36 @@
         <androidx.core.widget.NestedScrollView android:id="@+id/statusScroll" android:layout_width="match_parent"
             android:layout_height="match_parent" android:visibility="gone" android:fillViewport="true">
             <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:orientation="vertical" android:paddingHorizontal="20dp" android:paddingVertical="12dp" android:gravity="center_vertical">
+                android:orientation="vertical" android:paddingHorizontal="20dp" android:paddingVertical="12dp">
+
                 <com.google.android.material.progressindicator.LinearProgressIndicator android:id="@+id/preparationProgress"
                     android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginBottom="16dp" android:indeterminate="true"
                     app:indicatorColor="@color/accent" app:trackColor="@color/field_bg" app:trackThickness="4dp" app:trackCornerRadius="2dp" />
+
                 <TextView android:id="@+id/statusTitle" android:layout_width="match_parent" android:layout_height="wrap_content"
                     android:textColor="@color/text_primary" android:textSize="@dimen/sp_16"
                     android:textStyle="bold" android:accessibilityLiveRegion="polite" />
+
+                <!-- 结果态计数：三个并列数字，先给结论再看明细 -->
+                <LinearLayout android:id="@+id/resultCounts" android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp" android:orientation="horizontal" android:visibility="gone">
+
+                    <TextView android:id="@+id/countAddedLabel" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                        android:textColor="@color/text_secondary" android:textSize="@dimen/sp_12" />
+
+                    <TextView android:id="@+id/countFailedLabel" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                        android:layout_marginStart="18dp" android:textColor="@color/text_secondary" android:textSize="@dimen/sp_12" />
+
+                    <TextView android:id="@+id/countExistingLabel" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                        android:layout_marginStart="18dp" android:textColor="@color/text_secondary" android:textSize="@dimen/sp_12" />
+                </LinearLayout>
+
                 <TextView android:id="@+id/statusMessage" android:layout_width="match_parent" android:layout_height="wrap_content"
-                    android:layout_marginTop="12dp" android:lineSpacingExtra="5dp" android:textColor="@color/text_secondary" android:textSize="@dimen/sp_14" />
+                    android:layout_marginTop="10dp" android:lineSpacingExtra="5dp" android:textColor="@color/text_secondary" android:textSize="@dimen/sp_13" />
+
+                <!-- 结果态明细：按「已加入队列 / 未添加」分组，由代码逐行 inflate -->
+                <LinearLayout android:id="@+id/resultList" android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp" android:orientation="vertical" android:visibility="gone" />
             </LinearLayout>
         </androidx.core.widget.NestedScrollView>
     </FrameLayout>

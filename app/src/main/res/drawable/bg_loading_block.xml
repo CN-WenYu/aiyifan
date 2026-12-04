@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 骨架占位块：比 surface 略深一档的中性色，浅/深主题各自取值，不做闪烁动画。 -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <solid android:color="@color/field_bg" />
+    <corners android:radius="@dimen/dp_4" />
+</shape>

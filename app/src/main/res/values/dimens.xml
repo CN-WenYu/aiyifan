@@ -77,8 +77,20 @@
     <!-- 两个弹层的内边距与条目布局不同，各自沿用改动前的临界值以保持手机端列数不变 -->
     <dimen name="download_episode_min_width">86dp</dimen>
     <dimen name="download_selection_episode_min_width">82dp</dimen>
-    <!-- 详情页选集网格：两行标题在 1.3–1.5 倍字体下仍不裁切 -->
-    <dimen name="episode_cell_height">72dp</dimen>
+    <!-- 详情页选集网格：只有序号时单元格只需一行文本，48dp 触控底线之上取 56dp -->
+    <dimen name="episode_cell_height">56dp</dimen>
+    <!-- 网格列宽下限：低于此值序号会贴边，高于此值手机上列数不足 -->
+    <dimen name="episode_cell_min_width">56dp</dimen>
+    <!-- 单列选集行：行高不随内容塌陷，集号列固定宽度保证纵向对齐 -->
+    <dimen name="episode_row_min_height">48dp</dimen>
+    <dimen name="episode_row_number_width">32dp</dimen>
+    <dimen name="episode_row_dot_size">6dp</dimen>
+    <!-- 详情资料表：字段名列固定宽度，让左右两列在所有行上对齐 -->
+    <dimen name="detail_fact_label_width">52dp</dimen>
+    <!-- 详情骨架：占位块的宽度沿用间距阶梯，保证与真实标题/资料行的宽度接近 -->
+    <dimen name="skeleton_title_width">180dp</dimen>
+    <dimen name="skeleton_line_width">220dp</dimen>
+    <dimen name="skeleton_short_width">250dp</dimen>
 
     <!-- 平板：主内容最大宽度，避免条目在大屏上被过度拉伸 -->
     <dimen name="content_max_width">960dp</dimen>

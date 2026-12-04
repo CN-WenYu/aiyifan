@@ -7,6 +7,8 @@
     <color name="text_secondary">#6B7280</color>
     <color name="text_on_accent">#FFFFFF</color>
     <color name="accent">#FF7A1A</color>
+    <!-- 品牌橙作文字色只有 2.4:1，浅色背景上的橙色文字统一用这个深一档（约 4.9:1） -->
+    <color name="accent_text">#B54B09</color>
     <color name="white">#FFFFFF</color>
     <color name="outline">#D6D9DE</color>
     <color name="field_bg">#F0F2F5</color>

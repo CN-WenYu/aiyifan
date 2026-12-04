@@ -1,12 +1,19 @@
 package com.aiyifan.app.feature.anime
 
+import android.view.LayoutInflater
+import android.widget.RadioButton
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.view.ViewCompat
+import androidx.core.view.isVisible
 import androidx.lifecycle.lifecycleScope
 import com.aiyifan.app.R
 import com.aiyifan.app.core.data.AppGraph
 import com.aiyifan.app.core.data.anime.BANGUMI_SOURCE_ID
+import com.aiyifan.app.core.ui.createAppBottomSheet
+import com.aiyifan.app.core.ui.setAppSheetContent
+import com.aiyifan.app.databinding.SheetAnimeSourceBinding
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -21,25 +28,50 @@ internal fun AppCompatActivity.showAnimeSources(
         val sources = AppGraph.animeSources.available().map { it.id to it.name }
         val choices = if (includeBangumi) listOf(BANGUMI_SOURCE_ID to getString(R.string.anime_source_bangumi)) + sources else sources
         if (isFinishing || isDestroyed) return@launch
-        val dialog = AlertDialog.Builder(this@showAnimeSources)
-            .setTitle(R.string.anime_source_picker)
-            .setNegativeButton(android.R.string.cancel, null)
-            .setNeutralButton(R.string.anime_source_update) { _, _ ->
-                confirmAnimeSourceUpdate {
-                    onUpdated()
-                    showAnimeSources(currentId, includeBangumi, onUpdated, onSelect)
+
+        // 复用详情页/下载弹窗同一套底部弹层，而不是系统 AlertDialog：
+        // 后者是亮色底 + 全大写英文按钮，和深色页面割裂。
+        val sheet = createAppBottomSheet()
+        val binding = SheetAnimeSourceBinding.inflate(LayoutInflater.from(sheet.context))
+        binding.title.setText(R.string.anime_source_picker)
+        ViewCompat.setAccessibilityHeading(binding.title, true)
+        // 副标题写当前选中项，用户不用扫列表就知道现在用的是哪个源。
+        // 没有可用片源时留给下面的空态提示，避免同一句话在弹窗里出现两遍。
+        val current = choices.firstOrNull { it.first == currentId }?.second
+        binding.sourceSubtitle.isVisible = current != null
+        binding.sourceSubtitle.text = current?.let { getString(R.string.anime_source_label, it) }.orEmpty()
+
+        if (choices.isEmpty()) {
+            binding.emptyHint.isVisible = true
+        } else {
+            val inflater = LayoutInflater.from(sheet.context)
+            choices.forEachIndexed { index, (id, name) ->
+                // 单选行与 item_sheet_choice 同一模板，保证和睡眠定时等弹层观感一致。
+                val row = inflater.inflate(R.layout.item_sheet_choice, binding.choices, false) as RadioButton
+                row.id = android.view.View.generateViewId()
+                row.text = name
+                binding.choices.addView(row)
+                if (id == currentId) binding.choices.check(row.id)
+                row.setOnClickListener {
+                    sheet.dismiss()
+                    onSelect(id, name)
                 }
             }
-        if (choices.isEmpty()) {
-            dialog.setMessage(R.string.anime_source_missing)
-        } else {
-            dialog.setSingleChoiceItems(choices.map { it.second }.toTypedArray(), choices.indexOfFirst { it.first == currentId }) { window, which ->
-                window.dismiss()
-                val (id, name) = choices[which]
-                onSelect(id, name)
+        }
+
+        // 更新片源是独立动作行，不是关闭按钮：点击先确认，避免误触。
+        // 确认并更新成功后重新打开列表，用户能立刻看到新源，而不是回到空列表。
+        binding.updateAction.setOnClickListener {
+            sheet.dismiss()
+            confirmAnimeSourceUpdate {
+                onUpdated()
+                showAnimeSources(currentId, includeBangumi, onUpdated, onSelect)
             }
         }
-        dialog.showWithReadableActions()
+        binding.closeButton.setOnClickListener { sheet.dismiss() }
+
+        sheet.setAppSheetContent(binding.root)
+        sheet.show()
     }
 }
 
