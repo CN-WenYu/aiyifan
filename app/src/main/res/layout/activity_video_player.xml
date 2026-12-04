@@ -117,11 +117,40 @@
 
                 <LinearLayout android:layout_width="match_parent" android:layout_height="@dimen/dp_44" android:layout_marginTop="@dimen/dp_16" android:gravity="center_vertical" android:orientation="horizontal">
 
-                    <Button android:id="@+id/favoriteButton" android:layout_width="@dimen/dp_0" android:layout_height="@dimen/dp_44" android:layout_weight="1" android:background="@drawable/bg_button_outline" android:gravity="center" android:includeFontPadding="false" android:text="@string/hardcoded_text_025" android:textColor="@color/text_primary" android:textSize="@dimen/sp_14" />
+                    <!--
+                      三个动作按钮：图标 + 文字。用 Button 而不是 MaterialButton：
+                      MaterialButton 自带的 shapeAppearance 会把 android:background 的圆角覆盖掉，
+                      这里要沿用 bg_button_outline 的 12dp 圆角，所以图标走 drawableStart/drawableTint。
+                      下载是主行动，用品牌橙填充 + 墨色前景；收藏 / 分享保持 outline 描边。
+                    -->
+                    <Button android:id="@+id/favoriteButton"
+                        android:layout_width="@dimen/dp_0" android:layout_height="@dimen/dp_44"
+                        android:layout_weight="1" android:background="@drawable/bg_button_outline"
+                        android:backgroundTint="@null"
+                        android:drawableStart="@drawable/ic_heart" android:drawablePadding="@dimen/dp_7"
+                        android:drawableTint="@color/text_primary" android:gravity="center"
+                        android:includeFontPadding="false" android:text="@string/hardcoded_text_025"
+                        android:textColor="@color/text_primary" android:textSize="@dimen/sp_14" />
 
-                    <Button android:id="@+id/shareButton" android:layout_width="@dimen/dp_0" android:layout_height="@dimen/dp_44" android:layout_marginStart="@dimen/dp_8" android:layout_weight="1" android:background="@drawable/bg_button_outline" android:gravity="center" android:includeFontPadding="false" android:text="@string/hardcoded_text_026" android:textColor="@color/text_primary" android:textSize="@dimen/sp_14" />
+                    <Button android:id="@+id/shareButton"
+                        android:layout_width="@dimen/dp_0" android:layout_height="@dimen/dp_44"
+                        android:layout_marginStart="@dimen/dp_8" android:layout_weight="1"
+                        android:background="@drawable/bg_button_outline" android:backgroundTint="@null"
+                        android:drawableStart="@drawable/ic_share"
+                        android:drawablePadding="@dimen/dp_7" android:drawableTint="@color/text_primary"
+                        android:gravity="center" android:includeFontPadding="false"
+                        android:text="@string/hardcoded_text_026" android:textColor="@color/text_primary"
+                        android:textSize="@dimen/sp_14" />
 
-                    <Button android:id="@+id/downloadButton" android:layout_width="@dimen/dp_0" android:layout_height="@dimen/dp_44" android:layout_marginStart="@dimen/dp_8" android:layout_weight="1" android:background="@drawable/bg_button_outline" android:gravity="center" android:includeFontPadding="false" android:text="@string/download_action" android:textColor="@color/text_primary" android:textSize="@dimen/sp_14" />
+                    <Button android:id="@+id/downloadButton"
+                        android:layout_width="@dimen/dp_0" android:layout_height="@dimen/dp_44"
+                        android:layout_marginStart="@dimen/dp_8" android:layout_weight="1"
+                        android:background="@drawable/bg_button_accent" android:backgroundTint="@null"
+                        android:drawableStart="@drawable/ic_download"
+                        android:drawablePadding="@dimen/dp_7" android:drawableTint="@color/download_primary_ink"
+                        android:gravity="center" android:includeFontPadding="false"
+                        android:text="@string/download_action" android:textColor="@color/download_primary_ink"
+                        android:textSize="@dimen/sp_14" android:textStyle="bold" />
                 </LinearLayout>
 
                 <!--

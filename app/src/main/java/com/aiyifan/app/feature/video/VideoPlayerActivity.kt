@@ -166,6 +166,13 @@ class VideoPlayerActivity : AppCompatActivity() {
         binding.playerView.findViewById<ImageButton>(R.id.playerNextEpisodeButton).setOnClickListener { switchEpisode(1) }
         binding.playerView.findViewById<View>(R.id.playerSleepTimerButton).setOnClickListener { showSleepTimer() }
         binding.inAppMiniSleepTimerButton.setOnClickListener { showSleepTimer() }
+        // 下载是唯一的填充按钮，用品牌橙强调。Button 的主题 backgroundTint 会先解析成
+        // ColorStateList 再把 shape 的 solid 覆盖掉，XML 里写 @null 在部分主题下不生效，
+        // 所以在这里清一次，让 bg_button_accent 自身的 solid 生效。
+        binding.downloadButton.backgroundTintList = null
+        // 收藏 / 分享保持 outline 描边，同样清掉主题 tint，圆角与底色才由 bg_button_outline 决定。
+        binding.favoriteButton.backgroundTintList = null
+        binding.shareButton.backgroundTintList = null
         binding.downloadButton.setOnClickListener {
             detail?.takeUnless { playbackController.isOffline }
                 ?.let { DownloadSelectionDialog.show(this, it) }
