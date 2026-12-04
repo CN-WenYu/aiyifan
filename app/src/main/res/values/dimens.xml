@@ -81,6 +81,14 @@
     <dimen name="episode_cell_height">56dp</dimen>
     <!-- 网格列宽下限：低于此值序号会贴边，高于此值手机上列数不足 -->
     <dimen name="episode_cell_min_width">56dp</dimen>
+    <!--
+      选集轨卡片：横向滚动，宽度随内容自适应。
+      下限保证「第 12 集」这类纯序号仍是合格的触控目标；
+      上限让长标题在合理处截断，而不是把一张卡撑到半屏。
+    -->
+    <dimen name="episode_card_height">60dp</dimen>
+    <dimen name="episode_card_min_width">78dp</dimen>
+    <dimen name="episode_card_max_width">208dp</dimen>
     <!-- 单列选集行：行高不随内容塌陷，集号列固定宽度保证纵向对齐 -->
     <dimen name="episode_row_min_height">48dp</dimen>
     <dimen name="episode_row_number_width">32dp</dimen>

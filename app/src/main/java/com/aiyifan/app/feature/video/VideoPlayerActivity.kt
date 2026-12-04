@@ -362,6 +362,7 @@ class VideoPlayerActivity : AppCompatActivity() {
             }
         }
         binding.episodeRecycler.adapter = episodeAdapter
+        binding.episodeAllButton.setOnClickListener { showEpisodePicker() }
         binding.root.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, oldBottom ->
             // Rotation or a split-screen resize changes the listing geometry while the window is live.
             // 清单声明了 configChanges，旋转不会重建 Activity，所以列宽和播放器高度都要在这里重算；
@@ -377,24 +378,40 @@ class VideoPlayerActivity : AppCompatActivity() {
     }
 
     /**
-     * 选集形态由内容决定：番剧有真实剧集标题，单列把宽度全给标题；
-     * 影视与短剧只有序号，网格能在同屏放下更多集。
+     * 选集轨是横向的，形态不再按内容分叉：有剧名时卡片自然变宽，
+     * 只有序号时收到最小宽。这里只负责告诉适配器要不要第二行。
      */
     private fun applyEpisodeLayout(source: VideoDetail?) {
-        val titled = source?.hasTitledEpisodes == true
-        episodeAdapter.setTitled(titled)
+        episodeAdapter.setTitled(source?.hasTitledEpisodes == true)
         val recycler = binding.episodeRecycler
-        if (titled) {
-            // GridLayoutManager is a LinearLayoutManager subclass, so `!is LinearLayoutManager`
-            // is false for an existing grid and would leave it in place. Compare the concrete type.
-            if (recycler.layoutManager?.javaClass != LinearLayoutManager::class.java) {
-                recycler.layoutManager = LinearLayoutManager(this)
+        if (recycler.layoutManager !is LinearLayoutManager ||
+            (recycler.layoutManager as? GridLayoutManager) != null
+        ) {
+            recycler.layoutManager = LinearLayoutManager(this, RecyclerView.HORIZONTAL, false)
+            // 轨道边距用内边距而不是条目 margin：首尾卡片才能和内容列对齐，
+            // 并且滚动到末端时最后一张不会被裁掉。
+            val edge = resources.getDimensionPixelSize(R.dimen.dp_16)
+            recycler.setPadding(edge, 0, edge, 0)
+            recycler.clipToPadding = false
+        }
+    }
+
+    /** 把当前集滚到轨道正中；靠近两端时夹住，避免留白。 */
+    private fun centerEpisodeRail() {
+        val position = episodeAdapter.selectedPosition()
+        if (position < 0) return
+        val recycler = binding.episodeRecycler
+        val manager = recycler.layoutManager as? LinearLayoutManager ?: return
+        recycler.post {
+            if (!::binding.isInitialized) return@post
+            val child = manager.findViewByPosition(position)
+            val offset = if (child != null) {
+                (recycler.width - child.width) / 2 - child.left
+            } else {
+                // 还没测量出来：先按近似半宽偏移，下次布局修正
+                -(recycler.width - resources.getDimensionPixelSize(R.dimen.episode_card_min_width)) / 2
             }
-        } else {
-            val spans = episodeSpans()
-            val grid = recycler.layoutManager as? GridLayoutManager
-                ?: GridLayoutManager(this, spans).also { recycler.layoutManager = it }
-            if (grid.spanCount != spans) grid.spanCount = spans
+            manager.scrollToPositionWithOffset(position, offset)
         }
     }
 
@@ -1135,9 +1152,44 @@ class VideoPlayerActivity : AppCompatActivity() {
             enabled = !playbackController.isLoading,
             downloadedEpisodeKeys = downloadedEpisodeKeys,
         )
+        renderEpisodeStatus(currentDetail, downloadedEpisodeKeys)
+        centerEpisodeRail()
         val title = PlayerEpisodePresentation.title(currentDetail, selectedEpisode, getString(R.string.player_episode_title))
         binding.videoTitle.text = title
         binding.fullScreenVideoTitle.text = title
+    }
+
+    /**
+     * 选集标题行右侧的状态。
+     *
+     * 只放选集自己的信息（已下载几集）：更新进度已经在标题下的概览行写过，
+     * 这里再写一遍就是同一事实说两次。
+     */
+    private fun renderEpisodeStatus(currentDetail: VideoDetail, downloadedKeys: Set<String>?) {
+        val downloaded = downloadedKeys?.count { key -> currentDetail.episodes.any { it.episodeKey == key } } ?: 0
+        binding.episodeDownloadSummary.text = getString(
+            R.string.episode_download_summary,
+            downloaded,
+            currentDetail.episodes.size,
+        )
+        binding.episodeAllButton.contentDescription = getString(
+            R.string.episode_all_episodes,
+            currentDetail.episodes.size,
+        )
+    }
+
+    private fun showEpisodePicker() {
+        val currentDetail = detail ?: return
+        if (currentDetail.episodes.isEmpty()) return
+        val downloaded = if (playbackController.isOffline) {
+            AppGraph.downloadRepository.completed(currentDetail.mediaKey)
+                .mapNotNullTo(mutableSetOf()) { it.metadata?.episode?.episodeKey }
+        } else {
+            emptySet()
+        }
+        EpisodePickerSheet.show(this, currentDetail, selectedEpisode, downloaded) { episode ->
+            loadEpisodePlayback(currentDetail, episode)
+        }
     }
 
     private fun currentDestination(): PlaybackDestination = PlaybackPresentationPolicy.destinationWhenLeaving(

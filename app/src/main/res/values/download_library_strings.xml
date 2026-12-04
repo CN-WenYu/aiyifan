@@ -23,4 +23,10 @@
     <string name="download_library_select_hint">选择要从设备移除的已下载剧集</string>
     <string name="download_library_no_downloaded_episodes">暂无已下载剧集</string>
     <string name="download_library_play_hint">点按播放或下载，长按已下载剧集可管理</string>
+    <!-- 详情页选集标题行：右侧状态 + 点击打开全部集数弹窗 -->
+    <string name="episode_card_number">第 %1$s 集</string>
+    <string name="episode_download_summary">已下载 %1$d/%2$d</string>
+    <string name="episode_all_episodes">全部 %1$d 集</string>
+    <string name="episode_picker_title">选集（%1$d）</string>
+    <string name="episode_picker_meta">共 %1$d 集 · 已下载 %2$d</string>
 </resources>

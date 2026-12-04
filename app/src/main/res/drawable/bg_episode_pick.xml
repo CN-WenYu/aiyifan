@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 选集弹窗格子：未选态。当前集在代码里换 bg_episode_card（强调色描边）。 -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:state_selected="true">
+        <shape android:shape="rectangle">
+            <solid android:color="@color/episode_card_current_bg" />
+            <corners android:radius="@dimen/dp_10" />
+            <stroke android:width="@dimen/dp_1" android:color="@color/accent" />
+        </shape>
+    </item>
+    <item>
+        <shape android:shape="rectangle">
+            <solid android:color="@color/chip_bg" />
+            <corners android:radius="@dimen/dp_10" />
+            <stroke android:width="@dimen/dp_1" android:color="@color/outline" />
+        </shape>
+    </item>
+</selector>

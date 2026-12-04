@@ -1,5 +1,6 @@
 package com.aiyifan.app.core.ui
 
+import android.content.res.ColorStateList
 import android.view.LayoutInflater
 import android.view.ViewGroup
 import androidx.core.view.isVisible
@@ -9,16 +10,17 @@ import com.aiyifan.app.core.model.Comment
 import com.aiyifan.app.core.model.Episode
 import com.aiyifan.app.core.model.EpisodeTitles
 import com.aiyifan.app.databinding.ItemCommentBinding
-import com.aiyifan.app.databinding.ItemEpisodeBinding
-import com.aiyifan.app.databinding.ItemEpisodeRowBinding
+import com.aiyifan.app.databinding.ItemEpisodeCardBinding
 
 /**
- * 选集适配器。
+ * 选集轨适配器（横向滚动）。
  *
- * 上游给不给剧集标题决定了该用哪种形态：番剧（Bangumi 源）的 episodeTitle 形如
- * 「1 · 初次相遇」，用单列把宽度全给标题；影视与短剧只有「01」「02」，用紧凑网格。
- * 调用方负责按 [com.aiyifan.app.core.model.VideoDetail.hasTitledEpisodes] 切换
- * LayoutManager，适配器只按 [setTitled] 决定绑哪种条目。
+ * 卡片两行：上行「第 N 集」+ 状态图标，下行剧名。宽度随内容自适应，
+ * 由布局的 minWidth / maxWidth 夹住（见 item_episode_card.xml）。
+ *
+ * 形态不再按内容分叉：番剧与影视/短剧共用同一种卡片，区别只是有没有第二行。
+ * 有真实剧名时卡片自然变宽，只有序号时收到最小宽——这比维护两套
+ * 完全不同的布局（单列列表 / 网格）更不容易出错。
  */
 class EpisodeAdapter(
     private val onClick: (Episode) -> Unit,
@@ -29,7 +31,7 @@ class EpisodeAdapter(
     private var downloadedKeys: Set<String>? = null
     private var titled = false
 
-    /** 有真实剧集标题时用单列条目，否则用序号网格条目。 */
+    /** 有真实剧集标题时卡片显示第二行；否则只显示集号。 */
     fun setTitled(hasTitles: Boolean) {
         if (titled == hasTitles) return
         titled = hasTitles
@@ -51,79 +53,90 @@ class EpisodeAdapter(
         notifyDataSetChanged()
     }
 
-    override fun getItemViewType(position: Int): Int = if (titled) TYPE_ROW else TYPE_CELL
+    /** 当前集在列表中的位置；用于把轨道滚到正中。 */
+    fun selectedPosition(): Int = items.indexOfFirst { it.episodeKey == selectedKey }
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
         val inflater = LayoutInflater.from(parent.context)
-        return if (viewType == TYPE_ROW) {
-            RowHolder(ItemEpisodeRowBinding.inflate(inflater, parent, false), onClick)
-        } else {
-            CellHolder(ItemEpisodeBinding.inflate(inflater, parent, false), onClick)
-        }
+        return CardHolder(ItemEpisodeCardBinding.inflate(inflater, parent, false), onClick)
     }
 
     override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
         val episode = items[position]
         val selected = episode.episodeKey == selectedKey
         val downloaded = downloadedKeys?.contains(episode.episodeKey)
-        when (holder) {
-            is RowHolder -> holder.bind(episode, position, selected, selectionEnabled, downloaded)
-            is CellHolder -> holder.bind(episode, position, selected, selectionEnabled, downloaded)
-        }
+        (holder as CardHolder).bind(episode, position, selected, selectionEnabled, downloaded, titled)
     }
 
     override fun getItemCount(): Int = items.size
 
-    /** 单列条目：标题是这一行存在的原因，集号与状态退为辅助信息。 */
-    class RowHolder(
-        private val binding: ItemEpisodeRowBinding,
+    /**
+     * 轨道卡片。
+     *
+     * 状态同时用形状和颜色表达：当前集换强调色描边 + 播放三角，
+     * 已下载换对勾 + 降为次要色。只靠颜色的话，色弱与深色模式下分不出来。
+     */
+    class CardHolder(
+        private val binding: ItemEpisodeCardBinding,
         private val onClick: (Episode) -> Unit,
     ) : RecyclerView.ViewHolder(binding.root) {
-        fun bind(episode: Episode, position: Int, selected: Boolean, enabled: Boolean, downloaded: Boolean?) {
-            binding.episodeNumber.text = episodeNumberLabel(episode, position)
-            binding.episodeTitle.text = episodeTitleLabel(episode)
-            binding.episodeState.isVisible = downloaded != null
-            binding.episodeState.setText(
-                if (downloaded == true) R.string.download_library_downloaded
-                else R.string.download_library_not_downloaded,
-            )
-            binding.rowSelected.isVisible = selected
-            binding.root.isSelected = selected
-            binding.root.alpha = if (enabled) 1f else DISABLED_ALPHA
-            binding.root.isEnabled = enabled
-            binding.root.setOnClickListener { onClick(episode) }
-        }
-    }
+        fun bind(
+            episode: Episode,
+            position: Int,
+            selected: Boolean,
+            enabled: Boolean,
+            downloaded: Boolean?,
+            titled: Boolean,
+        ) {
+            val ctx = binding.root.context
+            val numberLabel = cardNumberLabel(episode, position)
+            binding.episodeNumber.text = numberLabel
 
-    /** 网格条目：只有序号，状态靠底色与角标表达。 */
-    class CellHolder(
-        private val binding: ItemEpisodeBinding,
-        private val onClick: (Episode) -> Unit,
-    ) : RecyclerView.ViewHolder(binding.root) {
-        fun bind(episode: Episode, position: Int, selected: Boolean, enabled: Boolean, downloaded: Boolean?) {
-            val appearance = ChipAppearanceResolver.forSelection(selected)
-            binding.episodeTitle.text = cellLabel(episode, position)
-            binding.episodeTitle.isSelected = selected
+            val title = episodeTitleLabel(episode)
+            val showTitle = titled && title.isNotEmpty()
+            binding.episodeTitle.isVisible = showTitle
+            binding.episodeTitle.text = title
+
             binding.root.isSelected = selected
-            binding.root.setBackgroundResource(appearance.backgroundRes)
-            binding.episodeTitle.setTextColor(binding.root.resources.getColor(appearance.textColorRes, null))
-            binding.episodeDownloaded.isVisible = downloaded == true && !selected
-            binding.episodeState.isVisible = false
-            binding.root.alpha = if (enabled) 1f else DISABLED_ALPHA
-            binding.root.isEnabled = enabled
-            binding.root.contentDescription = buildString {
-                append(episode.episodeTitle)
-                if (downloaded == true) append("，").append(
-                    binding.root.context.getString(R.string.download_library_downloaded),
+            // 已下载且不是当前集时才显示对勾：当前集的播放三角优先，两个图标会打架。
+            val showCheck = downloaded == true && !selected
+            binding.episodeGlyph.isVisible = selected || showCheck
+            if (selected || showCheck) {
+                binding.episodeGlyph.setImageResource(
+                    if (selected) R.drawable.ic_episode_current else R.drawable.ic_episode_downloaded,
                 )
+                binding.episodeGlyph.imageTintList = ColorStateList.valueOf(
+                    ctx.getColor(if (selected) R.color.accent_text else R.color.text_secondary),
+                )
+            }
+            binding.episodeNumber.setTextColor(
+                ctx.getColor(
+                    when {
+                        selected -> R.color.accent_text
+                        downloaded == true -> R.color.text_secondary
+                        else -> R.color.text_primary
+                    },
+                ),
+            )
+            // 当前集的集号加粗；setTypeface 比 fake bold 位运算更可控
+            binding.episodeNumber.setTypeface(
+                null,
+                if (selected) android.graphics.Typeface.BOLD else android.graphics.Typeface.NORMAL,
+            )
+
+            binding.root.isEnabled = enabled
+            binding.root.alpha = if (enabled) 1f else DISABLED_ALPHA
+            binding.root.contentDescription = buildString {
+                append(numberLabel)
+                if (showTitle) append("，").append(title)
+                if (showCheck) append("，").append(ctx.getString(R.string.download_library_downloaded))
+                if (selected) append("，").append(ctx.getString(R.string.download_episode_selected))
             }
             binding.root.setOnClickListener { onClick(episode) }
         }
     }
 
     companion object {
-        private const val TYPE_ROW = 0
-        private const val TYPE_CELL = 1
         private const val DISABLED_ALPHA = 0.45f
 
         /** 「第 1 集 初次相遇」→ 集号列显示 01；标题里没有集号时用条目位置。 */
@@ -142,6 +155,12 @@ class EpisodeAdapter(
         /** 网格里只放序号；没有集号时用条目位置，绝不拿记录 ID 兜底。 */
         internal fun cellLabel(episode: Episode, position: Int? = null): String =
             EpisodeTitles.cellLabel(episode.episodeTitle, position)
+
+        /** 卡片上行的完整文案：「第 12 集」；占位符原样返回。 */
+        internal fun cardNumberLabel(episode: Episode, position: Int? = null): String {
+            val ordinal = episodeNumberLabel(episode, position)
+            return if (ordinal == PLACEHOLDER_ORDINAL) ordinal else "第 $ordinal 集"
+        }
 
         private const val PLACEHOLDER_ORDINAL = "—"
     }

@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  全部集数弹窗里的一个格子。
+  有标题时两行（集号 + 剧名，剧名最多两行）；只有序号时单行居中。
+  同一行的高度由该行最高的格子决定（GridLayoutManager 默认等分），
+  所以两行标题不会把相邻行顶歪。
+-->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:layout_margin="@dimen/dp_4"
+    android:background="@drawable/bg_episode_pick"
+    android:focusable="true"
+    android:minHeight="@dimen/dp_54"
+    android:orientation="vertical"
+    android:paddingHorizontal="@dimen/dp_12"
+    android:paddingVertical="@dimen/dp_12">
+
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:gravity="center_vertical" android:orientation="horizontal">
+
+        <ImageView android:id="@+id/pickGlyph" android:layout_width="@dimen/dp_12"
+            android:layout_height="@dimen/dp_12" android:layout_marginEnd="@dimen/dp_5"
+            android:contentDescription="@null" android:importantForAccessibility="no"
+            android:visibility="gone" />
+
+        <TextView android:id="@+id/pickNumber" android:layout_width="wrap_content"
+            android:layout_height="wrap_content" android:fontFeatureSettings="tnum"
+            android:maxLines="1" android:textColor="@color/text_primary" android:textSize="@dimen/sp_13" />
+    </LinearLayout>
+
+    <TextView android:id="@+id/pickTitle" android:layout_width="match_parent"
+        android:layout_height="wrap_content" android:layout_marginTop="@dimen/dp_3"
+        android:ellipsize="end" android:maxLines="2" android:textColor="@color/text_secondary"
+        android:textSize="@dimen/sp_12" android:visibility="gone" />
+</LinearLayout>

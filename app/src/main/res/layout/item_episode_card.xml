@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  选集轨卡片：集号在上、剧名在下。
+
+  宽度随内容自适应，但有上下限（见 dimens 里的 episode_card_min_width / max_width）：
+  - 下限保证「第 12 集」这类纯序号仍是一个合格的触控目标；
+  - 上限让长标题在合理处截断，而不是把一张卡撑到半屏。
+  剧名只有一行，超长用省略号——两行会让每张卡高度不齐，轨道就失去横向扫读的节奏。
+-->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="wrap_content"
+    android:layout_height="@dimen/episode_card_height"
+    android:layout_marginEnd="@dimen/dp_8"
+    android:background="@drawable/bg_episode_card"
+    android:focusable="true"
+    android:gravity="center_vertical"
+    android:minWidth="@dimen/episode_card_min_width"
+    android:orientation="vertical"
+    android:paddingHorizontal="@dimen/dp_12">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <!-- 状态图标：当前集播放三角 / 已下载对勾；未选时不占位 -->
+        <ImageView
+            android:id="@+id/episodeGlyph"
+            android:layout_width="@dimen/dp_12"
+            android:layout_height="@dimen/dp_12"
+            android:layout_marginEnd="@dimen/dp_5"
+            android:contentDescription="@null"
+            android:importantForAccessibility="no"
+            android:visibility="gone" />
+
+        <TextView
+            android:id="@+id/episodeNumber"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:fontFeatureSettings="tnum"
+            android:maxLines="1"
+            android:textColor="@color/text_primary"
+            android:textSize="@dimen/sp_13" />
+    </LinearLayout>
+
+    <TextView
+        android:id="@+id/episodeTitle"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/dp_2"
+        android:ellipsize="end"
+        android:maxLines="1"
+        android:textColor="@color/text_secondary"
+        android:textSize="@dimen/sp_11"
+        android:visibility="gone" />
+</LinearLayout>

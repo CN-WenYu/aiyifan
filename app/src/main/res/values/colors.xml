@@ -14,6 +14,8 @@
     <color name="field_bg">#F0F2F5</color>
     <color name="chip_bg">#EEF0F4</color>
     <color name="chip_selected">#FFE6D6</color>
+    <!-- 当前集卡片底：品牌橙 11% 压在 chip 上，与未选卡拉开但不喧宾夺主 -->
+    <color name="episode_card_current_bg">#FFEFE4</color>
     <color name="poster_placeholder">#D9DEE7</color>
     <color name="destructive_surface">#FCE7E5</color>
     <color name="destructive_text">#972E26</color>

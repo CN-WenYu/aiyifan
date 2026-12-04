@@ -6,6 +6,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Test
+import org.w3c.dom.Document
 import org.w3c.dom.Element
 
 class VideoPlayerLayoutTest {
@@ -97,14 +98,45 @@ class VideoPlayerLayoutTest {
         assertEquals("fullScreenUnlockButton", viewWithId(lockOverlay, "fullScreenUnlockButton")!!.idName())
     }
 
-    private fun videoPlayerLayout() = DocumentBuilderFactory.newInstance()
-        .newDocumentBuilder()
-        .parse(layoutFile())
+    @Test
+    fun `episode rail is horizontal and sized by its cards`() {
+        val recycler = viewWithId(videoPlayerLayout(), "episodeRecycler")!!
 
-    private fun layoutFile(): File = sequenceOf(
-        File("src/main/res/layout/activity_video_player.xml"),
-        File("app/src/main/res/layout/activity_video_player.xml"),
+        // 纵向列表 / 网格会被 ScrollView 按视口高度测量，最后几集滚不到；
+        // 横向轨高度固定为卡片高，本会话之前那个 WrapContentRecyclerView 对横向不适用。
+        assertEquals("horizontal", recycler.getAttribute("android:orientation"))
+        assertEquals("@dimen/episode_card_height", recycler.getAttribute("android:layout_height"))
+        assertFalse("横向轨不需要按行数估高", recycler.tagName.contains("WrapContentRecyclerView"))
+    }
+
+    @Test
+    fun `episode cards carry both a number and an optional title line`() {
+        val document = episodePickLayout()
+
+        // 上行集号、下行剧名；剧名最多两行，长标题才不会把相邻行顶歪。
+        val number = viewWithId(document, "pickNumber")!!
+        val title = viewWithId(document, "pickTitle")!!
+        assertEquals("2", title.getAttribute("android:maxLines"))
+        assertEquals("end", title.getAttribute("android:ellipsize"))
+        assertNotNull(number)
+        // 状态图标单独一个节点：当前集播放三角、已下载对勾，都靠它表达而不是只靠背景色。
+        assertNotNull(viewWithId(document, "pickGlyph"))
+    }
+
+    private fun videoPlayerLayout() = parseLayout("activity_video_player.xml")
+
+    private fun episodePickLayout() = parseLayout("item_episode_pick.xml")
+
+    private fun parseLayout(name: String): Document = DocumentBuilderFactory.newInstance()
+        .newDocumentBuilder()
+        .parse(resolveLayoutFile(name))
+
+    private fun resolveLayoutFile(name: String): File = sequenceOf(
+        File("src/main/res/layout/$name"),
+        File("app/src/main/res/layout/$name"),
     ).first(File::isFile)
+
+    private fun layoutFile(): File = resolveLayoutFile("activity_video_player.xml")
 
     private fun viewWithId(root: Element, id: String): Element? =
         (0 until root.getElementsByTagName("*").length).asSequence()
