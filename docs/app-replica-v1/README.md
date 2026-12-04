@@ -12,5 +12,6 @@ V1 范围：视频主链路。付费、VIP、音乐、上传、投屏、扫码�
 6. [播放器](05-player.md)
 7. [历史、收藏与账号基础](06-history-collection-auth.md)
 8. [V1 实现路线](07-implementation-roadmap.md)
+9. [选集与详情信息视觉规范](08-episode-detail-visual-spec.md)
 
 后续实现建议先完成工程骨架和首页，再接播放器。播放器稳定以后，再补搜索、历史、收藏和登录拦截。
