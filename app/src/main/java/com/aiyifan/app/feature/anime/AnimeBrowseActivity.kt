@@ -45,7 +45,7 @@ internal class AnimeBrowseActivity : AppCompatActivity() {
     private var scheduleDays = emptyList<AnimeScheduleDay>()
     private var positionInitialRanking = false
     private val rows = AnimeBrowseAdapter { mediaKey ->
-        startActivity(VideoPlayerActivity.intent(this, mediaKey))
+        startActivity(VideoPlayerActivity.intent(this, mediaKey, autoPlayAnime = true))
     }
     private val footer = AnimeLoadAdapter(::loadCurrentPage)
 

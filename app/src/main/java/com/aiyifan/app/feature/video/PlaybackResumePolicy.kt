@@ -7,9 +7,6 @@ import com.aiyifan.app.core.model.WatchHistory
 data class PlaybackResumeTarget(val episode: Episode, val positionMs: Long)
 
 object PlaybackResumePolicy {
-    internal fun animeSearchTarget(detail: VideoDetail, history: WatchHistory?): PlaybackResumeTarget? =
-        target(detail, history)?.takeIf { it.positionMs > 0L } ?: target(detail, null)
-
     fun target(detail: VideoDetail, history: WatchHistory?): PlaybackResumeTarget? {
         val saved = history?.takeIf { it.mediaKey == detail.mediaKey }
         val episode = detail.episodes.firstOrNull { it.episodeKey == saved?.episodeKey }

@@ -1,13 +1,22 @@
 package com.aiyifan.app.feature.video
 
 import com.aiyifan.app.core.data.FakeCatalogRepository
+import com.aiyifan.app.core.data.anime.AnimeHttpException
+import com.aiyifan.app.core.data.anime.AnimeLineKey
+import com.aiyifan.app.core.data.anime.AnimePlaybackLine
+import com.aiyifan.app.core.data.anime.AnimePlaybackSite
+import com.aiyifan.app.core.data.anime.AnimePlaybackSources
+import com.aiyifan.app.core.data.anime.AnimeStream
 import com.aiyifan.app.core.data.anime.AnimeSourceUnavailable
 import com.aiyifan.app.core.model.Episode
 import com.aiyifan.app.core.model.VideoDetail
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.delay
 import com.aiyifan.app.core.data.CatalogRepository
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -18,28 +27,439 @@ import org.junit.Test
 class VideoPlaybackControllerTest {
 
     @Test
-    fun `a failed source switch restores the paused episode and its position`() = runBlocking {
-        val initial = sampleEpisode(key = "bangumi:42").copy(playbackSourceId = "first")
-        val detail = sampleDetail(listOf(initial)).copy(mediaKey = "bangumi:14")
-        val engine = FakePlaybackEngine()
-        val remembered = mutableListOf<String>()
+    fun `rate limited anime site skips remaining lines and plays another site`() = runBlocking {
+        val episode = sampleEpisode(key = "bangumi:42")
+        val detail = sampleDetail(listOf(episode)).copy(mediaKey = "bangumi:14")
+        val sources = TestAnimePlaybackSources().apply { rateLimitedLines += first }
         val controller = VideoPlaybackController(
-            engine, FakeCatalogRepository(), FakePlaybackSession(),
-            resolveAnime = { _, episode, source -> episode.copy(mediaUrl = "https://example.com/second.mp4", playbackSourceId = source) },
-            rememberAnimeSource = { _, source -> remembered += source },
+            FakePlaybackEngine(), FakeCatalogRepository(), FakePlaybackSession(), animeSources = sources,
         )
         controller.openVideo(detail.mediaKey)
-        controller.prepare(detail, initial, 23_000L, shouldPlay = false)
-        engine.isReady = false
-        assertTrue(controller.loadEpisode(detail, initial, sourceId = "second") is EpisodeSwitchResult.Switched)
-        assertFalse(engine.playWhenReady)
-        assertEquals(23_000L, engine.currentPosition)
+
+        val result = controller.loadEpisode(detail, episode, sourceId = sources.first.key.siteId)
+
+        assertTrue(result is EpisodeSwitchResult.Switched)
+        assertEquals(listOf(sources.first, sources.other), sources.attempts)
+        assertEquals(sources.other.key, controller.activeAnimeLine)
+        assertEquals(null, controller.animePlaybackFailure)
+    }
+
+    @Test
+    fun `failed manual line falls back automatically when the requested episode is not playing`() = runBlocking {
+        val episode = sampleEpisode(key = "bangumi:42")
+        val detail = sampleDetail(listOf(episode)).copy(mediaKey = "bangumi:14")
+        val sources = TestAnimePlaybackSources().apply { failedLines += other }
+        val controller = VideoPlaybackController(
+            FakePlaybackEngine(), FakeCatalogRepository(), FakePlaybackSession(), animeSources = sources,
+        )
+        controller.openVideo(detail.mediaKey)
+
+        val result = controller.switchAnimeLine(detail, episode, sources.other)
+
+        assertTrue(result is EpisodeSwitchResult.Switched)
+        assertEquals(listOf(sources.other, sources.first), sources.attempts)
+        assertEquals(sources.first.key, controller.activeAnimeLine)
+    }
+
+    @Test
+    fun `manual fallback continues from the current position when both streams fail`() = runBlocking {
+        val episode = sampleEpisode(key = "bangumi:42")
+        val detail = sampleDetail(listOf(episode)).copy(mediaKey = "bangumi:14")
+        val engine = FakePlaybackEngine()
+        val sources = TestAnimePlaybackSources()
+        val controller = VideoPlaybackController(
+            engine, FakeCatalogRepository(), FakePlaybackSession(), animeSources = sources,
+        )
+        controller.openVideo(detail.mediaKey)
+        controller.loadEpisode(detail, episode, sourceId = sources.first.key.siteId)
+        sources.failedLines += sources.backup
+        sources.onStream = { line ->
+            if (line == sources.backup) {
+                engine.currentPosition = 26_000L
+                engine.hasPlaybackError = true
+                engine.dispatchState()
+            }
+        }
+
+        assertTrue(controller.switchAnimeLine(detail, episode, sources.backup) is EpisodeSwitchResult.Switched)
+        assertEquals(listOf(sources.first, sources.backup, sources.other), sources.attempts)
+        assertEquals(sources.other.key, controller.activeAnimeLine)
+        assertEquals(26_000L, engine.currentPosition)
+    }
+
+    @Test
+    fun `playback errors resume at the current position without revisiting failed lines`() = runBlocking {
+        val episode = sampleEpisode(key = "bangumi:42")
+        val detail = sampleDetail(listOf(episode)).copy(mediaKey = "bangumi:14")
+        val engine = FakePlaybackEngine()
+        val sources = TestAnimePlaybackSources()
+        val controller = VideoPlaybackController(
+            engine, FakeCatalogRepository(), FakePlaybackSession(), animeSources = sources,
+            animeRecoveryDispatcher = Dispatchers.Unconfined,
+        )
+        controller.openVideo(detail.mediaKey)
+        controller.loadEpisode(detail, episode, sourceId = sources.first.key.siteId)
+
+        engine.currentPosition = 34_000L
         engine.hasPlaybackError = true
         engine.dispatchState()
-        assertEquals(initial, controller.activeSession?.episode)
+        assertEquals(sources.backup.key, controller.activeAnimeLine)
+        assertEquals(34_000L, engine.currentPosition)
+        assertTrue(controller.playWhenReady)
+
+        controller.pause()
+        engine.currentPosition = 52_000L
+        engine.hasPlaybackError = true
+        engine.dispatchState()
+        assertEquals(sources.other.key, controller.activeAnimeLine)
+        assertEquals(52_000L, engine.currentPosition)
+        assertFalse(controller.playWhenReady)
+
+        engine.hasPlaybackError = true
+        repeat(3) { engine.dispatchState() }
+        assertEquals(listOf(sources.first, sources.backup, sources.other), sources.attempts)
+        assertTrue(checkNotNull(controller.animePlaybackFailure).noSource)
+        assertEquals(52_000L, controller.animePlaybackFailure?.resumePositionMs)
+    }
+
+    @Test
+    fun `changing videos cancels source recovery for the old episode`() = runBlocking {
+        val episode = sampleEpisode(key = "bangumi:42")
+        val detail = sampleDetail(listOf(episode)).copy(mediaKey = "bangumi:14")
+        val engine = FakePlaybackEngine()
+        val sources = TestAnimePlaybackSources()
+        val cancelled = CompletableDeferred<Unit>()
+        sources.onStream = { line ->
+            if (line == sources.backup) {
+                try {
+                    awaitCancellation()
+                } finally {
+                    cancelled.complete(Unit)
+                }
+            }
+        }
+        val controller = VideoPlaybackController(
+            engine, FakeCatalogRepository(), FakePlaybackSession(), animeSources = sources,
+            animeRecoveryDispatcher = Dispatchers.Unconfined,
+        )
+        controller.openVideo(detail.mediaKey)
+        controller.loadEpisode(detail, episode, sourceId = sources.first.key.siteId)
+
+        engine.hasPlaybackError = true
+        repeat(3) { engine.dispatchState() }
+        assertTrue(controller.isLoading)
+        assertEquals(listOf(sources.first, sources.backup), sources.attempts)
+        controller.openVideo("bangumi:15")
+
+        assertTrue(cancelled.isCompleted)
+        assertFalse(controller.isLoading)
+        assertEquals(null, controller.activeAnimeLine)
+        assertEquals(null, controller.animePlaybackFailure)
+        assertEquals(listOf(sources.first.key), sources.remembered)
+    }
+
+    @Test
+    fun `a failed site list request during recovery stays retryable without looping`() = runBlocking {
+        val episode = sampleEpisode(key = "bangumi:42")
+        val detail = sampleDetail(listOf(episode)).copy(mediaKey = "bangumi:14")
+        val engine = FakePlaybackEngine()
+        val sources = TestAnimePlaybackSources()
+        val controller = VideoPlaybackController(
+            engine, FakeCatalogRepository(), FakePlaybackSession(), animeSources = sources,
+            animeRecoveryDispatcher = Dispatchers.Unconfined,
+        )
+        controller.openVideo(detail.mediaKey)
+        controller.loadEpisode(detail, episode, sourceId = sources.first.key.siteId)
+
+        sources.failSiteList = true
+        engine.hasPlaybackError = true
+        repeat(3) { engine.dispatchState() }
+
+        assertEquals(2, sources.siteListRequests)
+        assertFalse(checkNotNull(controller.animePlaybackFailure).noSource)
+    }
+
+    @Test
+    fun `failed site matching and empty playback address exhaust the available sources`() = runBlocking {
+        val episode = sampleEpisode(key = "bangumi:42")
+        val detail = sampleDetail(listOf(episode)).copy(mediaKey = "bangumi:14")
+        val sources = TestAnimePlaybackSources().apply {
+            failedLookups += first.key.siteId
+            failedLines += other
+        }
+        val controller = VideoPlaybackController(
+            FakePlaybackEngine(), FakeCatalogRepository(), FakePlaybackSession(), animeSources = sources,
+        )
+        controller.openVideo(detail.mediaKey)
+
+        val result = controller.loadEpisode(detail, episode, sourceId = sources.first.key.siteId)
+
+        assertEquals(EpisodeSwitchResult.Failed, result)
+        assertEquals(listOf(sources.first.key.siteId, sources.other.key.siteId), sources.lookups)
+        assertEquals(listOf(sources.other), sources.attempts)
+        assertTrue(checkNotNull(controller.animePlaybackFailure).noSource)
+    }
+
+    @Test
+    fun `slow address resolution has its own timeout before the player starts`() = runBlocking {
+        val episode = sampleEpisode(key = "bangumi:42")
+        val detail = sampleDetail(listOf(episode)).copy(mediaKey = "bangumi:14")
+        val sources = TestAnimePlaybackSources().apply {
+            onStream = { line ->
+                when (line) {
+                    first -> awaitCancellation()
+                    backup -> delay(60L)
+                }
+            }
+        }
+        val controller = VideoPlaybackController(
+            FakePlaybackEngine(), FakeCatalogRepository(), FakePlaybackSession(),
+            animeSources = sources, animeStartupTimeoutMs = 5L, animeResolveTimeoutMs = 500L,
+        )
+        controller.openVideo(detail.mediaKey)
+
+        val result = controller.loadEpisode(detail, episode, sourceId = sources.first.key.siteId)
+
+        assertTrue(result is EpisodeSwitchResult.Switched)
+        assertEquals(listOf(sources.first, sources.backup), sources.attempts)
+    }
+
+    @Test
+    fun `automatic anime playback tries another line and then another site before confirming playback`() = runBlocking {
+        val episode = sampleEpisode(key = "bangumi:42")
+        val detail = sampleDetail(listOf(episode)).copy(mediaKey = "bangumi:14")
+        val engine = FakePlaybackEngine()
+        val sources = TestAnimePlaybackSources()
+        engine.onPrepare = {
+            engine.hasPlaybackError = engine.setMediaCalls == 1
+            engine.isReady = engine.setMediaCalls == 3
+        }
+        val controller = VideoPlaybackController(
+            engine, FakeCatalogRepository(), FakePlaybackSession(),
+            animeSources = sources, animeStartupTimeoutMs = 50L,
+        )
+        controller.openVideo(detail.mediaKey)
+
+        val result = controller.loadEpisode(detail, episode, 17_000L, sourceId = "first")
+
+        assertTrue(result is EpisodeSwitchResult.Switched)
+        assertEquals(listOf(sources.first, sources.backup, sources.other), sources.attempts)
+        assertEquals(listOf(sources.other.key), sources.remembered)
+        assertEquals(sources.other.key, controller.activeAnimeLine)
+        assertEquals(episode.episodeKey, controller.activeSession?.episode?.episodeKey)
+        assertEquals(17_000L, engine.currentPosition)
+    }
+
+    @Test
+    fun `manual anime failure restores paused playback and successful choice is preferred when changing episodes`() = runBlocking {
+        val firstEpisode = sampleEpisode(key = "bangumi:42")
+        val secondEpisode = sampleEpisode(key = "bangumi:43")
+        val thirdEpisode = sampleEpisode(key = "bangumi:44")
+        val detail = sampleDetail(listOf(firstEpisode, secondEpisode, thirdEpisode)).copy(mediaKey = "bangumi:14")
+        val engine = FakePlaybackEngine()
+        val sources = TestAnimePlaybackSources()
+        val controller = VideoPlaybackController(
+            engine, FakeCatalogRepository(), FakePlaybackSession(), animeSources = sources,
+        )
+        controller.openVideo(detail.mediaKey)
+        controller.loadEpisode(detail, firstEpisode, sourceId = "first")
+        controller.pause()
+        engine.currentPosition = 23_000L
+        engine.onPrepare = { engine.hasPlaybackError = engine.setMediaCalls == 2 }
+
+        assertEquals(EpisodeSwitchResult.Failed, controller.switchAnimeLine(detail, firstEpisode, sources.backup))
+        assertEquals(sources.first.key, controller.activeAnimeLine)
         assertEquals(23_000L, engine.currentPosition)
         assertFalse(engine.playWhenReady)
-        assertTrue(remembered.isEmpty())
+        assertTrue(controller.switchAnimeLine(detail, firstEpisode, sources.other) is EpisodeSwitchResult.Switched)
+        assertEquals(23_000L, engine.currentPosition)
+        assertFalse(engine.playWhenReady)
+        controller.loadEpisode(detail, secondEpisode, sourceId = "first")
+        assertEquals(sources.other, sources.attempts.last())
+        sources.failedLines += sources.other
+        controller.loadEpisode(detail, thirdEpisode, sourceId = "first")
+        assertEquals(listOf(sources.other, sources.first), sources.attempts.takeLast(2))
+    }
+
+    @Test
+    fun `exhausting anime lines leaves the requested episode and position retryable`() = runBlocking {
+        val episode = sampleEpisode(key = "bangumi:42")
+        val detail = sampleDetail(listOf(episode)).copy(mediaKey = "bangumi:14")
+        val engine = FakePlaybackEngine()
+        val sources = TestAnimePlaybackSources()
+        sources.failedLines += listOf(sources.first, sources.backup, sources.other)
+        val controller = VideoPlaybackController(engine, FakeCatalogRepository(), FakePlaybackSession(), animeSources = sources)
+        controller.openVideo(detail.mediaKey)
+
+        assertEquals(EpisodeSwitchResult.Failed, controller.loadEpisode(detail, episode, 8_000L))
+        val failure = checkNotNull(controller.animePlaybackFailure)
+        assertTrue(failure.noSource)
+        assertEquals(null, controller.activeAnimeLine)
+        assertTrue(sources.remembered.isEmpty())
+        sources.failedLines -= sources.other
+        assertTrue(controller.loadEpisode(detail, failure.episode, failure.resumePositionMs) is EpisodeSwitchResult.Switched)
+        assertEquals(sources.other.key, controller.activeAnimeLine)
+        assertEquals(8_000L, engine.currentPosition)
+    }
+
+    @Test
+    fun `next episode uses the actual fallback line and resolves the new episode before looking at other sites`() = runBlocking {
+        val episodes = (1..3).map { sampleEpisode(key = "bangumi:$it") }
+        val detail = sampleDetail(episodes).copy(mediaKey = "bangumi:14")
+        val sources = TestAnimePlaybackSources()
+        val secondEpisodeLine = sources.other.copy(entryId = "other-episode-2")
+        val thirdEpisodeLine = sources.other.copy(entryId = "other-episode-3")
+        sources.episodeLines[episodes[1].episodeKey] = listOf(sources.first, sources.backup, secondEpisodeLine)
+        sources.episodeLines[episodes[2].episodeKey] = listOf(sources.first, sources.backup, thirdEpisodeLine)
+        val controller = VideoPlaybackController(
+            FakePlaybackEngine(), FakeCatalogRepository(), FakePlaybackSession(), animeSources = sources,
+        )
+        controller.openVideo(detail.mediaKey)
+        controller.switchAnimeLine(detail, episodes[0], sources.first)
+        sources.failedLines += listOf(sources.first, sources.backup)
+        controller.switchEpisode(1)
+        assertEquals(sources.other.key, controller.activeAnimeLine)
+        sources.failedLines.clear()
+        sources.attempts.clear()
+        sources.lookups.clear()
+
+        assertTrue(controller.switchEpisode(1) is EpisodeSwitchResult.Switched)
+
+        assertEquals(listOf(thirdEpisodeLine), sources.attempts)
+        assertEquals(listOf(sources.other.key.siteId), sources.lookups)
+        assertEquals(episodes[2].episodeKey, controller.activeSession?.episode?.episodeKey)
+        assertEquals(sources.other.key, controller.activeAnimeLine)
+    }
+
+    @Test
+    fun `auto advance tries other lines at the current site before a previously selected site`() = runBlocking {
+        val episodes = (1..3).map { sampleEpisode(key = "bangumi:$it") }
+        val detail = sampleDetail(episodes).copy(mediaKey = "bangumi:14")
+        val engine = FakePlaybackEngine()
+        val sources = TestAnimePlaybackSources()
+        val otherBackup = AnimePlaybackLine(AnimeLineKey("other", "backup"), "other-episode-3-backup")
+        sources.episodeLines[episodes[2].episodeKey] = listOf(sources.first, sources.backup, otherBackup)
+        val controller = VideoPlaybackController(engine, FakeCatalogRepository(), FakePlaybackSession(), animeSources = sources)
+        controller.openVideo(detail.mediaKey)
+        controller.switchAnimeLine(detail, episodes[0], sources.first)
+        sources.failedLines += listOf(sources.first, sources.backup)
+        controller.switchEpisode(1)
+        assertEquals(sources.other.key, controller.activeAnimeLine)
+        sources.failedLines.clear()
+        sources.lookups.clear()
+        sources.attempts.clear()
+        engine.hasEnded = true
+
+        assertTrue(controller.advanceToNextEpisodeIfEnded() is EpisodeSwitchResult.Switched)
+
+        assertEquals(listOf(otherBackup), sources.attempts)
+        assertEquals(listOf(sources.other.key.siteId), sources.lookups)
+        assertEquals(otherBackup.key, controller.activeAnimeLine)
+    }
+
+    @Test
+    fun `retry after a failed auto advance keeps the previous episodes actual line first`() = runBlocking {
+        val episodes = (1..3).map { sampleEpisode(key = "bangumi:$it") }
+        val detail = sampleDetail(episodes).copy(mediaKey = "bangumi:14")
+        val engine = FakePlaybackEngine()
+        val sources = TestAnimePlaybackSources()
+        val controller = VideoPlaybackController(engine, FakeCatalogRepository(), FakePlaybackSession(), animeSources = sources)
+        controller.openVideo(detail.mediaKey)
+        controller.switchAnimeLine(detail, episodes[0], sources.first)
+        sources.failedLines += listOf(sources.first, sources.backup)
+        controller.switchEpisode(1)
+        engine.hasEnded = true
+        engine.onPrepare = { engine.hasPlaybackError = true }
+
+        assertEquals(EpisodeSwitchResult.Failed, controller.advanceToNextEpisodeIfEnded())
+        assertEquals(null, controller.activeSession)
+        val failure = checkNotNull(controller.animePlaybackFailure)
+        assertEquals(episodes[2].episodeKey, failure.episode.episodeKey)
+        sources.failedLines.clear()
+        sources.attempts.clear()
+        engine.onPrepare = {}
+
+        assertTrue(controller.loadEpisode(detail, failure.episode, failure.resumePositionMs) is EpisodeSwitchResult.Switched)
+        assertEquals(listOf(sources.other), sources.attempts)
+        assertTrue(controller.isPlaying)
+    }
+
+    @Test
+    fun `explicit anime play restarts a paused session after a playback error`() = runBlocking {
+        val episodes = (1..2).map { sampleEpisode(key = "bangumi:$it") }
+        val detail = sampleDetail(episodes).copy(mediaKey = "bangumi:14")
+        val engine = FakePlaybackEngine()
+        val sources = TestAnimePlaybackSources()
+        val controller = VideoPlaybackController(engine, FakeCatalogRepository(), FakePlaybackSession(), animeSources = sources)
+        controller.openVideo(detail.mediaKey)
+        controller.loadEpisode(detail, episodes[1])
+        controller.pause()
+        engine.hasPlaybackError = true
+
+        assertTrue(controller.loadEpisode(detail, episodes[1], 9_000L, startPlaying = true) is EpisodeSwitchResult.Switched)
+        assertEquals(episodes[1].episodeKey, controller.activeSession?.episode?.episodeKey)
+        assertEquals(9_000L, engine.currentPosition)
+        assertTrue(controller.isPlaying)
+    }
+
+    @Test
+    fun `switching videos during anime startup ignores later engine callbacks`() = runBlocking {
+        val episode = sampleEpisode(key = "bangumi:42")
+        val detail = sampleDetail(listOf(episode)).copy(mediaKey = "bangumi:14")
+        val engine = FakePlaybackEngine()
+        engine.onPrepare = { engine.isReady = false }
+        val sources = TestAnimePlaybackSources()
+        val controller = VideoPlaybackController(engine, FakeCatalogRepository(), FakePlaybackSession(), animeSources = sources)
+        controller.openVideo(detail.mediaKey)
+
+        val oldRequest = async(start = CoroutineStart.UNDISPATCHED) { controller.loadEpisode(detail, episode) }
+        assertEquals(1, engine.setMediaCalls)
+        assertEquals(null, controller.activeSession)
+        controller.openVideo("bangumi:15")
+        engine.isReady = true
+        engine.dispatchState()
+
+        assertEquals(EpisodeSwitchResult.Unavailable, oldRequest.await())
+        assertEquals("bangumi:15", controller.requestedMediaKey)
+        assertEquals(null, controller.activeAnimeLine)
+        assertEquals(null, controller.animePlaybackFailure)
+        assertTrue(sources.remembered.isEmpty())
+    }
+
+    private class TestAnimePlaybackSources : AnimePlaybackSources {
+        val first = AnimePlaybackLine(AnimeLineKey("first", "A"), "1")
+        val backup = AnimePlaybackLine(AnimeLineKey("first", "B"), "2")
+        val other = AnimePlaybackLine(AnimeLineKey("other", null), "3")
+        val attempts = mutableListOf<AnimePlaybackLine>()
+        val lookups = mutableListOf<String>()
+        val remembered = mutableListOf<AnimeLineKey>()
+        val failedLines = mutableSetOf<AnimePlaybackLine>()
+        val failedLookups = mutableSetOf<String>()
+        val rateLimitedLines = mutableSetOf<AnimePlaybackLine>()
+        var onStream: suspend (AnimePlaybackLine) -> Unit = {}
+        var failSiteList = false
+        var siteListRequests = 0
+            private set
+        val episodeLines = mutableMapOf<String, List<AnimePlaybackLine>>()
+
+        override suspend fun sites(): List<AnimePlaybackSite> {
+            siteListRequests++
+            if (failSiteList) throw AnimeHttpException(503)
+            return listOf(AnimePlaybackSite("first", "First"), AnimePlaybackSite("other", "Other"))
+        }
+        override suspend fun lines(detail: VideoDetail, episode: Episode, siteId: String): List<AnimePlaybackLine> {
+            lookups += siteId
+            if (siteId in failedLookups) throw AnimeHttpException(503)
+            return (episodeLines[episode.episodeKey] ?: listOf(first, backup, other)).filter { it.key.siteId == siteId }
+        }
+        override suspend fun stream(line: AnimePlaybackLine): AnimeStream? {
+            attempts += line
+            onStream(line)
+            if (line in rateLimitedLines) throw AnimeHttpException(429)
+            return if (line in failedLines) null else AnimeStream("https://example.com/${line.entryId}.mp4")
+        }
+        override fun rememberedLine(mediaKey: String) = remembered.lastOrNull()
+        override fun rememberLine(mediaKey: String, key: AnimeLineKey) { remembered += key }
     }
 
     @Test
@@ -849,6 +1269,7 @@ class VideoPlaybackControllerTest {
         var setMediaCalls = 0
         var releaseCalls = 0
         var seekPositionMs = 0L
+        var onPrepare: () -> Unit = {}
         private val positionListeners = linkedSetOf<(Long) -> Unit>()
         private val stateListeners = linkedSetOf<() -> Unit>()
 
@@ -865,7 +1286,7 @@ class VideoPlaybackControllerTest {
 
         fun dispatchState() = stateListeners.toList().forEach { it() }
 
-        override fun prepare() = Unit
+        override fun prepare() = onPrepare()
 
         override fun seekTo(positionMs: Long) {
             seekPositionMs = positionMs

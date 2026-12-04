@@ -43,7 +43,7 @@ internal fun AppCompatActivity.showAnimeSources(
     }
 }
 
-private fun AppCompatActivity.confirmAnimeSourceUpdate(onUpdated: () -> Unit) {
+internal fun AppCompatActivity.confirmAnimeSourceUpdate(onUpdated: () -> Unit) {
     AlertDialog.Builder(this)
         .setTitle(R.string.anime_source_update)
         .setMessage(R.string.anime_source_update_message)

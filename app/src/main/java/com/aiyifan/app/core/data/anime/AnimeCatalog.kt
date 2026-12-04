@@ -21,7 +21,7 @@ internal class AnimeCatalog(
     private val source: XifanSource,
     clock: () -> Long = System::currentTimeMillis,
     private val online: AnimeOnlineSources? = null,
-) {
+) : AnimePlaybackSources {
     private val searchCache = SearchResultCache(clock)
     private val titles = object : LinkedHashMap<String, BangumiTitle>(32, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, BangumiTitle>?): Boolean =
@@ -49,6 +49,23 @@ internal class AnimeCatalog(
         val number = title.episodeNumbers[episode.episodeKey] ?: throw AnimeSourceUnavailable()
         val url = source.play(title.names, number) ?: throw AnimeSourceUnavailable()
         return episode.copy(mediaUrl = url)
+    }
+
+    override suspend fun sites(): List<AnimePlaybackSite> =
+        (online ?: throw AnimeConfigMissing()).playbackSites()
+
+    override suspend fun lines(detail: VideoDetail, episode: Episode, siteId: String): List<AnimePlaybackLine> {
+        val metadata = if (detail.mediaKey.startsWith(ANIME_KEY_PREFIX)) title(detail.mediaKey) else null
+        return (online ?: throw AnimeConfigMissing()).lines(detail, episode, metadata, siteId)
+    }
+
+    override suspend fun stream(line: AnimePlaybackLine): AnimeStream? =
+        (online ?: throw AnimeConfigMissing()).stream(line)
+
+    override fun rememberedLine(mediaKey: String): AnimeLineKey? = online?.rememberedLine(mediaKey)
+
+    override fun rememberLine(mediaKey: String, key: AnimeLineKey) {
+        online?.rememberLine(mediaKey, key)
     }
 
     private suspend fun title(key: String, refresh: Boolean = false): BangumiTitle {
