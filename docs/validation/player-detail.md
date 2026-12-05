@@ -1,22 +1,10 @@
-# 进度日志（滚动，最多保留 20 行）
+# 播放详情验收记录
 
-> 钩子只显示本文件最后 20 行，请把最新的写在最下面，旧条目及时删除。
+[需求编号与原证据路径](../requirements/player-detail.md) · [设计基准](../design/player-detail.md)
 
-## 2026-12-05
+以下汇总 2026-12-05 至 12-06 的验收。设备产物路径指向执行验收时的本地工作区。复验使用仓库中的 [PlayerExperienceDeviceTest](../../app/src/androidTest/java/com/aiyifan/app/feature/video/PlayerExperienceDeviceTest.kt) 和项目的[设备测试流程](../android-development.md#构建与验证)。
 
-- 排查「为什么反复漏修」：续接会话上下文为空 + 旧会话记录已丢失 + 用 diff 反推范围
-- 初始化 `.planning/detail-page/`，恢复 6 条编号清单
-- 查明 `/docs` 由 upstream 作者引入，决定不修改
-- 新建 `design-baseline.md`；确认列数：手机 3 / 平板 5 / 番剧 4
-- 规则并入 `AGENTS.md` 与 `conventions/ui-workflow.md`
-- 精简台账：三文件合计约 163 行；`task_plan.md` 保留为钩子标记文件
-- 阶段 2：#2a 轨道负 16dp margin 贴两沿 + #2b 两端渐隐 `bg_episode_rail_fade_start/end`
-- 阶段 3：#4 跳过区副标题改为真实数值（`SeriesSkipLabels.summary`），保存后即时回写
-- 阶段 4：#5 无标题列数按设备：手机 3 / 平板 5；`columnsFor` 增加 `maxColumns` 参数
-- 阶段 5：#6 跳过时间弹窗加时间轴（三段 weight + 空态），`SeriesSkipLabels.track` 按比例算
-- 中途出错并修正 3 次：`SeriesSkipLabels` 缺 `R` 导入；`renderTimeline` 误写进 Activity（应属 Sheet）；空编辑拼坏 `bindTime` 行尾
-
-## 测试结果
+## 2026-12-05 初版修复
 
 | 测试 | 结果 |
 |------|------|
@@ -24,9 +12,8 @@
 | EpisodePickerLayoutTest | 12/12 通过 ✅ |
 | :app:compileDebugKotlin | 通过 ✅ |
 | :app:assembleDebug | 通过 ✅（13M） |
-| 设备视觉验证 | 进行中 ⏳ 手机 AVD `PocketTools` |
 
-## 设备验证记录（`emulator-5554`，PocketTools，1080x2400）
+### 设备验证（`emulator-5554`，PocketTools，1080x2400）
 
 | 编号 | 验证项 | 结果 | 截图 |
 |------|--------|------|------|
@@ -34,31 +21,10 @@
 | #2b | 轨道右端：卡片淡出到 page_bg，非硬裁切 | ✅ 通过 | `artifacts/detail-page/verify/05-right-edge-zoom.png` |
 | #3 / 居中 | 切到第 2 集后当前集滚到视口正中 | ✅ 通过 | `artifacts/detail-page/verify/07-skip-sheet.png` |
 | #4 | 「自动跳过片头片尾」副标题有真实数值 | ✅ 显示「片头 00:00」 | `artifacts/detail-page/verify/04-detail-scrolled.png` |
-| #5 | 手机 3 列 / 平板 5 列 | ✅ 两侧均通过 | `11-picker-phone.png`、`23-tablet-picker.png` |
-| #6 | 播放中时间轴三段 | ✅ 通过（修复后） | `29-tablet-timeline-fixed.png`、`32-timeline-zoom.png` |
+| #5 | 手机 3 列 / 平板 5 列 | ✅ 两侧均通过 | `artifacts/detail-page/verify/11-picker-phone.png`、`artifacts/detail-page/verify/23-tablet-picker.png` |
+| #6 | 播放中时间轴三段 | ✅ 通过（修复后） | `artifacts/detail-page/verify/29-tablet-timeline-fixed.png`、`artifacts/detail-page/verify/32-timeline-zoom.png` |
 
-### #6 真实根因与修复（此前我误判两次）
-
-- **误判 1**：以为是「只在 `show()` 末尾画一次」，还擅自把判定改成看 `times`。已回退。
-- **误判 2**：以为空态是基准行为；但截图中进度条已是 08:27 / 11:03，时长与位置都有效，
-  空态不可能是基准。
-- **真根因**：`showSeriesSkipSheet()` 用 `playbackController.canSeek` 决定要不要读 markers。
-  `canSeek` 为进度条拖拽设计（`isPrepared && !isLoading && engine.isReady && durationMs > 0`），
-  播放中短暂缓冲时它是 false，于是 markers 恒为空，时间轴和「标为…」按钮全灰。
-- **修复**：抽出 `SeriesSkipMarkers.canMark(sameEpisode, hasPlaybackError, positionMs, durationMs)`，
-  只依赖「同一集 + 无错误 + 有真实时长与进度」，不再耦合 `isLoading` / `isReady`。
-- **验证**：`SeriesSkipMarkersTest` 5/5 通过（新增「加载中仍可标记」与「无有效位置不可标记」两条）；
-  平板播放中打开设置，三段标签与两个「标为…」按钮均正常。
-
-## 错误日志
-
-| 日期 | 错误 | 解决 |
-|------|------|------|
-| 2026-12-05 | 续接会话误把工作区 diff 当完整清单，漏修 4 项 | 建立编号清单，修复前先对照 |
-| 2026-12-05 | #6 时间轴只在 `show()` 末尾画一次，输入框初始为 0 → 永远空态 | 并入 `renderSummaries()`，随输入重画 |
-| 2026-12-05 | #6 真根因：`canSeek` 混入 `!isLoading`/`engine.isReady`，播放中缓冲时 markers 恒空 | 抽出 `SeriesSkipMarkers.canMark`，只依赖时长与进度；5/5 测试通过 |
-| 2026-12-05 | 本轮曾把 `SeriesSkipLabels` 漏 `R` 导入、把 `renderTimeline` 写进 Activity | 按弹窗归属移回 `SeriesAutoSkipSheet` |
-| 2026-12-05 | 无边框按钮按热区边缘对齐，图标比正文多缩进 16dp | 规则写入 `conventions/ui-workflow.md` 第六节 + `AGENTS.md` 一行指针 |
+`SeriesSkipMarkers` 的 5 项单测通过。#6 核对了同一集、有效时长和进度、无播放错误等标记条件。平板播放中打开本剧设置时，时间轴和标记按钮可用。后续以 #12、#13 的入口和布局为准。
 
 ## 2026-12-05 播放详情状态与选集
 
@@ -92,8 +58,20 @@
 
 - Android 15 模拟器在手机和平板尺寸、浅色和深色下通过验收。末集结束后点击卡片重新播放，挂起片源解析时横滑仍可用并阻止选集，解析完成后恢复点击。含 `4K` 的条目显示集号。
 - Debug 构建、Lint 和 115 项相关单测通过。截图和验收用例位于 `artifacts/detail-page/review-fixes/`。
+
 ## 2026-12-06 审查修复复验（#23–#25）
 
 - API 35 模拟器，手机 1080×2400 / 420 dpi、平板 1600×2560 / 320 dpi，两种主题均通过。受控番剧详情验证未绑定播放器时可点击齿轮、开启自动跳过并保存片头时间。本地测试视频验证全正片轨道及两端零值、手动滑出选中集再从弹窗选回居中、播放位置和暂停状态保留。
 - 设备用例位于 `PlayerExperienceDeviceTest.kt`，分别为 `animeSkipSettingsCanBeSavedBeforeFirstPlayback`、`seriesSkipSettingsPersistAndWarningFollowsThePlayer` 和 `episodeRailCentersSelectionFromEitherSideAndPreservesUserScroll`。截图位于 `artifacts/detail-page/review-followup/`。
 - `git diff --check`、`assembleDebug`、`assembleDebugAndroidTest` 和 `lintDebug` 通过。单测使用本地 SDK 依赖，Robolectric 的 API 35 与 API 28、34 分批运行均通过。混合运行时，画中画用例在 API 35 的 Robolectric 字体初始化阶段遇到 `FileSystemAlreadyExistsException`。
+
+## 复验最近三项
+
+启动 API 35 手机或平板模拟器，然后在仓库根目录运行以下命令。分别在浅色和深色重复设备检查。
+
+```sh
+rtk proxy bash gradlew :app:connectedDebugAndroidTest \
+  '-Pandroid.testInstrumentationRunnerArguments.class=com.aiyifan.app.feature.video.PlayerExperienceDeviceTest#animeSkipSettingsCanBeSavedBeforeFirstPlayback,com.aiyifan.app.feature.video.PlayerExperienceDeviceTest#seriesSkipSettingsPersistAndWarningFollowsThePlayer,com.aiyifan.app.feature.video.PlayerExperienceDeviceTest#episodeRailCentersSelectionFromEitherSideAndPreservesUserScroll'
+```
+
+核对首次播放前可保存跳过设置、零跳过时仍显示时间轴及左右标签、从弹窗重选当前集时回到视口中央。按[界面工作流](../../conventions/ui-workflow.md)保留截图。

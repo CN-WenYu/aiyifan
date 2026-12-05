@@ -1,0 +1,31 @@
+# 项目文档
+
+[项目介绍与快速开始](../README.md) · [Android 产品定位](../PRODUCT.md) · [项目协作规则](../AGENTS.md)
+
+## 开发
+
+| 要做的事 | 去哪里读 |
+| --- | --- |
+| 构建 Android、查依赖、修改代码或验证交付 | [Android 开发指南](android-development.md) |
+| 构建 HarmonyOS 或了解已有功能 | [HarmonyOS 开发指南](../HarmonyOS/README.md) |
+| 整理 UI 需求、查共享控件约定或做视觉验收 | [界面工作流](../conventions/ui-workflow.md) |
+
+## 当前维护的专题
+
+| 专题 | 需求与状态 | 设计基准 | 验收 |
+| --- | --- | --- | --- |
+| 播放详情、选集与跳过设置 | [编号清单](requirements/player-detail.md) | [播放详情](design/player-detail.md) | [设备记录与复验](validation/player-detail.md) |
+| 横向滚动与边缘渐隐 | [编号清单](requirements/horizontal-scroll.md) | [共享交互规格](../conventions/ui-workflow.md#七横向滚动与边缘渐隐) | [设备记录与复验](validation/horizontal-scroll.md) |
+
+用需求清单核对范围与状态，用设计基准核对现行尺寸和交互。验收记录附检查条件、结果与复验入口。修改已有专题时更新对应文档，并在结果中注明受影响的需求编号。新增正式专题时补入上表。本地规划文件的用法见[界面工作流](../conventions/ui-workflow.md#二目录与文件约定)。
+
+## 历史与参考
+
+| 资料 | 用途 |
+| --- | --- |
+| [V1 复刻文档](app-replica-v1/README.md) | 原版分析、早期架构、视觉取舍及路线图 |
+| [专题设计](superpowers/specs/) · [实施计划](superpowers/plans/) | 追溯各专题当时的方案和实施步骤 |
+| [观影体验增强](viewing-experience-validation.md) | 追溯 2026-11-06 对继续观看、收藏、历史和定时暂停的交付及验收 |
+| [HarmonyOS 迁移计划](../HarmonyOS/docs/2026-11-06-harmonyos-next-migration.md) | 追溯 HarmonyOS 移植阶段和当时的验证范围 |
+
+历史设计和计划记录写作当时的范围。遇到较新的同专题需求或设计基准时，以当前维护的条目为准。

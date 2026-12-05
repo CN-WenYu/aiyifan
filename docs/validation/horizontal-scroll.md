@@ -1,4 +1,8 @@
-# 横向滚动验收
+# 横向滚动验收记录
+
+2026-12-06 · [需求编号](../requirements/horizontal-scroll.md) · [共享交互规格](../../conventions/ui-workflow.md#七横向滚动与边缘渐隐)
+
+设备产物路径指向执行验收时的本地工作区。
 
 - 静态检查覆盖首页和短剧分类、追番日期、继续观看、热门番剧、搜索集数预览、播放器选集及溢出按钮。共用渐隐尺寸来自 `dimens.xml`，各组件应用实际可滚动方向。`git diff --check` 通过。
 - `assembleDebug`、`assembleDebugAndroidTest` 和 `lintDebug` 通过。首页、短剧、番剧及播放器布局共 51 项定向单测通过。

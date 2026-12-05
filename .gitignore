@@ -1,37 +1,39 @@
+# IDE 与操作系统
 *.iml
-.gradle
-/local.properties
-/app-config.gradle
-/.idea/caches
-/.idea/libraries
-/.idea/modules.xml
-/.idea/workspace.xml
-/.idea/navEditor.xml
-/.idea/assetWizardSettings.xml
+.idea/
 .DS_Store
-/build
-/captures
-.externalNativeBuild
-.cxx
-local.properties
-.idea
 
-/locker/build
-/.figma
-/.kotlin
-/.gradle-user
-/.codebuddy
-/.superpowers
-/.worktrees
-CommitNoteAI.md
-/apktool_6_base
-/artifacts
-/graphify-out
-/docs
+# Android 与 Gradle 产物
+.gradle/
+.externalNativeBuild/
+.cxx/
+/.kotlin/
+/.gradle-user/
+/build/
+/captures/
+/dist/
+/locker/build/
+*.apk
+
+# 本地环境与签名
+local.properties
+/app-config.gradle
 *.jks
 *.keystore
 keystore.properties
-*.apk
+
+# 本地计划、预览和验证产物
+/.planning/
+/.impeccable/
+/.playwright-cli/
+/artifacts/
+/.figma/
+/graphify-out/
+/apktool_6_base/
+
+# 本地开发工具
+/.codebuddy/
+/.superpowers/
+/.worktrees/
+CommitNoteAI.md
 manager
-# playwright-cli 的临时快照与页面产物
-/.playwright-cli

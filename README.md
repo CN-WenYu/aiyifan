@@ -55,19 +55,7 @@
 
 APK 输出到 `app/build/outputs/apk/debug/app-debug.apk`。目录加载和在线播放依赖网络及上游服务。
 
-### 构建选项
-
-- **追番入口**默认启用。使用 `.\gradlew.bat assembleDebug -PenableAnime=false` 可构建关闭追番入口的版本。
-- **包名和版本**由 `app-config.gradle` 提供，文件缺失时读取 [app-config.gradle.example](app-config.gradle.example)。
-- **发布签名**需要在本地构建配置中填写 `STORE_PATH`、`STORE_PASSWORD`、`KEY_ALIAS` 和 `KEY_PASSWORD`。签名文件和凭据请留在本机。
-
-### 开发检查
-
-| 检查 | Windows PowerShell 命令 |
-| --- | --- |
-| 本地单元测试 | `.\gradlew.bat test` |
-| Android Lint | `.\gradlew.bat lint` |
-| 设备或模拟器测试 | `.\gradlew.bat connectedDebugAndroidTest` |
+构建开关、签名设置及本地测试命令见[Android 开发指南](docs/android-development.md#构建与验证)。
 
 ## 项目结构
 
@@ -80,7 +68,7 @@ Android 使用 Kotlin、XML 布局和 View Binding。Media3 负责播放与离�
 | [Android 资源](app/src/main/res/) | XML 布局、文案、图标与主题 |
 | [单元测试](app/src/test/) · [设备测试](app/src/androidTest/) | JUnit 测试和 Android 设备验证 |
 | [HarmonyOS 工程](HarmonyOS/) | 独立的 ArkTS / ArkUI 客户端 |
-| [项目文档](docs/) | 设计、路线图和验证记录 |
+| [项目文档](docs/README.md) | 开发指南、当前需求、设计基准和验收记录 |
 
 ## HarmonyOS NEXT
 
