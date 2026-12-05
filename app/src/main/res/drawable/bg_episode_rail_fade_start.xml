@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  选集轨左右两端的渐隐遮罩。
+
+  预览用的是 mask-image: linear-gradient(90deg, transparent 0, #000 16px,
+  #000 calc(100% - 22px), transparent 100%)——滚动到头时卡片不是硬裁切，
+  而是淡出到页面底色，暗示「这边还有内容」或「到头了」。
+
+  Android 没有等效的 mask-image，用两张 16dp / 22dp 宽的渐变 View 盖在轨道两端：
+  透明 → page_bg。宽度写成固定值而不是 wrap_content，避免盖住太多可点区域。
+-->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <gradient
+        android:angle="0"
+        android:endColor="@color/page_bg"
+        android:startColor="@android:color/transparent" />
+</shape>

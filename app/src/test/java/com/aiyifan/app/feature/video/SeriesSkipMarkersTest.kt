@@ -1,6 +1,9 @@
 package com.aiyifan.app.feature.video
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SeriesSkipMarkersTest {
@@ -25,5 +28,43 @@ class SeriesSkipMarkersTest {
         assertEquals(SeriesSkipMarkers(), SeriesSkipMarkers.fromPlayback(200L, 10_000L))
         assertEquals(SeriesSkipMarkers(), SeriesSkipMarkers.fromPlayback(9_800L, 10_000L))
         assertEquals(SeriesSkipMarkers(null, 10L), SeriesSkipMarkers.fromPlayback(60_000_000L, 60_010_000L))
+    }
+
+    @Test
+    fun `episode shorter than sixty seconds cannot crash the track`() {
+        // 回归点：track() 原本写 coerceIn(0L, totalSeconds - 60L)，
+        // totalSeconds < 60 时上限是负数、区间为空，coerceIn 抛 IllegalArgumentException。
+        val track = SeriesSkipLabels.track(introSeconds = 10L, outroSeconds = 20L, totalSeconds = 50L)
+        assertNotNull(track)
+        assertEquals(100, track!!.introPercent + track.mainPercent + track.outroPercent)
+        // 50 秒的剧集挤不出「片头 + 60 秒正片」，夹取后片头 / 片尾都归零，整条退化成全正片。
+        assertEquals(0, track.introPercent)
+        assertEquals(0, track.outroPercent)
+        assertEquals(100, track.mainPercent)
+        assertEquals(0L, track.introSeconds)
+        assertEquals(50L, track.mainSeconds)
+    }
+
+    @Test
+    fun `can mark while buffering as long as duration and position are valid`() {
+        // 播放中缓冲：isLoading 为 true、canSeek 为 false，但时长与位置都有效。
+        // 之前 canMark 复用了 canSeek，这种情况下时间轴和「标为…」按钮全灰。
+        assertTrue(
+            SeriesSkipMarkers.canMark(
+                sameEpisode = true,
+                hasPlaybackError = false,
+                positionMs = 507_000L,     // 08:27
+                durationMs = 663_000L,     // 11:03
+            ),
+        )
+    }
+
+    @Test
+    fun `cannot mark when there is no real position or duration`() {
+        assertFalse(SeriesSkipMarkers.canMark(true, false, positionMs = 0L, durationMs = 663_000L))
+        assertFalse(SeriesSkipMarkers.canMark(true, false, positionMs = 507_000L, durationMs = 0L))
+        assertFalse(SeriesSkipMarkers.canMark(true, false, positionMs = 663_000L, durationMs = 663_000L))
+        assertFalse(SeriesSkipMarkers.canMark(true, true, positionMs = 507_000L, durationMs = 663_000L))
+        assertFalse(SeriesSkipMarkers.canMark(false, false, positionMs = 507_000L, durationMs = 663_000L))
     }
 }

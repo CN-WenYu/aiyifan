@@ -61,7 +61,17 @@ internal object EpisodePickerSheet {
         binding.episodeGrid.addOnLayoutChangeListener { view, _, _, right, _, _, _, _, _ ->
             val recycler = view as? RecyclerView ?: return@addOnLayoutChangeListener
             val width = right - recycler.paddingLeft - recycler.paddingRight
-            val columns = EpisodePickerLayout.columnsFor(width, titled, recycler.resources.displayMetrics.density)
+            val density = recycler.resources.displayMetrics.density
+            val columns = EpisodePickerLayout.columnsFor(
+                widthPx = width,
+                titled = titled,
+                density = density,
+                // 布局监听按真实列宽算，设备上限必须和 columns() 用同一个。
+                maxColumns = if (titled) {
+                    EpisodePickerLayout.titledMaxColumns()
+                } else {
+                    EpisodePickerLayout.untitledMaxColumns(recycler.context)
+                },            )
             val manager = recycler.layoutManager as? GridLayoutManager ?: return@addOnLayoutChangeListener
             if (manager.spanCount != columns) {
                 manager.spanCount = columns
@@ -168,22 +178,57 @@ internal object EpisodePickerSheet {
 internal object EpisodePickerLayout {
     /** 有标题：两行文字，上限 4 列。 */
     private const val TITLED_MAX_COLUMNS = 4
-    /** 只有序号：平板可以更密。 */
-    private const val UNTITLED_MAX_COLUMNS = 8
+    /** 只有序号：手机最多 3 列，和预览「手机一屏约 2.5 张、短剧 3 列」一致。 */
+    private const val UNTITLED_MAX_COLUMNS_PHONE = 3
+    /** 只有序号：平板最多 5 列（用户确认），不与手机共用上限。 */
+    private const val UNTITLED_MAX_COLUMNS_TABLET = 5
+    /** 与 VideoPlayerActivity.isLargeScreen() 同一标准：600dp 起算平板。 */
+    private const val LARGE_SCREEN_MIN_WIDTH_DP = 600
     private const val MIN_COLUMNS = 2
     private const val GAP_DP = 8f
-    private const val PADDING_DP = 20f
+    /** 网格左右内边距：布局写 16dp，格子自身再补 4dp margin，合计与标题行的 20dp 对齐。 */
+    private const val PADDING_DP = 16f
     private const val TITLED_MAX_WIDTH_DP = 248f
     private const val UNTITLED_MAX_WIDTH_DP = 148f
     /** 短剧格子里的「第 72 集」加对勾、内边距、边框后的最小可用宽度（dp）。 */
     private const val UNTITLED_MIN_WIDTH_DP = 84f
+    /**
+     * 窄屏下的列宽下限：手机最多 3 列是设计基线，不能再因为「一格里放不下 84dp」退回 2 列。
+     * 320dp 屏扣掉弹窗内边距与列间距后每格约 88dp，用 84dp 判断会失败，用 76dp 才稳。
+     * 低于 76dp 时序号真的会贴边，此时才允许退列。
+     */
+    private const val UNTITLED_MIN_WIDTH_COMPACT_DP = 76f
+
+    /** 有标题的两行卡片：任何宽度都按 4 列封顶，避免一行铺成十几个。 */
+    fun titledMaxColumns(): Int = TITLED_MAX_COLUMNS
+
+    /**
+     * 只有序号时按设备给列数上限。
+     *
+     * 之前两种设备共用 8 列：手机上短剧会被排成一屏 8 格，序号贴边、每格窄得不好点。
+     * 现在手机收到 3、平板 5，与预览一致；有标题的两行卡片仍按 4 列封顶。
+     */
+    fun untitledMaxColumns(context: Context): Int {
+        val smallestWidthDp = context.resources.configuration.smallestScreenWidthDp
+        return if (smallestWidthDp >= LARGE_SCREEN_MIN_WIDTH_DP) {
+            UNTITLED_MAX_COLUMNS_TABLET
+        } else {
+            UNTITLED_MAX_COLUMNS_PHONE
+        }
+    }
 
     fun columns(context: Context, titled: Boolean): Int {
         val density = context.resources.displayMetrics.density
-        // 弹窗限宽 640dp；取窗口与上限的较小值再减去左右的 20dp 内边距。
+        // 弹窗限宽 640dp；取窗口与上限的较小值再减去网格左右的 16dp 内边距。
+        // 必须和布局里的 paddingHorizontal 保持一致，否则初始列数会和布局监听算出的不一致、跳一下。
         val windowDp = context.resources.displayMetrics.widthPixels / density
         val widthDp = minOf(windowDp, 640f) - PADDING_DP * 2
-        return columnsFor((widthDp * density).toInt(), titled, density)
+        return columnsFor(
+            widthPx = (widthDp * density).toInt(),
+            titled = titled,
+            density = density,
+            maxColumns = if (titled) TITLED_MAX_COLUMNS else untitledMaxColumns(context),
+        )
     }
 
     /**
@@ -232,19 +277,31 @@ internal object EpisodePickerLayout {
      * 若按列宽上限反推会得到比 maxColumns 更多的列，这里必须先被列数夹住，
      * 再退化成「用满 maxColumns、格子留白」——否则超宽窗口会一路退到 2 列。
      */
-    fun columnsFor(widthPx: Int, titled: Boolean, density: Float): Int {
+    fun columnsFor(
+        widthPx: Int,
+        titled: Boolean,
+        density: Float,
+        maxColumns: Int = if (titled) TITLED_MAX_COLUMNS else UNTITLED_MAX_COLUMNS_TABLET,
+    ): Int {
         if (widthPx <= 0) return MIN_COLUMNS
         val gap = GAP_DP * density
         val minCell = (if (titled) 96f else UNTITLED_MIN_WIDTH_DP) * density
+        val compactCell = UNTITLED_MIN_WIDTH_COMPACT_DP * density
         val maxCell = (if (titled) TITLED_MAX_WIDTH_DP else UNTITLED_MAX_WIDTH_DP) * density
-        val maxColumns = if (titled) TITLED_MAX_COLUMNS else UNTITLED_MAX_COLUMNS
 
         var fallback = MIN_COLUMNS
-        for (columns in maxColumns downTo MIN_COLUMNS) {
+        for (columns in maxColumns.coerceAtLeast(MIN_COLUMNS) downTo MIN_COLUMNS) {
             val cell = (widthPx - gap * (columns - 1)) / columns
             if (cell >= minCell && cell <= maxCell) return columns
             // 放得下但超上限：说明这个宽度用满列数也不挤，取最大列数
             if (cell > maxCell && columns == maxColumns) fallback = maxColumns
+        }
+        // 一列都没落在舒适区间时：手机最多 3 列是设计基线，只要每格还不至于贴边（compactCell），
+        // 就按设备上限排，而不是静默退到 2 列——那会让「短剧 3 列」在窄屏上直接失效。
+        // 有标题的两行卡片不适用：标题会折行，4 列在窄屏上确实放不下。
+        if (!titled && maxColumns > MIN_COLUMNS) {
+            val widest = (widthPx - gap * (maxColumns - 1)) / maxColumns
+            if (widest >= compactCell) return maxColumns
         }
         return fallback
     }

@@ -15,6 +15,7 @@ import com.aiyifan.app.R
 import com.aiyifan.app.databinding.ItemDownloadBinding
 import com.aiyifan.app.databinding.ItemDownloadEpisodeBinding
 import com.aiyifan.app.databinding.ItemDownloadFilmBinding
+import com.aiyifan.app.core.ui.clipToRoundedOutline
 import com.bumptech.glide.Glide
 import java.io.File
 
@@ -30,8 +31,12 @@ internal class DownloadAdapter(private val click: (String) -> Unit, private val 
         override fun areContentsTheSame(oldItem: DownloadRow, newItem: DownloadRow) = oldItem == newItem
     }) {
     class Holder(val binding: ItemDownloadBinding) : RecyclerView.ViewHolder(binding.root)
-    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int) =
-        Holder(ItemDownloadBinding.inflate(LayoutInflater.from(parent.context), parent, false))
+    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): Holder {
+        val binding = ItemDownloadBinding.inflate(LayoutInflater.from(parent.context), parent, false)
+        // 圆角海报靠代码裁剪：XML 的 android:clipToOutline 在 minSdk 24 上不生效
+        binding.poster.clipToRoundedOutline()
+        return Holder(binding)
+    }
     override fun onBindViewHolder(holder: Holder, position: Int) {
         val row = getItem(position)
         with(holder.binding) {
@@ -70,8 +75,11 @@ internal class DownloadFilmAdapter(
     override fun areContentsTheSame(oldItem: DownloadFilmRow, newItem: DownloadFilmRow) = oldItem == newItem
 }) {
     class Holder(val binding: ItemDownloadFilmBinding) : RecyclerView.ViewHolder(binding.root)
-    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int) =
-        Holder(ItemDownloadFilmBinding.inflate(LayoutInflater.from(parent.context), parent, false))
+    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): Holder {
+        val binding = ItemDownloadFilmBinding.inflate(LayoutInflater.from(parent.context), parent, false)
+        binding.poster.clipToRoundedOutline()
+        return Holder(binding)
+    }
 
     override fun onBindViewHolder(holder: Holder, position: Int) {
         val row = getItem(position)

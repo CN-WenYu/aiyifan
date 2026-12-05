@@ -105,8 +105,15 @@ class VideoPlayerLayoutTest {
         // 纵向列表 / 网格会被 ScrollView 按视口高度测量，最后几集滚不到；
         // 横向轨高度固定为卡片高，本会话之前那个 WrapContentRecyclerView 对横向不适用。
         assertEquals("horizontal", recycler.getAttribute("android:orientation"))
-        assertEquals("@dimen/episode_card_height", recycler.getAttribute("android:layout_height"))
         assertFalse("横向轨不需要按行数估高", recycler.tagName.contains("WrapContentRecyclerView"))
+
+        // 高度现在挂在包住轨道的 FrameLayout 上（负 16dp margin 撑到内容列两沿、两端盖渐隐），
+        // RecyclerView 自己填满它。仍然必须是「固定卡片高」，不能随内容测量。
+        val railContainer = recycler.parentNode as? Element
+            ?: error("episodeRecycler 应当在一个承载高度与渐隐的容器里")
+        assertEquals("@dimen/episode_card_height", railContainer.getAttribute("android:layout_height"))
+        assertEquals("@dimen/episode_rail_negative_margin", railContainer.getAttribute("android:layout_marginHorizontal"))
+        assertEquals("match_parent", recycler.getAttribute("android:layout_height"))
     }
 
     @Test

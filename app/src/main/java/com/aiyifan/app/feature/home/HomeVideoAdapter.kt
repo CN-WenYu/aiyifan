@@ -8,6 +8,7 @@ import com.aiyifan.app.R
 import com.aiyifan.app.core.model.VideoSummary
 import com.aiyifan.app.databinding.ItemHomeLoadingBinding
 import com.aiyifan.app.databinding.ItemHomeVideoBinding
+import com.aiyifan.app.core.ui.clipToRoundedOutline
 import com.bumptech.glide.Glide
 import com.bumptech.glide.Priority
 import com.bumptech.glide.load.engine.DiskCacheStrategy
@@ -51,9 +52,12 @@ class HomeVideoAdapter(
     }
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder = when (viewType) {
-        CARD_VIEW_TYPE -> CardViewHolder(
-            ItemHomeVideoBinding.inflate(LayoutInflater.from(parent.context), parent, false), onClick,
-        )
+        CARD_VIEW_TYPE -> {
+            val binding = ItemHomeVideoBinding.inflate(LayoutInflater.from(parent.context), parent, false)
+            // 圆角海报靠代码裁剪：XML 的 android:clipToOutline 在 minSdk 24 上不生效
+            binding.cardPoster.clipToRoundedOutline()
+            CardViewHolder(binding, onClick)
+        }
         LOADING_VIEW_TYPE -> LoadingViewHolder(
             ItemHomeLoadingBinding.inflate(LayoutInflater.from(parent.context), parent, false),
         )

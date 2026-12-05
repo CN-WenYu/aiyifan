@@ -75,12 +75,11 @@ class SearchResultAdapter(
         }
     }
 
-    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ResultViewHolder =
-        ResultViewHolder(
-            ItemSearchResultBinding.inflate(LayoutInflater.from(parent.context), parent, false),
-            onClick,
-            onPlayClick,
-        )
+    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ResultViewHolder {
+        val binding = ItemSearchResultBinding.inflate(LayoutInflater.from(parent.context), parent, false)
+        binding.poster.clipToRoundedOutline()
+        return ResultViewHolder(binding, onClick, onPlayClick)
+    }
 
     override fun onBindViewHolder(holder: ResultViewHolder, position: Int) {
         val item = items[position]

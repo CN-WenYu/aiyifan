@@ -18,6 +18,7 @@ import com.aiyifan.app.databinding.ItemAnimeLoadStateBinding
 import com.aiyifan.app.databinding.ItemAnimePosterBinding
 import com.aiyifan.app.databinding.ItemContinueCardBinding
 import com.aiyifan.app.feature.history.WatchProgressPresentation
+import com.aiyifan.app.core.ui.clipToRoundedOutline
 import com.bumptech.glide.Glide
 
 internal class AnimePosterAdapter(
@@ -28,6 +29,8 @@ internal class AnimePosterAdapter(
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): Holder {
         val binding = ItemAnimePosterBinding.inflate(LayoutInflater.from(parent.context), parent, false)
+        // 圆角海报靠代码裁剪：XML 的 android:clipToOutline 在 minSdk 24 上不生效
+        binding.animePoster.clipToRoundedOutline()
         if (horizontal) binding.root.layoutParams.width =
             parent.resources.getDimensionPixelSize(R.dimen.anime_trending_poster_width)
         return Holder(binding)
@@ -106,8 +109,11 @@ private class AnimeHistoryAdapter(
 ) : ListAdapter<WatchHistory, AnimeHistoryAdapter.Holder>(byKey(WatchHistory::mediaKey) { old, new -> old == new }) {
     class Holder(val binding: ItemContinueCardBinding) : RecyclerView.ViewHolder(binding.root)
 
-    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int) =
-        Holder(ItemContinueCardBinding.inflate(LayoutInflater.from(parent.context), parent, false))
+    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): Holder {
+        // posterFrame 是 AspectRatioFrameLayout，它已在自身 init 里开启轮廓裁剪
+        val binding = ItemContinueCardBinding.inflate(LayoutInflater.from(parent.context), parent, false)
+        return Holder(binding)
+    }
 
     override fun onBindViewHolder(holder: Holder, position: Int) {
         val record = getItem(position)

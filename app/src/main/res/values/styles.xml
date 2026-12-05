@@ -102,12 +102,41 @@
         <item name="android:gravity">center</item>
     </style>
 
-    <!-- 下载：同一基底，填强调色。前景用墨色保证 ≥4.5:1。 -->
+    <!--
+      下载：同一基底，填强调色。前景用墨色（download_primary_label：禁用态降为次要文字色）
+      保证在橙底上 ≥4.5:1，白字在品牌橙上只有约 2.4:1。
+    -->
     <style name="EpisodeActionButton.Primary">
         <item name="backgroundTint">@color/accent</item>
         <item name="strokeWidth">0dp</item>
-        <item name="iconTint">@color/text_on_accent</item>
-        <item name="android:textColor">@color/text_on_accent</item>
+        <item name="iconTint">@color/download_primary_label</item>
+        <item name="android:textColor">@color/download_primary_label</item>
         <item name="android:textStyle">bold</item>
+    </style>
+
+    <!--
+      跳过时间弹窗里的「用当前进度标记」：无填充、细描边，落在每条设置的第二行。
+      单独建样式而不是直接用 Widget.MaterialComponents.Button.OutlinedButton：
+      后者和 EpisodeActionButton 同一条链，会把 insetTop/insetBottom 归零，
+      这里要 40dp 的可见高度靠 minHeight 撑，08px 的横向内边距由 padding 提供。
+    -->
+    <style name="SeriesSkipMarkButton" parent="Widget.MaterialComponents.Button">
+        <item name="android:insetTop">0dp</item>
+        <item name="android:insetBottom">0dp</item>
+        <item name="android:minWidth">0dp</item>
+        <item name="android:minHeight">@dimen/dp_40</item>
+        <item name="android:stateListAnimator">@null</item>
+        <item name="android:paddingStart">@dimen/dp_14</item>
+        <item name="android:paddingEnd">@dimen/dp_14</item>
+        <item name="backgroundTint">@android:color/transparent</item>
+        <item name="strokeColor">@color/outline</item>
+        <item name="strokeWidth">@dimen/dp_1</item>
+        <item name="cornerRadius">@dimen/dp_8</item>
+        <item name="iconSize">@dimen/dp_0</item>
+        <item name="iconTint">@color/series_skip_mark_text</item>
+        <item name="android:textColor">@color/series_skip_mark_text</item>
+        <item name="android:textSize">@dimen/sp_12</item>
+        <item name="android:includeFontPadding">false</item>
+        <item name="android:gravity">center</item>
     </style>
 </resources>

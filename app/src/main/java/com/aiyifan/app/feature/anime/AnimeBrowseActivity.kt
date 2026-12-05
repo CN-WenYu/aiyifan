@@ -29,6 +29,7 @@ import com.aiyifan.app.core.ui.setupEdgeToEdge
 import com.aiyifan.app.databinding.ActivityAnimeBrowseBinding
 import com.aiyifan.app.databinding.ItemAnimeBrowseRowBinding
 import com.aiyifan.app.feature.video.VideoPlayerActivity
+import com.aiyifan.app.core.ui.clipToRoundedOutline
 import com.google.android.material.tabs.TabLayout
 import kotlinx.coroutines.launch
 import java.text.ParseException
@@ -237,8 +238,12 @@ private class AnimeBrowseAdapter(
 ) : ListAdapter<AnimeBrowseRow, AnimeBrowseAdapter.Holder>(byKey(AnimeBrowseRow::key) { old, new -> old == new }) {
     class Holder(val binding: ItemAnimeBrowseRowBinding) : RecyclerView.ViewHolder(binding.root)
 
-    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int) =
-        Holder(ItemAnimeBrowseRowBinding.inflate(LayoutInflater.from(parent.context), parent, false))
+    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): Holder {
+        val binding = ItemAnimeBrowseRowBinding.inflate(LayoutInflater.from(parent.context), parent, false)
+        // 圆角海报靠代码裁剪：XML 的 android:clipToOutline 在 minSdk 24 上不生效
+        binding.animeBrowsePoster.clipToRoundedOutline()
+        return Holder(binding)
+    }
 
     override fun onBindViewHolder(holder: Holder, position: Int) {
         val row = getItem(position)
