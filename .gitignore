@@ -33,3 +33,5 @@ CommitNoteAI.md
 keystore.properties
 *.apk
 manager
+# playwright-cli 的临时快照与页面产物
+/.playwright-cli
