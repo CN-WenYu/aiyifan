@@ -2,7 +2,6 @@ package com.aiyifan.app.feature.video
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -31,18 +30,24 @@ class SeriesSkipMarkersTest {
     }
 
     @Test
-    fun `episode shorter than sixty seconds cannot crash the track`() {
-        // 回归点：track() 原本写 coerceIn(0L, totalSeconds - 60L)，
-        // totalSeconds < 60 时上限是负数、区间为空，coerceIn 抛 IllegalArgumentException。
-        val track = SeriesSkipLabels.track(introSeconds = 10L, outroSeconds = 20L, totalSeconds = 50L)
-        assertNotNull(track)
-        assertEquals(100, track!!.introPercent + track.mainPercent + track.outroPercent)
-        // 50 秒的剧集挤不出「片头 + 60 秒正片」，夹取后片头 / 片尾都归零，整条退化成全正片。
-        assertEquals(0, track.introPercent)
-        assertEquals(0, track.outroPercent)
-        assertEquals(100, track.mainPercent)
-        assertEquals(0L, track.introSeconds)
-        assertEquals(50L, track.mainSeconds)
+    fun `known duration shows a full main track when both skip times are zero`() {
+        assertEquals(
+            SeriesSkipLabels.Track(0L, 50_000L, 0L),
+            SeriesSkipLabels.track(50_000L, null, null, SeriesSkipTimes()),
+        )
+    }
+
+    @Test
+    fun `short episode preview follows effective playback times`() {
+        assertEquals(
+            SeriesSkipLabels.Track(10_000L, 20_000L, 20_000L),
+            SeriesSkipLabels.track(50_000L, null, null, SeriesSkipTimes(10L, 20L)),
+        )
+        assertEquals(
+            SeriesSkipLabels.Track(2_000L, 43_000L, 5_000L),
+            SeriesSkipLabels.track(50_000L, 2L, 45L, SeriesSkipTimes(40L, 20L)),
+        )
+        assertEquals(null, SeriesSkipLabels.track(0L, 2L, 45L, SeriesSkipTimes()))
     }
 
     @Test

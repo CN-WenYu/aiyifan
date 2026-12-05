@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 收藏：Material Icons favorite。未收藏描边、已收藏在代码里换填充色。 -->
+<!-- 收藏按钮的描边爱心。 -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="@dimen/dp_16" android:height="@dimen/dp_16"
     android:viewportWidth="24" android:viewportHeight="24">

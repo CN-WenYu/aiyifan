@@ -32,7 +32,7 @@
             android:text="@string/anime_trending_more" />
     </LinearLayout>
 
-    <androidx.recyclerview.widget.RecyclerView
+    <com.aiyifan.app.core.ui.FadingHorizontalRecyclerView
         android:id="@+id/animeTrendingList"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
@@ -47,7 +47,7 @@
         style="@style/AnimeExploreSectionTitle"
         android:text="@string/continue_watching" />
 
-    <androidx.recyclerview.widget.RecyclerView
+    <com.aiyifan.app.core.ui.FadingHorizontalRecyclerView
         android:id="@+id/animeContinueList"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"

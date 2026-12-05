@@ -30,7 +30,7 @@
             android:textStyle="bold" />
     </LinearLayout>
 
-    <com.google.android.material.tabs.TabLayout
+    <com.aiyifan.app.core.ui.FadingTabLayout
         android:id="@+id/animeScheduleDays"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"

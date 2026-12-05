@@ -1,6 +1,7 @@
 package com.aiyifan.app.feature.video
 
 import java.io.File
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -10,11 +11,15 @@ class VideoPlayerLifecycleSafetyTest {
     fun `detail and playback requests propagate cancellation`() {
         val source = videoPlayerSource()
 
-        assertTrue(source.contains("getVideoDetail(mediaKey)"))
-        assertTrue(source.contains("playbackController.loadEpisode(detail, episode, resumePositionMs, preferredAnimeSite,"))
-        assertTrue(source.contains("playbackController.switchAnimeLine(detail, episode, line, resumePositionMs)"))
-        assertTrue(source.contains(".onFailure { error ->"))
-        assertTrue(source.contains("if (error is CancellationException) throw error"))
+        val detailRequest = source.substringAfter("val loadedDetail = try {")
+            .substringBefore("val history = try {")
+        assertTrue(detailRequest.contains("getVideoDetail(mediaKey)"))
+        assertTrue(Regex("catch \\(error: CancellationException\\) \\{\\s*throw error").containsMatchIn(detailRequest))
+        val playbackRequest = source.substringAfter("private fun loadEpisodePlayback(")
+            .substringBefore("private fun handleEpisodeResult(")
+        assertTrue(playbackRequest.contains("playbackController.loadEpisode(detail, episode, resumePositionMs, preferredAnimeSite,"))
+        assertTrue(playbackRequest.contains("playbackController.switchAnimeLine(detail, episode, line, resumePositionMs)"))
+        assertFalse(playbackRequest.contains("catch"))
     }
 
     @Test

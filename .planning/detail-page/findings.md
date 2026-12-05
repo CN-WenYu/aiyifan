@@ -19,6 +19,61 @@
 
 ## 用户澄清
 
+### 2026-12-06 审查修复补充
+
+| 编号 | 用户确认的修复范围 | 状态 | 代码位置 | 验收证据 |
+|---|---|---|---|---|
+| #23 | 首次播放番剧前可从齿轮打开并保存跳过设置 | 已验收 | `PlayerSettingsSheet.kt:33`、`VideoPlayerActivity.kt:477` | `artifacts/detail-page/review-followup/phone/review-anime-settings-before-play.png` |
+| #24 | 已知时长且跳过时间为零时，保留时间轴和左右时间文本 | 已验收 | `SeriesSkipLabels.kt:17` | `artifacts/detail-page/review-followup/phone-dark/review-zero-skip-timeline.png` |
+| #25 | 从选集弹窗重选当前集时，选集轨回到该集 | 已验收 | `VideoPlayerActivity.kt:399`、`VideoPlayerActivity.kt:1246` | `artifacts/detail-page/review-followup/tablet/review-picker-recentered.png` |
+
+### 2026-12-06 审查修复
+
+| 编号 | 用户确认的修复范围 | 状态 | 代码位置 | 验收证据 |
+|---|---|---|---|---|
+| #20 | 播完后点击当前集可重播 | 已验收 | `VideoPlayerActivity.kt:381`、`VideoPlaybackController.kt:515` | `artifacts/detail-page/review-fixes/phone/replay-dark.png` |
+| #21 | 片源解析期间明确暂停选集动作，轨道仍能横滑 | 已验收 | `SimpleAdapters.kt:34`、`VideoPlayerActivity.kt:1212` | `artifacts/detail-page/review-fixes/phone/loading-light.png` |
+| #22 | `4K` 等画质标签不进入剧集标题和集号 | 已验收 | `EpisodeTitles.kt:24` | `artifacts/detail-page/review-fixes/tablet/quality-light.png` |
+
+### 2026-12-06 选集渐隐与时间轴
+
+| 编号 | 用户原话或原意 | 状态 | 代码位置 | 验收证据 |
+|---|---|---|---|---|
+| #18 | 补充之前提到的选集边缘渐隐 | 已验收 | `EpisodeRailView.kt:15` | `artifacts/detail-page/edge-fade-timeline/phone/fade-close-up.png` |
+| #19 | 设置本剧跳过时间弹窗的进度组件左右两侧仍需显示时间文本 | 已验收 | `SeriesAutoSkipSheet.kt:49` | `artifacts/detail-page/edge-fade-timeline/phone/skip-light.png`、`artifacts/detail-page/edge-fade-timeline/tablet/skip-dark.png` |
+
+#18 重新打开 #17。旧遮罩会变暗，且详情列默认裁剪内边距，最外侧的渐变被截断。
+
+### 2026-12-05 本轮收藏与选集交互
+
+| 编号 | 用户原话或原意 | 状态 | 代码位置 | 验收证据 |
+|---|---|---|---|---|
+| #14 | 已收藏使用填充图标 | 已验收 | `VideoPlayerActivity.kt:552` | `artifacts/detail-page/rail-interactions/phone/favorite-light.png` |
+| #15 | 选集弹窗全屏遮罩淡入淡出，避免从底部推上去 | 已验收 | `EpisodePickerSheet.kt:41`、`bottom_sheet_styles.xml:7` | `artifacts/detail-page/rail-interactions/phone/preview.mp4` |
+| #16 | 底部选集可左右滑动，停止闪烁，点击左右两侧的选项平滑居中，边界处自然停止 | 已验收 | `VideoPlayerActivity.kt:377` | `artifacts/detail-page/rail-interactions/phone/preview.mp4`、`artifacts/detail-page/rail-interactions/tablet/centered-dark.png` |
+| #17 | 选集两侧从透明渐变到半透明黑色，呈现逐渐消失的效果 | 部分（由 #18 重新验收） | `activity_video_player.xml` | 上一轮截图留档 |
+
+#16 和 #17 重新验收旧版的居中和边缘渐隐。
+
+### 2026-12-05 本轮选集和播放器设置
+
+| 编号 | 用户原话或原意 | 状态 | 代码位置 | 验收证据 |
+|---|---|---|---|---|
+| #11 | 选集的选项标题最多显示两行 | 已验收 | `item_episode_pick.xml:37` | `artifacts/detail-page/skip-settings/phone/picker-dark.png` |
+| #12 | 自动跳过片头片尾和设置本剧跳过时间放到视频右下角的设置弹出菜单 | 已验收 | `VideoPlayerActivity.kt:172`、`PlayerSettingsSheet.kt:49` | `artifacts/detail-page/skip-settings/phone/detail-light.png`、`artifacts/detail-page/skip-settings/phone/gear-dark.png` |
+| #13 | 优化设置本剧跳过时间的弹窗，去掉重复内容，理顺布局和交互 | 已验收 | `sheet_series_auto_skip.xml:2`、`SeriesAutoSkipSheet.kt:21` | `artifacts/detail-page/skip-settings/phone/skip-light.png`、`artifacts/detail-page/skip-settings/tablet/skip-dark.png` |
+
+#11 补充 #10 的标题规则。本轮入口与弹窗以 #12、#13 为准，旧 #4、#6 的截图作为历史记录。
+
+### 2026-12-05 本轮播放详情需求
+
+| 编号 | 用户原话或原意 | 状态 | 代码位置 | 验收证据 |
+|---|---|---|---|---|
+| #7 | 刚进入时骨架动画没有正常显示，样式和实际内容不相符 | 已验收 | `view_video_detail_skeleton.xml:2`、`VideoDetailSkeletonView.kt:11` | `artifacts/detail-page/states/phone/loading-light.png`、`artifacts/detail-page/states/tablet/loading-dark.png` |
+| #8 | 骨架要和内容切换，加载中不能向下滑到其它标题和组件 | 已验收 | `activity_video_player.xml:58`、`VideoPlayerActivity.kt:609` | `artifacts/detail-page/states/phone/loading-after-swipe-light.png`、`artifacts/detail-page/states/tablet/content-dark.png` |
+| #9 | 增加独立的详情加载失败状态 | 已验收 | `VideoPlayerActivity.kt:437` | `artifacts/detail-page/states/phone/failure-dark.png`、`artifacts/detail-page/states/tablet/failure-light.png` |
+| #10 | 手机番剧选集两列，电视剧和短剧只有序号时按三列考虑，未来可能有标题 | 已验收 | `EpisodePickerSheet.kt:198`、`item_episode_pick.xml` | `artifacts/detail-page/states/phone/picker-titled-dark.png`、`artifacts/detail-page/states/phone/picker-numbered-light.png`、`artifacts/detail-page/states/tablet/picker-numbered-light.png` |
+
 - 手机一屏约放下 2.5 个剧集；弹窗内容居中
 - 弹窗列数：手机最多 3、平板最多 5、番剧 2–4
 - 「问题都需要修复」，不允许只修一部分

@@ -17,8 +17,10 @@ import kotlin.math.roundToInt
 /** 底部弹层的最大宽度。平板上限宽居中，避免内容被拉成一整屏宽的行。 */
 internal const val APP_SHEET_MAX_WIDTH_DP = 640
 
-internal fun Context.createAppBottomSheet(): BottomSheetDialog =
-    BottomSheetDialog(this, R.style.ThemeOverlay_Aiyifan_BottomSheet).apply {
+internal fun Context.createAppBottomSheet(
+    @androidx.annotation.StyleRes theme: Int = R.style.ThemeOverlay_Aiyifan_BottomSheet,
+): BottomSheetDialog =
+    BottomSheetDialog(this, theme).apply {
         behavior.apply {
             maxWidth = (APP_SHEET_MAX_WIDTH_DP * resources.displayMetrics.density).roundToInt()
             skipCollapsed = true
@@ -32,11 +34,18 @@ internal fun BottomSheetDialog.setAppSheetContent(content: View) {
     content.applySystemBarsPadding(left = true, right = true, bottom = true)
 }
 
+internal data class OptionsSheetToggle(
+    @StringRes val label: Int,
+    val checked: Boolean,
+    val onChanged: (Boolean) -> Unit,
+)
+
 internal fun Context.createOptionsSheet(
     title: CharSequence,
     options: List<CharSequence>,
     selectedIndex: Int? = null,
     @StringRes closeLabel: Int? = null,
+    toggle: OptionsSheetToggle? = null,
     onSelected: (Int) -> Unit,
 ): BottomSheetDialog {
     val sheet = createAppBottomSheet()
@@ -44,6 +53,17 @@ internal fun Context.createOptionsSheet(
     val binding = SheetOptionsBinding.inflate(inflater)
     binding.title.text = title
     ViewCompat.setAccessibilityHeading(binding.title, true)
+    if (toggle != null) {
+        binding.optionSwitch.apply {
+            setText(toggle.label)
+            isChecked = toggle.checked
+            isVisible = true
+            setOnCheckedChangeListener { _, checked -> toggle.onChanged(checked) }
+        }
+        val params = binding.choices.layoutParams as android.view.ViewGroup.MarginLayoutParams
+        params.topMargin = 0
+        binding.choices.layoutParams = params
+    }
     options.forEachIndexed { index, label ->
         val layout = if (selectedIndex == null) R.layout.item_sheet_action else R.layout.item_sheet_choice
         val row = inflater.inflate(layout, binding.choices, false) as TextView

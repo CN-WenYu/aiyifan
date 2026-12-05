@@ -24,13 +24,12 @@
     <string name="player_locked_hint">屏幕已锁定，点击显示解锁按钮</string>
     <string name="video_no_playable_stream">暂无可播放视频</string>
     <string name="auto_skip_intro_outro">自动跳过片头片尾</string>
-    <string name="auto_skip_intro_outro_hint">开启后按本剧设置的时长跳过</string>
     <string name="auto_skip_intro">已为您跳过片头</string>
     <string name="auto_skip_outro">即将跳过片尾，播放下一集</string>
     <string name="series_skip_title">设置本剧跳过时间</string>
-    <string name="series_skip_description">用当前进度标记跳过位置，仅对本剧生效。保存后，下次播放或切集时使用。</string>
+    <string name="series_skip_description">填 0 使用默认时间。保存后，下次播放或切集时生效。</string>
     <string name="series_skip_intro_label">片头跳过时长</string>
-    <string name="series_skip_outro_label">剩余多久时跳过片尾</string>
+    <string name="series_skip_outro_label">片尾提前结束时长</string>
     <string name="series_skip_intro_minutes">片头分钟</string>
     <string name="series_skip_intro_seconds">片头秒数</string>
     <string name="series_skip_outro_minutes">片尾分钟</string>
@@ -41,28 +40,14 @@
     <string name="series_skip_save">保存</string>
     <string name="series_skip_mark_intro">标为片头结束</string>
     <string name="series_skip_mark_outro">标为片尾开始</string>
-    <string name="series_skip_mark_unavailable">拖到片头结束或片尾开始的位置，再打开设置标记。</string>
-    <string name="series_skip_show_manual">手动调整</string>
-    <string name="series_skip_hide_manual">收起手动调整</string>
-    <string name="series_skip_manual_description">留空或填 0 使用默认时间。</string>
+    <string name="series_skip_mark_unavailable">要用进度标记，请先在播放器定位到片头结束或片尾开始处。</string>
     <!-- 输入框右侧的单位后缀：预览 .manual .unit span，贴在输入框右内缘 -->
     <string name="series_skip_field_minutes_unit">分</string>
     <string name="series_skip_field_seconds_unit">秒</string>
-    <!-- 设置项第二行说明：标题左对齐、数值右对齐，说明解释这一行的语义 -->
-    <string name="series_skip_intro_hint">从正片开始处起播</string>
-    <string name="series_skip_outro_hint">提前结束，直接进入下一集</string>
-    <string name="series_skip_default_value">使用默认</string>
-    <string name="series_skip_time_value">%1$02d:%2$02d</string>
-    <!-- 播放页「自动跳过片头片尾」副标题：两段用 · 连接，见 SeriesSkipLabels.summary -->
-    <string name="series_skip_intro_value">片头 %1$02d:%2$02d</string>
-    <string name="series_skip_outro_value">片尾 %1$02d:%2$02d</string>
     <!-- 跳过时间弹窗的时间轴：读屏朗读一句话，说明三段各多长、哪段会被跳过 -->
     <string name="series_skip_timeline_description">片头跳过 %1$s，正片 %2$s，片尾提前 %3$s 结束</string>
-    <string name="series_skip_track_intro">片头 <b>%1$s</b></string>
-    <string name="series_skip_track_main">正片</string>
-    <string name="series_skip_track_outro">片尾 <b>%1$s</b></string>
-    <string name="series_skip_track_empty">开始播放后，拖到片头结束或片尾开始的位置，就能一键标记。</string>
-    <string name="series_skip_invalid_value">请检查输入</string>
+    <string name="series_skip_track_intro">片头 %1$s</string>
+    <string name="series_skip_track_outro">片尾 %1$s</string>
     <string name="player_next_episode_hint">即将播放下一集</string>
     <string name="video_play_count">播放 %1$d</string>
     <string name="video_director">导演：%1$s</string>

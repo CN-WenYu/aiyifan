@@ -44,10 +44,10 @@
             android:orientation="horizontal"
             app:layout_scrollFlags="scroll|enterAlways|snap">
 
-            <HorizontalScrollView android:layout_width="0dp" android:layout_weight="1" android:layout_height="@dimen/dp_48" android:overScrollMode="never" android:scrollbars="none">
+            <com.aiyifan.app.core.ui.FadingHorizontalScrollView android:id="@+id/categoryScroll" android:layout_width="0dp" android:layout_weight="1" android:layout_height="@dimen/dp_48" android:overScrollMode="never" android:scrollbars="none">
 
                 <LinearLayout android:id="@+id/categoryContainer" android:layout_width="wrap_content" android:layout_height="match_parent" android:gravity="center_vertical" android:orientation="horizontal" android:paddingStart="@dimen/dp_12" android:paddingEnd="@dimen/dp_12" />
-            </HorizontalScrollView>
+            </com.aiyifan.app.core.ui.FadingHorizontalScrollView>
 
             <ImageButton android:id="@+id/navigationButton" android:layout_width="@dimen/dp_48" android:layout_height="match_parent" android:background="@android:color/transparent" android:contentDescription="@string/navigation_open" android:padding="@dimen/dp_12" android:src="@drawable/ic_grid" />
         </LinearLayout>

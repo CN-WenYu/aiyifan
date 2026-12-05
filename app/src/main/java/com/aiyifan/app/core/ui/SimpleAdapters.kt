@@ -27,9 +27,15 @@ class EpisodeAdapter(
 ) : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
     private val items = mutableListOf<Episode>()
     private var selectedKey: String? = null
-    private var selectionEnabled = true
     private var downloadedKeys: Set<String>? = null
     private var titled = false
+    private var selectionEnabled = true
+
+    fun setSelectionEnabled(enabled: Boolean) {
+        if (selectionEnabled == enabled) return
+        selectionEnabled = enabled
+        notifyItemRangeChanged(0, itemCount, SelectionEnabledChanged)
+    }
 
     /** 有真实剧集标题时卡片显示第二行；否则只显示集号。 */
     fun setTitled(hasTitles: Boolean) {
@@ -41,16 +47,25 @@ class EpisodeAdapter(
     fun submitList(
         episodes: List<Episode>,
         selected: Episode?,
-        enabled: Boolean = true,
         downloadedEpisodeKeys: Set<String>? = null,
     ) {
-        if (items == episodes && selectedKey == selected?.episodeKey && selectionEnabled == enabled && downloadedKeys == downloadedEpisodeKeys) return
-        items.clear()
-        items.addAll(episodes)
-        selectedKey = selected?.episodeKey
-        selectionEnabled = enabled
+        val newKey = selected?.episodeKey
+        val previousKey = selectedKey
+        val previousDownloaded = downloadedKeys
+        selectedKey = newKey
         downloadedKeys = downloadedEpisodeKeys
-        notifyDataSetChanged()
+        if (items != episodes) {
+            items.clear()
+            items.addAll(episodes)
+            notifyDataSetChanged()
+        } else if (previousKey != newKey || previousDownloaded != downloadedKeys) {
+            items.forEachIndexed { index, episode ->
+                val key = episode.episodeKey
+                if ((key == previousKey) != (key == newKey) ||
+                    previousDownloaded?.contains(key) != downloadedKeys?.contains(key)
+                ) notifyItemChanged(index)
+            }
+        }
     }
 
     /** 当前集在列表中的位置；用于把轨道滚到正中。 */
@@ -58,14 +73,25 @@ class EpisodeAdapter(
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
         val inflater = LayoutInflater.from(parent.context)
-        return CardHolder(ItemEpisodeCardBinding.inflate(inflater, parent, false), onClick)
+        return CardHolder(ItemEpisodeCardBinding.inflate(inflater, parent, false)) { episode ->
+            if (selectionEnabled) onClick(episode)
+        }
     }
 
     override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
         val episode = items[position]
         val selected = episode.episodeKey == selectedKey
         val downloaded = downloadedKeys?.contains(episode.episodeKey)
-        (holder as CardHolder).bind(episode, position, selected, selectionEnabled, downloaded, titled)
+        (holder as CardHolder).bind(episode, position, selected, downloaded, titled)
+        holder.itemView.isEnabled = selectionEnabled
+    }
+
+    override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int, payloads: MutableList<Any>) {
+        if (payloads.isNotEmpty() && payloads.all { it === SelectionEnabledChanged }) {
+            holder.itemView.isEnabled = selectionEnabled
+        } else {
+            onBindViewHolder(holder, position)
+        }
     }
 
     override fun getItemCount(): Int = items.size
@@ -84,7 +110,6 @@ class EpisodeAdapter(
             episode: Episode,
             position: Int,
             selected: Boolean,
-            enabled: Boolean,
             downloaded: Boolean?,
             titled: Boolean,
         ) {
@@ -124,8 +149,6 @@ class EpisodeAdapter(
                 if (selected) android.graphics.Typeface.BOLD else android.graphics.Typeface.NORMAL,
             )
 
-            binding.root.isEnabled = enabled
-            binding.root.alpha = if (enabled) 1f else DISABLED_ALPHA
             binding.root.contentDescription = buildString {
                 append(numberLabel)
                 if (showTitle) append("，").append(title)
@@ -136,8 +159,9 @@ class EpisodeAdapter(
         }
     }
 
+    private object SelectionEnabledChanged
+
     companion object {
-        private const val DISABLED_ALPHA = 0.45f
 
         /** 「第 1 集 初次相遇」→ 集号列显示 01；标题里没有集号时用条目位置。 */
         internal fun episodeNumberLabel(episode: Episode, position: Int? = null): String =

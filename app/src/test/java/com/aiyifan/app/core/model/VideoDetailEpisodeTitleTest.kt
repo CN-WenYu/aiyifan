@@ -17,9 +17,14 @@ class VideoDetailEpisodeTitleTest {
     )
 
     @Test
-    fun `bangumi style titles switch the listing to a single column`() {
+    fun `bangumi style titles count as titled episodes`() {
         val detail = detail("1 · 初次相遇", "2 · 雨夜里的电话")
         assertTrue(detail.hasTitledEpisodes)
+    }
+
+    @Test
+    fun `English episode names count as titled episodes`() {
+        assertTrue(detail("01", "EP02: The Long Way Home").hasTitledEpisodes)
     }
 
     @Test

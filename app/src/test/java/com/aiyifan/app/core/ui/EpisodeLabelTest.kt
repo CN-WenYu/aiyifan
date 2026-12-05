@@ -55,9 +55,12 @@ class EpisodeLabelTest {
     @Test
     fun `resolution string is not mistaken for a title or an episode number`() {
         // 电影的上游 episodeTitle 就是画质串：它既不是集号，也不是剧名，两边都不该显示。
-        val episode = episode("576P", uniqueId = 0)
-        assertEquals("—", EpisodeAdapter.episodeNumberLabel(episode))
-        assertEquals("", EpisodeAdapter.episodeTitleLabel(episode))
-        assertFalse(EpisodeTitles.hasTitle("576P"))
+        for (label in listOf("576P", "1080p", "4K", "8k", "4 K", "2160K")) {
+            val episode = episode(label, uniqueId = 0)
+            assertEquals(label, "—", EpisodeAdapter.episodeNumberLabel(episode))
+            assertEquals(label, "01", EpisodeAdapter.cellLabel(episode, position = 0))
+            assertEquals(label, "", EpisodeAdapter.episodeTitleLabel(episode))
+            assertFalse(label, EpisodeTitles.hasTitle(label))
+        }
     }
 }

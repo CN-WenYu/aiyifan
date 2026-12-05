@@ -20,14 +20,14 @@
             android:textColor="@color/text_primary" android:textSize="@dimen/sp_20" android:textStyle="bold"
             app:layout_scrollFlags="scroll|enterAlways|snap" />
 
-        <HorizontalScrollView android:id="@+id/dramaCategoryScroll" android:layout_width="match_parent"
+        <com.aiyifan.app.core.ui.FadingHorizontalScrollView android:id="@+id/dramaCategoryScroll" android:layout_width="match_parent"
             android:layout_height="wrap_content" android:scrollbars="none"
             app:layout_scrollFlags="scroll|enterAlways|snap">
             <LinearLayout android:id="@+id/dramaCategoryContainer" android:layout_width="wrap_content"
                 android:layout_height="wrap_content" android:orientation="horizontal"
                 android:paddingStart="@dimen/dp_12" android:paddingEnd="@dimen/dp_12"
                 android:paddingBottom="@dimen/dp_10" android:paddingTop="@dimen/dp_6" />
-        </HorizontalScrollView>
+        </com.aiyifan.app.core.ui.FadingHorizontalScrollView>
     </com.google.android.material.appbar.AppBarLayout>
 
     <LinearLayout

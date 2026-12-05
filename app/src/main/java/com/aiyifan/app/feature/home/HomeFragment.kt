@@ -290,16 +290,18 @@ class HomeFragment : Fragment() {
                 )
                 params.setMargins(4)
                 layoutParams = params
-                setOnClickListener { selectCategory(category) }
+                setOnClickListener {
+                    if (selectCategory(category)) binding.categoryScroll.smoothCenterChild(it)
+                }
             }
             binding.categoryContainer.addView(tab)
         }
     }
 
-    private fun selectCategory(category: Category) {
+    private fun selectCategory(category: Category): Boolean {
         if (!isNetworkAvailable()) {
             showOffline()
-            return
+            return false
         }
         homeJob?.cancel()
         pageJob?.cancel()
@@ -330,6 +332,7 @@ class HomeFragment : Fragment() {
                 }
             }
         }
+        return true
     }
 
     private suspend fun submitHomeFeed(category: Category, requestVersion: Long, forceRefresh: Boolean = false) {

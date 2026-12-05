@@ -11,6 +11,7 @@ import androidx.core.view.isVisible
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.aiyifan.app.R
+import com.aiyifan.app.core.data.anime.isAnimeKey
 import com.aiyifan.app.core.model.Episode
 import com.aiyifan.app.core.model.VideoDetail
 import com.aiyifan.app.core.ui.EpisodeAdapter
@@ -35,12 +36,15 @@ internal object EpisodePickerSheet {
         detail: VideoDetail,
         currentEpisode: Episode?,
         downloadedKeys: Set<String>,
-        onSelect: (Episode) -> Unit,
+        onSelect: (Episode) -> Boolean,
     ): BottomSheetDialog {
-        val sheet = context.createAppBottomSheet()
+        val sheet = context.createAppBottomSheet(R.style.ThemeOverlay_Aiyifan_EpisodePicker)
         val binding = SheetEpisodePickerBinding.inflate(LayoutInflater.from(sheet.context))
         val episodes = detail.episodes
         val titled = detail.hasTitledEpisodes
+        fun maxColumns() = EpisodePickerLayout.maxColumns(
+            binding.root.resources.configuration.smallestScreenWidthDp, titled, detail.mediaKey.isAnimeKey(),
+        )
 
         binding.title.text = context.getString(R.string.episode_picker_title, episodes.size)
         binding.subtitle.text = listOfNotNull(detail.title, detail.updateMsg).filter { it.isNotBlank() }.joinToString(" · ")
@@ -52,27 +56,19 @@ internal object EpisodePickerSheet {
         binding.closeButton.setOnClickListener { sheet.dismiss() }
 
         val adapter = PickerAdapter(episodes, currentEpisode, downloadedKeys, titled) { episode ->
-            sheet.dismiss()
-            onSelect(episode)
+            if (onSelect(episode)) sheet.dismiss()
         }
-        binding.episodeGrid.layoutManager = GridLayoutManager(context, EpisodePickerLayout.columns(context, titled))
+        val manager = GridLayoutManager(context, EpisodePickerLayout.columns(context, titled, maxColumns()))
+        binding.episodeGrid.layoutManager = manager
         binding.episodeGrid.adapter = adapter
-        // 列数跟着弹窗宽度走：旋转、分屏、平板重排都会触发。
-        binding.episodeGrid.addOnLayoutChangeListener { view, _, _, right, _, _, _, _, _ ->
-            val recycler = view as? RecyclerView ?: return@addOnLayoutChangeListener
-            val width = right - recycler.paddingLeft - recycler.paddingRight
-            val density = recycler.resources.displayMetrics.density
+        binding.episodeGrid.addOnLayoutChangeListener { _, left, _, right, _, _, _, _, _ ->
+            val recycler = binding.episodeGrid
             val columns = EpisodePickerLayout.columnsFor(
-                widthPx = width,
+                widthPx = right - left - recycler.paddingLeft - recycler.paddingRight,
                 titled = titled,
-                density = density,
-                // 布局监听按真实列宽算，设备上限必须和 columns() 用同一个。
-                maxColumns = if (titled) {
-                    EpisodePickerLayout.titledMaxColumns()
-                } else {
-                    EpisodePickerLayout.untitledMaxColumns(recycler.context)
-                },            )
-            val manager = recycler.layoutManager as? GridLayoutManager ?: return@addOnLayoutChangeListener
+                density = recycler.resources.displayMetrics.density,
+                maxColumns = maxColumns(),
+            )
             if (manager.spanCount != columns) {
                 manager.spanCount = columns
                 // 只改 spanCount 不够：条目数没变，RecyclerView 不会重新绑定已缓存的
@@ -92,8 +88,7 @@ internal object EpisodePickerSheet {
                 height = EpisodePickerLayout.gridHeight(
                     density = context.resources.displayMetrics.density,
                     spots = episodes.size,
-                    columns = (binding.episodeGrid.layoutManager as? GridLayoutManager)?.spanCount
-                        ?: EpisodePickerLayout.columns(context, titled),
+                    columns = manager.spanCount,
                     titled = titled,
                     availableHeight = sheet.window?.decorView?.height ?: context.resources.displayMetrics.heightPixels,
                 )
@@ -199,25 +194,14 @@ internal object EpisodePickerLayout {
      */
     private const val UNTITLED_MIN_WIDTH_COMPACT_DP = 76f
 
-    /** 有标题的两行卡片：任何宽度都按 4 列封顶，避免一行铺成十几个。 */
-    fun titledMaxColumns(): Int = TITLED_MAX_COLUMNS
-
-    /**
-     * 只有序号时按设备给列数上限。
-     *
-     * 之前两种设备共用 8 列：手机上短剧会被排成一屏 8 格，序号贴边、每格窄得不好点。
-     * 现在手机收到 3、平板 5，与预览一致；有标题的两行卡片仍按 4 列封顶。
-     */
-    fun untitledMaxColumns(context: Context): Int {
-        val smallestWidthDp = context.resources.configuration.smallestScreenWidthDp
-        return if (smallestWidthDp >= LARGE_SCREEN_MIN_WIDTH_DP) {
-            UNTITLED_MAX_COLUMNS_TABLET
-        } else {
-            UNTITLED_MAX_COLUMNS_PHONE
-        }
+    fun maxColumns(smallestWidthDp: Int, titled: Boolean, anime: Boolean): Int = when {
+        smallestWidthDp >= LARGE_SCREEN_MIN_WIDTH_DP ->
+            if (titled) TITLED_MAX_COLUMNS else UNTITLED_MAX_COLUMNS_TABLET
+        titled || anime -> MIN_COLUMNS
+        else -> UNTITLED_MAX_COLUMNS_PHONE
     }
 
-    fun columns(context: Context, titled: Boolean): Int {
+    fun columns(context: Context, titled: Boolean, maxColumns: Int): Int {
         val density = context.resources.displayMetrics.density
         // 弹窗限宽 640dp；取窗口与上限的较小值再减去网格左右的 16dp 内边距。
         // 必须和布局里的 paddingHorizontal 保持一致，否则初始列数会和布局监听算出的不一致、跳一下。
@@ -227,7 +211,7 @@ internal object EpisodePickerLayout {
             widthPx = (widthDp * density).toInt(),
             titled = titled,
             density = density,
-            maxColumns = if (titled) TITLED_MAX_COLUMNS else untitledMaxColumns(context),
+            maxColumns = maxColumns,
         )
     }
 

@@ -4,6 +4,15 @@
         <item name="android:navigationBarColor">@android:color/transparent</item>
         <item name="enableEdgeToEdge">true</item>
     </style>
+    <style name="ThemeOverlay.Aiyifan.EpisodePicker" parent="ThemeOverlay.Aiyifan.BottomSheet">
+        <item name="android:windowAnimationStyle">@style/Animation.Aiyifan.EpisodePicker</item>
+        <item name="android:backgroundDimEnabled">true</item>
+        <item name="android:backgroundDimAmount">0.32</item>
+    </style>
+    <style name="Animation.Aiyifan.EpisodePicker" parent="">
+        <item name="android:windowEnterAnimation">@anim/episode_picker_fade_in</item>
+        <item name="android:windowExitAnimation">@anim/episode_picker_fade_out</item>
+    </style>
     <style name="Widget.Aiyifan.BottomSheet" parent="Widget.MaterialComponents.BottomSheet.Modal">
         <item name="backgroundTint">@color/surface</item>
         <item name="shapeAppearanceOverlay">@style/ShapeAppearance.Aiyifan.BottomSheet</item>

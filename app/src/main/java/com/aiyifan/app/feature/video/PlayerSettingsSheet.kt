@@ -12,6 +12,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.DefaultTrackNameProvider
 import androidx.media3.ui.PlayerView
 import com.aiyifan.app.R
+import com.aiyifan.app.core.ui.OptionsSheetToggle
 import com.aiyifan.app.core.ui.createOptionsSheet
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import androidx.media3.ui.R as MediaR
@@ -22,6 +23,7 @@ import kotlin.math.abs
 internal class PlayerSettingsSheet(
     private val activity: AppCompatActivity,
     private val playerView: PlayerView,
+    private val toggleOption: () -> OptionsSheetToggle? = { null },
     private val extraOption: () -> Pair<Int, () -> Unit>? = { null },
 ) : DefaultLifecycleObserver {
     private var dialog: BottomSheetDialog? = null
@@ -29,7 +31,7 @@ internal class PlayerSettingsSheet(
     init {
         activity.lifecycle.addObserver(this)
         playerView.findViewById<View>(MediaR.id.exo_settings)?.setOnClickListener {
-            playerView.player?.let(::showSettings)
+            showSettings(playerView.player)
         }
         playerView.findViewById<View>(MediaR.id.exo_subtitle)?.setOnClickListener {
             playerView.player?.let { player -> showTracks(player, C.TRACK_TYPE_TEXT) }
@@ -41,9 +43,10 @@ internal class PlayerSettingsSheet(
         dialog = null
     }
 
-    private fun showSettings(player: Player) {
+    private fun showSettings(player: Player?) {
         val entries = buildList<Pair<Int, () -> Unit>> {
-            if (player.isCommandAvailable(Player.COMMAND_SET_SPEED_AND_PITCH)) {
+            extraOption()?.let(::add)
+            if (player?.isCommandAvailable(Player.COMMAND_SET_SPEED_AND_PITCH) == true) {
                 add(MediaR.string.exo_controls_playback_speed to {
                     showSpeed(
                         SPEEDS,
@@ -52,17 +55,18 @@ internal class PlayerSettingsSheet(
                     )
                 })
             }
-            if (player.isCommandAvailable(Player.COMMAND_GET_TRACKS) &&
+            if (player != null && player.isCommandAvailable(Player.COMMAND_GET_TRACKS) &&
                 player.isCommandAvailable(Player.COMMAND_SET_TRACK_SELECTION_PARAMETERS)
             ) {
                 add(MediaR.string.exo_track_selection_title_audio to { showTracks(player, C.TRACK_TYPE_AUDIO) })
             }
-            extraOption()?.let(::add)
         }
-        if (entries.isEmpty()) return
+        val toggle = toggleOption()
+        if (entries.isEmpty() && toggle == null) return
         show(activity.createOptionsSheet(
             activity.getString(MediaR.string.exo_controls_settings_description),
             entries.map { activity.getString(it.first) },
+            toggle = toggle,
         ) { entries[it].second() })
     }
 

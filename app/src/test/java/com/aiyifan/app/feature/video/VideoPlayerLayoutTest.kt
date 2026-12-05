@@ -74,17 +74,12 @@ class VideoPlayerLayoutTest {
     }
 
     @Test
-    fun `player offers an auto skip intro and outro switch`() {
-        val document = videoPlayerLayout()
-        val autoSkipSwitch = viewWithId(document, "autoSkipIntroOutroSwitch")
-
-        assertNotNull(autoSkipSwitch)
-        // 文字已经移到同级的标题行，开关只保留无障碍描述，避免一行里挤两份同样的文案。
-        assertEquals("@string/auto_skip_intro_outro", autoSkipSwitch!!.getAttribute("android:contentDescription"))
-        val missingLabel = (0 until document.getElementsByTagName("TextView").length)
-            .map { document.getElementsByTagName("TextView").item(it) as Element }
-            .none { it.getAttribute("android:text") == "@string/auto_skip_intro_outro" }
-        assertFalse("跳过设置缺少可见的标题文字", missingLabel)
+    fun `skip settings use the gear menu instead of detail content`() {
+        assertEquals(null, viewWithId(videoPlayerLayout(), "autoSkipIntroOutroSwitch"))
+        assertEquals(null, viewWithId(videoPlayerLayout(), "seriesSkipSettingsButton"))
+        val toggle = viewWithId(parseLayout("sheet_options.xml"), "optionSwitch")!!
+        assertEquals("gone", toggle.getAttribute("android:visibility"))
+        assertEquals("@dimen/dp_48", toggle.getAttribute("android:minHeight"))
     }
 
     @Test
@@ -117,17 +112,30 @@ class VideoPlayerLayoutTest {
     }
 
     @Test
-    fun `episode cards carry both a number and an optional title line`() {
+    fun `episode cards carry a number and at most two lines of title`() {
         val document = episodePickLayout()
 
-        // 上行集号、下行剧名；剧名最多两行，长标题才不会把相邻行顶歪。
-        val number = viewWithId(document, "pickNumber")!!
+        assertNotNull(viewWithId(document, "pickNumber"))
         val title = viewWithId(document, "pickTitle")!!
+        assertEquals("wrap_content", title.getAttribute("android:layout_height"))
         assertEquals("2", title.getAttribute("android:maxLines"))
         assertEquals("end", title.getAttribute("android:ellipsize"))
-        assertNotNull(number)
         // 状态图标单独一个节点：当前集播放三角、已下载对勾，都靠它表达而不是只靠背景色。
         assertNotNull(viewWithId(document, "pickGlyph"))
+    }
+
+    @Test
+    fun `detail content is hidden by default and separate from loading and failure`() {
+        val document = videoPlayerLayout()
+        val body = viewWithId(document, "detailBody")!!
+        val content = viewWithId(document, "contentScroll")!!
+        val skeleton = viewWithId(document, "detailSkeleton")!!
+        val failure = viewWithId(document, "detailError")!!
+        assertEquals(body, content.parentNode)
+        assertEquals(body, skeleton.parentNode)
+        assertEquals(body, failure.parentNode)
+        assertEquals("gone", content.getAttribute("android:visibility"))
+        assertEquals("gone", failure.getAttribute("android:visibility"))
     }
 
     private fun videoPlayerLayout() = parseLayout("activity_video_player.xml")

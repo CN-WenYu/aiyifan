@@ -42,6 +42,17 @@ class EpisodePickerLayoutTest {
     }
 
     @Test
+    fun `wide phones keep two columns for anime and other titled episodes`() {
+        for ((titled, anime) in listOf(true to true, false to true, true to false)) {
+            val max = EpisodePickerLayout.maxColumns(smallestWidthDp = 430, titled = titled, anime = anime)
+            assertEquals(2, columns(widthPx = 800, titled = titled, maxColumns = max))
+        }
+        assertEquals(3, EpisodePickerLayout.maxColumns(smallestWidthDp = 430, titled = false, anime = false))
+        assertEquals(4, EpisodePickerLayout.maxColumns(smallestWidthDp = 600, titled = true, anime = true))
+        assertEquals(5, EpisodePickerLayout.maxColumns(smallestWidthDp = 600, titled = false, anime = false))
+    }
+
+    @Test
     fun `untitled content never exceeds eight columns`() {
         // 平板宽轨道：上限 5 列（用户确认），不再共用 8。
         assertEquals(5, columns(widthPx = 8000, titled = false, maxColumns = 5))

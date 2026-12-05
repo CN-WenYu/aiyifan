@@ -79,7 +79,10 @@ class ShortDramaFragment : Fragment() {
         val all = TextView(requireContext()).apply {
             text = getString(R.string.short_drama_all)
             tag = null
-            setOnClickListener { selectCategory(null) }
+            setOnClickListener {
+                ui.dramaCategoryScroll.smoothCenterChild(it)
+                selectCategory(null)
+            }
             layoutParams = categoryLayoutParams()
         }
         ui.dramaCategoryContainer.addView(all)
@@ -87,7 +90,10 @@ class ShortDramaFragment : Fragment() {
             val tab = TextView(requireContext()).apply {
                 text = category.name
                 tag = category.id
-                setOnClickListener { selectCategory(category) }
+                setOnClickListener {
+                    ui.dramaCategoryScroll.smoothCenterChild(it)
+                    selectCategory(category)
+                }
                 layoutParams = categoryLayoutParams()
             }
             ui.dramaCategoryContainer.addView(tab)

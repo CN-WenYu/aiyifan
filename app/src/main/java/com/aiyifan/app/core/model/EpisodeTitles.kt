@@ -7,7 +7,7 @@ package com.aiyifan.app.core.model
  *  - 番剧（Bangumi）：「1 · 初次相遇」「第 12 集 雨夜里的电话」
  *  - 影视与短剧：「01」「02」，没有剧名
  *
- * 区分「集号」与「剧名」是选集形态的前提：有剧名用单列，只有集号用网格。
+ * 区分「集号」与「剧名」供各选集界面安排布局。
  */
 object EpisodeTitles {
 
@@ -20,8 +20,8 @@ object EpisodeTitles {
         RegexOption.IGNORE_CASE,
     )
 
-    /** 画质串：「576P」「1080P」「720P」这类是分辨率，不是集号。 */
-    private val RESOLUTION = Regex("""^\s*\d{3,4}\s*[pPkK]\s*$""")
+    /** 画质串：「576P」「1080P」「4K」这类是分辨率，不是集号。 */
+    private val RESOLUTION = Regex("""^\s*(?:\d{3,4}\s*p|\d{1,4}\s*k)\s*$""", RegexOption.IGNORE_CASE)
 
     /**
      * 集号：优先取标题里的数字；标题里没有时用条目在列表中的位置 [position]。
@@ -42,16 +42,8 @@ object EpisodeTitles {
         return ORDINAL_PREFIX.replace(title, "").trim()
     }
 
-    /**
-     * 是否真的带剧名落盘、而不是只剩一个集号或画质串。
-     *
-     * 上游对电影会返回 `episodeTitle = "576P"` 这种画质串：剥掉数字后剩一个 "P"，
-     * 依然非空，但那是分辨率不是剧名。只有剩下的部分含非 ASCII 字符（中文等）才算剧名。
-     */
-    fun hasTitle(title: String): Boolean {
-        val rest = title(title)
-        return rest.isNotEmpty() && rest.any { it.code > 0x7F }
-    }
+    /** 集号和画质串已由 title() 去除。中英文等含文字的标题均可用于选集。 */
+    fun hasTitle(title: String): Boolean = title(title).any(Char::isLetter)
 
     /** 网格单元格只放集号，并限制长度避免撑破格子。 */
     fun cellLabel(title: String, position: Int? = null): String =

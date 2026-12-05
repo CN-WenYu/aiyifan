@@ -17,6 +17,7 @@ import android.os.Looper
 import android.os.ResultReceiver
 import android.os.SystemClock
 import android.provider.Settings
+import android.util.Log
 import android.util.Rational
 import android.view.MotionEvent
 import android.view.Gravity
@@ -35,14 +36,15 @@ import androidx.core.view.isVisible
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.doOnLayout
 import androidx.lifecycle.lifecycleScope
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.PlayerView
-import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.aiyifan.app.R
 import com.aiyifan.app.core.data.AppGraph
+import com.aiyifan.app.core.data.anime.AnimeConfigMissing
 import com.aiyifan.app.core.data.anime.AnimeLineKey
 import com.aiyifan.app.core.data.anime.AnimePlaybackLine
 import com.aiyifan.app.core.data.anime.isAnimeKey
@@ -52,6 +54,7 @@ import com.aiyifan.app.core.model.VideoDetail
 import com.aiyifan.app.core.ui.CommentAdapter
 import com.aiyifan.app.core.ui.EpisodeAdapter
 import com.aiyifan.app.core.ui.FullscreenLockState
+import com.aiyifan.app.core.ui.OptionsSheetToggle
 import com.aiyifan.app.core.ui.VideoListAdapter
 import com.aiyifan.app.core.ui.applySystemBarsPadding
 import com.aiyifan.app.core.ui.gridSpansFor
@@ -60,6 +63,7 @@ import com.aiyifan.app.core.ui.ScreenOffPlaybackObserver
 import com.aiyifan.app.databinding.ActivityVideoPlayerBinding
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Job
 import kotlin.math.abs
@@ -84,8 +88,8 @@ class VideoPlayerActivity : AppCompatActivity() {
     private var playbackJob: Job? = null
     private var automaticAdvanceJob: Job? = null
     private var detailJob: Job? = null
-    private var animeDetailFailed = false
-    private var animeDetailConfigMissing = false
+    private enum class DetailState { Loading, Content, Failed, MissingAnimeConfig }
+    private var detailState = DetailState.Loading
     private var preferredAnimeSite: String? = null
     private var shownAnimeLine: AnimeLineKey? = null
     private var shownAnimeLineText: String? = null
@@ -165,9 +169,19 @@ class VideoPlayerActivity : AppCompatActivity() {
             },
         )
         binding.playerView.setOnTouchListener(PlayerGestureTouchListener())
-        PlayerSettingsSheet(this, binding.playerView) {
-            if ((detail?.episodes?.size ?: 0) > 1) R.string.series_skip_title to ::showSeriesSkipSheet else null
-        }
+        PlayerSettingsSheet(
+            this,
+            binding.playerView,
+            toggleOption = {
+                OptionsSheetToggle(R.string.auto_skip_intro_outro, autoSkipPreferenceStore.isEnabled()) { enabled ->
+                    autoSkipPreferenceStore.setEnabled(enabled)
+                    renderNextEpisodeHint()
+                }
+            },
+            extraOption = {
+                if ((detail?.episodes?.size ?: 0) > 1) R.string.series_skip_title to ::showSeriesSkipSheet else null
+            },
+        )
         binding.playerView.findViewById<ImageButton>(R.id.playerPreviousEpisodeButton).setOnClickListener { switchEpisode(-1) }
         binding.playerView.findViewById<ImageButton>(R.id.playerNextEpisodeButton).setOnClickListener { switchEpisode(1) }
         binding.playerView.findViewById<View>(R.id.playerSleepTimerButton).setOnClickListener { showSleepTimer() }
@@ -180,18 +194,16 @@ class VideoPlayerActivity : AppCompatActivity() {
                 ?.let { DownloadSelectionDialog.show(this, it) }
         }
         binding.animePlaybackRetry.setOnClickListener { retryAnimePlayback() }
-        binding.animePlaybackSource.isVisible = offlineDownloadId == null && intent.getStringExtra(EXTRA_MEDIA_KEY).orEmpty().isAnimeKey()
-        binding.animePlaybackSource.setOnClickListener { selectAnimeSource() }
-        binding.floatingWindowButton.setOnClickListener { showFloatingPresentation() }
-        binding.autoSkipIntroOutroSwitch.apply {
-            isChecked = autoSkipPreferenceStore.isEnabled()
-            setOnCheckedChangeListener { _, isChecked ->
-                autoSkipPreferenceStore.setEnabled(isChecked)
-                renderNextEpisodeHint()
-                renderSkipRow(detail)
+        binding.detailRecoveryButton.setOnClickListener {
+            if (!ownsPlaybackSelection()) return@setOnClickListener
+            when (detailState) {
+                DetailState.Failed -> loadDetail(intent.getStringExtra(EXTRA_MEDIA_KEY).orEmpty())
+                DetailState.MissingAnimeConfig -> selectAnimeSource()
+                else -> Unit
             }
         }
-        binding.seriesSkipSettingsButton.setOnClickListener { showSeriesSkipSheet() }
+        binding.animePlaybackSource.setOnClickListener { selectAnimeSource() }
+        binding.floatingWindowButton.setOnClickListener { showFloatingPresentation() }
         binding.inAppMiniPlayPauseButton.setOnClickListener {
             playbackController.togglePlayPause()
             updateInAppMiniPlayPauseButton()
@@ -237,7 +249,7 @@ class VideoPlayerActivity : AppCompatActivity() {
         val mediaKey = intent.getStringExtra(EXTRA_MEDIA_KEY).orEmpty()
         val needsLoad = playbackController.requestedMediaKey != mediaKey ||
             playbackController.requestedOfflineDownloadId != offlineDownloadId ||
-            playbackController.activeSession == null && !playbackController.isLoading
+            detailState == DetailState.Loading && playbackController.activeSession == null && !playbackController.isLoading
         playbackController.openVideo(mediaKey, offlineDownloadId)
         playbackSelectionToken = playbackController.selectionToken
         window.attributes = window.attributes.apply { screenBrightness = playerBrightness }
@@ -266,9 +278,9 @@ class VideoPlayerActivity : AppCompatActivity() {
         }
         syncFromActivePlaybackSession()
         renderAnimePlaybackRetry()
-        if (needsLoad) {
+        if (needsLoad && detailJob?.isActive != true) {
             loadRequestedDetail(mediaKey)
-        } else if (autoPlayAnimeRequested && !playbackController.isLoading) {
+        } else if (autoPlayAnimeRequested && detailState == DetailState.Content && !playbackController.isLoading) {
             loadDetail(mediaKey)
         }
         val recovery = FloatingPlayerRecovery.consumePosition(this)
@@ -321,10 +333,7 @@ class VideoPlayerActivity : AppCompatActivity() {
             playbackController.requestedOfflineDownloadId == offlineDownloadId
 
     private fun loadRequestedDetail(mediaKey: String) {
-        binding.playerEpisodeTotal.isVisible = false
         val downloadId = offlineDownloadId
-        binding.animePlaybackSource.isVisible = downloadId == null && mediaKey.isAnimeKey()
-        binding.downloadButton.isVisible = downloadId == null
         if (downloadId == null) {
             loadDetail(mediaKey)
         } else {
@@ -335,7 +344,7 @@ class VideoPlayerActivity : AppCompatActivity() {
             }
             detailJob?.cancel()
             val token = playbackSelectionToken
-            binding.title.setText(R.string.video_loading)
+            renderDetailState(DetailState.Loading)
             detailJob = lifecycleScope.launch {
                 try {
                     AppGraph.downloadRepository.awaitLoaded()
@@ -368,19 +377,18 @@ class VideoPlayerActivity : AppCompatActivity() {
 
     private fun setupStaticLists() {
         episodeAdapter = EpisodeAdapter { episode ->
-            detail?.let { currentDetail ->
-                loadEpisodePlayback(currentDetail, episode)
-            }
+            detail?.let { selectEpisode(it, episode) }
         }
-        binding.episodeRecycler.adapter = episodeAdapter
+        binding.episodeRecycler.apply {
+            layoutManager = LinearLayoutManager(this@VideoPlayerActivity, RecyclerView.HORIZONTAL, false)
+            val edge = resources.getDimensionPixelSize(R.dimen.episode_rail_padding)
+            setPadding(edge, 0, edge, 0)
+            itemAnimator = null
+            adapter = episodeAdapter
+        }
         binding.episodeAllButton.setOnClickListener { showEpisodePicker() }
-        binding.root.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, oldBottom ->
-            // Rotation or a split-screen resize changes the listing geometry while the window is live.
-            // 清单声明了 configChanges，旋转不会重建 Activity，所以列宽和播放器高度都要在这里重算；
-            // 否则平板从竖屏转横屏后详情列还按旧窗口宽度限宽，文字会贴到屏幕边缘。
+        binding.root.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
             applyDetailContentWidth()
-            applyEpisodeLayout(detail)
-            if (oldBottom > 0) renderEpisodeSelection()
         }
         applyDetailContentWidth()
 
@@ -388,45 +396,25 @@ class VideoPlayerActivity : AppCompatActivity() {
         binding.commentRecycler.layoutManager = LinearLayoutManager(this)
     }
 
-    /**
-     * 选集轨是横向的，形态不再按内容分叉：有剧名时卡片自然变宽，
-     * 只有序号时收到最小宽。这里只负责告诉适配器要不要第二行。
-     */
-    private fun applyEpisodeLayout(source: VideoDetail?) {
-        episodeAdapter.setTitled(source?.hasTitledEpisodes == true)
-        val recycler = binding.episodeRecycler
-        if (recycler.layoutManager !is LinearLayoutManager ||
-            (recycler.layoutManager as? GridLayoutManager) != null
-        ) {
-            recycler.layoutManager = LinearLayoutManager(this, RecyclerView.HORIZONTAL, false)
-            // 轨道内边距用内边距而不是条目 margin：首尾卡片才能和内容列对齐，
-            // 并且滚动到末端时最后一张不会被裁掉。
-            // contentColumn 自身已有 16dp 水平内边距，这里不能再加，否则首张卡片会比标题多缩进。
-            val edge = resources.getDimensionPixelSize(R.dimen.episode_rail_padding)
-            recycler.setPadding(edge, 0, edge, 0)
-            recycler.clipToPadding = false
-        }
-    }
-
-    /** 把当前集滚到轨道正中；靠近两端时夹住，避免留白。 */
     private fun centerEpisodeRail() {
-        val position = episodeAdapter.selectedPosition()
-        if (position < 0) return
-        val recycler = binding.episodeRecycler
-        val manager = recycler.layoutManager as? LinearLayoutManager ?: return
-        recycler.post {
-            if (!::binding.isInitialized) return@post
-            val child = manager.findViewByPosition(position)
-            val offset = if (child != null) {
-                (recycler.width - child.width) / 2 - child.left
-            } else {
-                // 还没测量出来：先按近似半宽偏移，下次布局修正
-                -(recycler.width - resources.getDimensionPixelSize(R.dimen.episode_card_min_width)) / 2
-            }
-            manager.scrollToPositionWithOffset(position, offset)
+        val rail = binding.episodeRecycler
+        rail.doOnLayout {
+            rail.smoothCenterItem(episodeAdapter.selectedPosition())
         }
     }
 
+    private fun selectEpisode(detail: VideoDetail, episode: Episode) {
+        if (!ownsPlaybackSelection() || this.detail?.mediaKey != detail.mediaKey) return
+        if (episode.episodeKey == playingEpisode?.episodeKey && !playbackController.hasPlaybackError &&
+            playbackController.animePlaybackFailure == null && !playbackController.isPlaybackEnded
+        ) {
+            centerEpisodeRail()
+        } else {
+            loadEpisodePlayback(detail, episode)
+        }
+    }
+
+    @androidx.annotation.OptIn(UnstableApi::class)
     private fun loadDetail(mediaKey: String) {
         if (mediaKey.isBlank()) {
             Toast.makeText(this, R.string.video_not_found, Toast.LENGTH_SHORT).show()
@@ -447,59 +435,57 @@ class VideoPlayerActivity : AppCompatActivity() {
             }
             return
         }
-        animeDetailFailed = false
-        animeDetailConfigMissing = false
-        renderAnimePlaybackRetry()
-        showDetailSkeleton()
         detailJob?.cancel()
+        detail = null
+        renderDetailState(DetailState.Loading)
+        renderAnimePlaybackRetry()
         detailJob = lifecycleScope.launch {
-            runCatching { AppGraph.catalogRepository.getVideoDetail(mediaKey) }
-                .onSuccess { loadedDetail ->
-                    val history = AppGraph.catalogRepository.latestHistory(setOf(mediaKey))[mediaKey]
-                    if (playbackController.requestedMediaKey != mediaKey || playbackController.isOffline) return@onSuccess
-                    detail = loadedDetail
-                    AppGraph.downloadRepository.rememberFilm(loadedDetail.copy(related = emptyList()))
-                    renderDetail(loadedDetail)
-                    renderAnimePlaybackRetry()
-                    AppGraph.catalogRepository.markFavoriteEpisodesKnown(loadedDetail)
-                    val autoPlay = autoPlayAnimeRequested
-                    autoPlayAnimeRequested = false
-                    val target = if (autoPlay || !mediaKey.isAnimeKey() || history != null) {
-                        PlaybackResumePolicy.target(loadedDetail, history)
-                    } else null
-                    target?.let { target ->
-                        episodeAdapter.submitList(loadedDetail.episodes, target.episode)
-                        loadEpisodePlayback(loadedDetail, target.episode, resumePositionMs = target.positionMs,
-                            startPlaying = autoPlay)
-                    }
-                }
-                .onFailure { error ->
-                    if (error is CancellationException) throw error
-                    if (playbackController.requestedMediaKey != mediaKey || playbackController.isOffline) return@onFailure
-                    // 失败也要收起骨架：否则占位块会一直悬在页面上，读起来像卡死。
-                    hideDetailSkeleton()
-                    if (mediaKey.isAnimeKey()) {
-                        animeDetailFailed = true
-                        animeDetailConfigMissing = error is com.aiyifan.app.core.data.anime.AnimeConfigMissing
-                        binding.title.setText(R.string.video_detail_load_failed)
-                        renderAnimePlaybackRetry()
-                    } else {
-                        Toast.makeText(this@VideoPlayerActivity, R.string.video_detail_load_failed, Toast.LENGTH_SHORT).show()
-                        finish()
-                    }
-                }
+            val loadedDetail = try {
+                AppGraph.catalogRepository.getVideoDetail(mediaKey)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                ensureActive()
+                if (!ownsPlaybackSelection()) return@launch
+                Log.w(TAG, "Detail request failed: ${error.javaClass.simpleName}")
+                val state = if (error is AnimeConfigMissing) DetailState.MissingAnimeConfig else DetailState.Failed
+                renderDetailState(state)
+                return@launch
+            }
+            val history = try {
+                AppGraph.catalogRepository.latestHistory(setOf(mediaKey))[mediaKey]
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                Log.w(TAG, "Resume history unavailable: ${error.javaClass.simpleName}")
+                null
+            }
+            ensureActive()
+            if (!ownsPlaybackSelection()) return@launch
+            detail = loadedDetail
+            AppGraph.downloadRepository.rememberFilm(loadedDetail.copy(related = emptyList()))
+            renderDetail(loadedDetail)
+            renderAnimePlaybackRetry()
+            AppGraph.catalogRepository.markFavoriteEpisodesKnown(loadedDetail)
+            val autoPlay = autoPlayAnimeRequested
+            autoPlayAnimeRequested = false
+            val target = if (autoPlay || !mediaKey.isAnimeKey() || history != null) {
+                PlaybackResumePolicy.target(loadedDetail, history)
+            } else null
+            if (target != null) {
+                loadEpisodePlayback(loadedDetail, target.episode, resumePositionMs = target.positionMs, startPlaying = autoPlay)
+            } else if (mediaKey.isAnimeKey() && binding.playerView.player == null) {
+                binding.playerView.showController()
+            }
         }
     }
 
     private fun renderDetail(detail: VideoDetail) {
-        hideDetailSkeleton()
         binding.title.text = detail.title
         binding.playerEpisodeTotal.isVisible = detail.episodes.isNotEmpty()
         binding.playerEpisodeTotal.text = getString(R.string.video_episode_total, detail.episodes.size)
-        renderSkipRow(detail)
         binding.videoTitle.text = detail.title
         binding.fullScreenVideoTitle.text = detail.title
-        renderEpisodeSelection()
         // 概览行只写会变的信息：更新进度。类型、地区与集数交给标签行和资料表，避免三处重复。
         binding.meta.text = detail.updateMsg
             ?.takeIf(String::isNotBlank)
@@ -513,12 +499,10 @@ class VideoPlayerActivity : AppCompatActivity() {
         renderDetailFacts(detail)
         binding.credits.isVisible = false
         binding.intro.setSynopsis(detail.introduce.orEmpty())
-        binding.favoriteButton.setText(
-            if (AppGraph.catalogRepository.isFavorite(detail.mediaKey)) R.string.video_favorited else R.string.video_favorite,
-        )
+        renderFavorite(AppGraph.catalogRepository.isFavorite(detail.mediaKey))
         binding.favoriteButton.setOnClickListener {
             val isFavorite = AppGraph.catalogRepository.toggleFavorite(detail)
-            binding.favoriteButton.setText(if (isFavorite) R.string.video_favorited else R.string.video_favorite)
+            renderFavorite(isFavorite)
             Toast.makeText(
                 this,
                 if (isFavorite) R.string.video_favorite_added else R.string.video_favorite_removed,
@@ -551,6 +535,13 @@ class VideoPlayerActivity : AppCompatActivity() {
         commentAdapter.submitList(comments)
         binding.downloadButton.isVisible = !playbackController.isOffline
         binding.favoriteButton.isVisible = !playbackController.isOffline
+        renderDetailState(DetailState.Content)
+        renderEpisodeSelection()
+    }
+
+    private fun renderFavorite(isFavorite: Boolean) {
+        binding.favoriteButton.setText(if (isFavorite) R.string.video_favorited else R.string.video_favorite)
+        binding.favoriteButton.setIconResource(if (isFavorite) R.drawable.ic_favorite else R.drawable.ic_heart)
     }
 
     /** 题材标签：类型 + cidMapper 解析出的题材，横向排布，超出宽度由父布局裁切。 */
@@ -599,29 +590,26 @@ class VideoPlayerActivity : AppCompatActivity() {
         container.isVisible = facts.isNotEmpty()
     }
 
-    /**
-     * 进入详情页时先显示与真实版式同构的骨架，而不是空标题 + 转圈。
-     *
-     * 骨架占住标题、简介、标签和选集格的位置，内容到位后整体淡出；
-     * 这样加载中和加载完成的版式一致，不会出现「先看到一堆空标题再跳一下」。
-     */
-    private fun showDetailSkeleton() {
-        val skeleton = binding.detailSkeleton
-        if (skeleton.isVisible) return
-        skeleton.alpha = 0f
-        skeleton.isVisible = true
-        skeleton.animate().alpha(1f).setDuration(SKELETON_FADE_MS).start()
-        // 占位块本身不冒泡点击，避免用户在骨架期误触下方的空区块。
-        skeleton.setOnClickListener(null)
-    }
-
-    /** 内容到位后淡出骨架；动画结束后再隐藏，避免淡出过程中遮挡刚渲染好的内容。 */
-    private fun hideDetailSkeleton() {
-        val skeleton = binding.detailSkeleton
-        if (!skeleton.isVisible) return
-        skeleton.animate().alpha(0f).setDuration(SKELETON_FADE_MS).withEndAction {
-            skeleton.isVisible = false
-        }.start()
+    private fun renderDetailState(state: DetailState) {
+        detailState = state
+        val configMissing = state == DetailState.MissingAnimeConfig
+        binding.contentScroll.isVisible = state == DetailState.Content
+        binding.detailSkeleton.root.isVisible = state == DetailState.Loading
+        binding.detailErrorMessage.setText(
+            if (configMissing) R.string.anime_source_missing else R.string.video_detail_load_failed,
+        )
+        binding.detailRecoveryButton.setText(
+            if (configMissing) R.string.anime_source_picker else R.string.navigation_retry,
+        )
+        binding.detailError.isVisible = configMissing || state == DetailState.Failed
+        binding.animePlaybackSource.isVisible =
+            state == DetailState.Content && offlineDownloadId == null && detail?.mediaKey?.isAnimeKey() == true
+        if (state == DetailState.Loading) {
+            binding.contentScroll.scrollTo(0, 0)
+            binding.playerEpisodeTotal.isVisible = false
+            binding.videoTitle.text = null
+            binding.fullScreenVideoTitle.text = null
+        }
     }
 
     private fun loadEpisodePlayback(
@@ -676,9 +664,6 @@ class VideoPlayerActivity : AppCompatActivity() {
         when (result) {
             is EpisodeSwitchResult.Switched -> {
                 syncFromActivePlaybackSession()
-                // 切集后副标题要跟着换：跳过时间是按 mediaKey 存的，
-                // 不同剧的值不同，不重绘会一直显示上一部的「片头 / 片尾」。
-                renderSkipRow(detail)
                 if (!playbackController.hasOverlayOwner) attachPlayerToCurrentSurface()
             }
             EpisodeSwitchResult.Failed -> {
@@ -726,10 +711,9 @@ class VideoPlayerActivity : AppCompatActivity() {
             }
         }
         val message = when {
-            !mediaKey.isAnimeKey() || !ownsPlaybackSelection() ||
+            detailState != DetailState.Content || !mediaKey.isAnimeKey() || !ownsPlaybackSelection() ||
                 playbackController.isLoading || restorePipLayout != null -> null
-            animeDetailConfigMissing || failure?.configMissing == true -> R.string.anime_source_missing
-            animeDetailFailed -> R.string.anime_detail_retry
+            failure?.configMissing == true -> R.string.anime_source_missing
             failure?.noSource == true && failure.sourceId == null -> R.string.anime_no_playable_sources
             failure?.sourceId != null && !activeError && playbackController.activeSession?.episode?.episodeKey ==
                 failure.episode.episodeKey -> null
@@ -745,14 +729,10 @@ class VideoPlayerActivity : AppCompatActivity() {
         val mediaKey = intent.getStringExtra(EXTRA_MEDIA_KEY).orEmpty()
         if (!mediaKey.isAnimeKey()) return
         val failure = playbackController.animePlaybackFailure
-        if (animeDetailConfigMissing || failure?.configMissing == true ||
+        if (failure?.configMissing == true ||
             (failure?.noSource == true && failure.sourceId == null)
         ) {
             selectAnimeSource()
-            return
-        }
-        if (animeDetailFailed) {
-            loadDetail(mediaKey)
             return
         }
         val currentDetail = detail ?: return
@@ -789,7 +769,7 @@ class VideoPlayerActivity : AppCompatActivity() {
             },
             onUpdated = {
                 if (!ownsPlaybackSelection() || intent.getStringExtra(EXTRA_MEDIA_KEY) != mediaKey) return@AnimePlaybackSourceSheet
-                if (animeDetailConfigMissing) loadDetail(mediaKey) else renderAnimePlaybackRetry()
+                if (detailState == DetailState.MissingAnimeConfig) loadDetail(mediaKey) else renderAnimePlaybackRetry()
                 sourceSheet?.load(detail, sourceSelectionEpisode())
             },
             onDismissed = { sourceSheet = null },
@@ -838,24 +818,23 @@ class VideoPlayerActivity : AppCompatActivity() {
         // 标记能力只取决于「同一集 + 有真实时长与进度」，不复用 canSeek。
         // canSeek 为进度条拖拽设计，额外包含 !isLoading 与 engine.isReady；
         // 播放中短暂加载时它为 false，但时长与位置都已有效。
+        val episode = playbackController.activeSession?.takeIf { it.detail.mediaKey == series.mediaKey }?.episode
+        val durationMs = if (episode != null && !playbackController.hasPlaybackError) playbackController.durationMs else 0L
         val canMark = SeriesSkipMarkers.canMark(
-            sameEpisode = playbackController.activeSession?.detail?.mediaKey == series.mediaKey,
+            sameEpisode = episode != null,
             hasPlaybackError = playbackController.hasPlaybackError,
             positionMs = playbackController.currentPositionMs,
-            durationMs = playbackController.durationMs,
+            durationMs = durationMs,
         )
         val markers = if (canMark) {
-            SeriesSkipMarkers.fromPlayback(playbackController.currentPositionMs, playbackController.durationMs)
+            SeriesSkipMarkers.fromPlayback(playbackController.currentPositionMs, durationMs)
         } else SeriesSkipMarkers()
         seriesSkipSheet?.dismiss()
         seriesSkipSheet = SeriesAutoSkipSheet.show(
             this, autoSkipPreferenceStore.getSeriesTimes(series.mediaKey), markers,
-            // 时间轴比例要真实总时长；拿不到（未就绪 / 离线）时传 0，弹窗会切到空态提示。
-            totalSeconds = playbackController.durationMs / 1_000L,
+            episode = episode,
+            durationMs = durationMs,
         ) { autoSkipPreferenceStore.setSeriesTimes(series.mediaKey, it) }
-        // 保存后立刻回写副标题：弹窗里刚改的值要在播放页看得见，
-        // 否则用户会以为没保存。时间轴本身属于弹窗，由 SeriesAutoSkipSheet 自己渲染。
-        renderSkipRow(series)
     }
 
     private fun showSleepTimer() {
@@ -879,22 +858,6 @@ class VideoPlayerActivity : AppCompatActivity() {
         val show = playbackController.showNextEpisodeHint
         binding.nextEpisodeHint.isVisible = show
         binding.miniNextEpisodeHint.isVisible = show
-    }
-
-    /**
-     * 「自动跳过片头片尾」那一行：开关状态与副标题都要跟当前剧集同步。
-     *
-     * 副标题必须显示真实数值，而不是固定提示——用户调完跳过时间回到播放页，
-     * 要看得到「片头 01:30 · 片尾 01:30」。单集没有「本剧」可设，
-     * 该行由 [renderDetail] 里 `episodes.size > 1` 整体隐藏，这里只管有值的剧集。
-     */
-    private fun renderSkipRow(detail: VideoDetail?) {
-        binding.seriesSkipSettingsButton.isVisible = (detail?.episodes?.size ?: 0) > 1
-        binding.autoSkipIntroOutroSwitch.isChecked = autoSkipPreferenceStore.isEnabled()
-        binding.autoSkipIntroOutroHint.text = detail
-            ?.takeIf { it.episodes.size > 1 }
-            ?.let { SeriesSkipLabels.summary(this, autoSkipPreferenceStore.getSeriesTimes(it.mediaKey)) }
-            ?: getString(R.string.auto_skip_intro_outro_hint)
     }
 
     private fun attachPlayerToCurrentSurface() {
@@ -938,7 +901,7 @@ class VideoPlayerActivity : AppCompatActivity() {
         binding.playerTopBar.isVisible = !enabled
         ViewCompat.requestApplyInsets(binding.pageContent)
         updateFullScreenTitleBar()
-        binding.contentScroll.isVisible = !enabled && !isInAppMiniPlayerVisible
+        binding.detailBody.isVisible = !enabled && !isInAppMiniPlayerVisible
         (binding.playerContainer.layoutParams as LinearLayout.LayoutParams).apply {
             height = if (enabled) 0 else normalPlayerHeight()
             weight = if (enabled) 1f else 0f
@@ -1027,7 +990,7 @@ class VideoPlayerActivity : AppCompatActivity() {
         resetFullscreenLock()
         val hiddenViews = listOf(
             binding.playerTopBar,
-            binding.contentScroll,
+            binding.detailBody,
             binding.fullScreenTitleBar,
             binding.inAppMiniPlayer,
         )
@@ -1177,7 +1140,7 @@ class VideoPlayerActivity : AppCompatActivity() {
         resetFullscreenLock()
         isInAppMiniPlayerVisible = true
         binding.inAppMiniPlayer.isVisible = true
-        binding.contentScroll.isVisible = false
+        binding.detailBody.isVisible = false
         binding.playerContainer.isVisible = false
         playbackController.attach(binding.inAppMiniPlayerView)
         updateInAppMiniPlayPauseButton()
@@ -1205,7 +1168,7 @@ class VideoPlayerActivity : AppCompatActivity() {
         if (session != null) {
             val sessionDetail = session.detail
             if (session.offlineDownloadId != null) intent.putExtra(EXTRA_DOWNLOAD_ID, session.offlineDownloadId)
-            if (detail != sessionDetail) {
+            if (detail != sessionDetail && (offlineDownloadId != null || detailJob?.isActive != true)) {
                 detail = sessionDetail
                 renderDetail(sessionDetail)
             }
@@ -1218,6 +1181,7 @@ class VideoPlayerActivity : AppCompatActivity() {
         val currentDetail = detail ?: return
         val session = playbackController.activeSession?.takeIf { it.detail.mediaKey == currentDetail.mediaKey }
         val ownsEpisodeSelection = playbackController.requestedMediaKey == currentDetail.mediaKey
+        val previousEpisodeKey = selectedEpisode?.episodeKey
         selectedEpisode = playbackController.pendingEpisode
             ?.takeIf { ownsEpisodeSelection }
             ?: session?.episode
@@ -1225,15 +1189,15 @@ class VideoPlayerActivity : AppCompatActivity() {
         val downloadedEpisodeKeys = if (playbackController.isOffline) {
             AppGraph.downloadRepository.completed(currentDetail.mediaKey).mapTo(mutableSetOf()) { it.metadata!!.episode.episodeKey }
         } else null
-        applyEpisodeLayout(currentDetail)
+        episodeAdapter.setTitled(currentDetail.hasTitledEpisodes)
+        episodeAdapter.setSelectionEnabled(!playbackController.isLoading)
         episodeAdapter.submitList(
             currentDetail.episodes,
             selectedEpisode,
-            enabled = !playbackController.isLoading,
             downloadedEpisodeKeys = downloadedEpisodeKeys,
         )
         renderEpisodeStatus(currentDetail, downloadedEpisodeKeys)
-        centerEpisodeRail()
+        if (selectedEpisode?.episodeKey != previousEpisodeKey) centerEpisodeRail()
         val title = PlayerEpisodePresentation.title(currentDetail, selectedEpisode, getString(R.string.player_episode_title))
         binding.videoTitle.text = title
         binding.fullScreenVideoTitle.text = title
@@ -1246,6 +1210,13 @@ class VideoPlayerActivity : AppCompatActivity() {
      * 这里再写一遍就是同一事实说两次。
      */
     private fun renderEpisodeStatus(currentDetail: VideoDetail, downloadedKeys: Set<String>?) {
+        val loading = playbackController.isLoading
+        binding.episodeAllButton.isEnabled = !loading
+        if (loading) {
+            binding.episodeDownloadSummary.setText(R.string.video_stream_loading)
+            binding.episodeAllButton.contentDescription = getString(R.string.video_stream_loading)
+            return
+        }
         val downloaded = downloadedKeys?.count { key -> currentDetail.episodes.any { it.episodeKey == key } } ?: 0
         binding.episodeDownloadSummary.text = getString(
             R.string.episode_download_summary,
@@ -1260,7 +1231,7 @@ class VideoPlayerActivity : AppCompatActivity() {
 
     private fun showEpisodePicker() {
         val currentDetail = detail ?: return
-        if (currentDetail.episodes.isEmpty()) return
+        if (currentDetail.episodes.isEmpty() || playbackController.isLoading) return
         val downloaded = if (playbackController.isOffline) {
             AppGraph.downloadRepository.completed(currentDetail.mediaKey)
                 .mapNotNullTo(mutableSetOf()) { it.metadata?.episode?.episodeKey }
@@ -1268,7 +1239,13 @@ class VideoPlayerActivity : AppCompatActivity() {
             emptySet()
         }
         EpisodePickerSheet.show(this, currentDetail, selectedEpisode, downloaded) { episode ->
-            loadEpisodePlayback(currentDetail, episode)
+            if (playbackController.isLoading) {
+                Toast.makeText(this, R.string.video_stream_loading, Toast.LENGTH_SHORT).show()
+                false
+            } else {
+                selectEpisode(currentDetail, episode)
+                true
+            }
         }
     }
 
@@ -1380,17 +1357,12 @@ class VideoPlayerActivity : AppCompatActivity() {
     /** Wide screens stay readable instead of stretching the synopsis to the full window. */
     private fun applyDetailContentWidth() {
         if (!isLargeScreen()) return
-        val column = binding.contentColumn
         val target = contentColumnWidthPx(binding.root.width)
-        // The column is the ScrollView's direct child, so its params are FrameLayout's.
-        (column.layoutParams as android.widget.FrameLayout.LayoutParams).apply {
-            if (width != target) {
-                width = target
-                column.layoutParams = this
-            }
-            if (gravity != android.view.Gravity.CENTER_HORIZONTAL) {
-                gravity = android.view.Gravity.CENTER_HORIZONTAL
-                column.layoutParams = this
+        for (column in listOf(binding.contentColumn, binding.detailSkeleton.root, binding.detailError)) {
+            val params = column.layoutParams as FrameLayout.LayoutParams
+            if (params.width != target) {
+                params.width = target
+                column.layoutParams = params
             }
         }
     }
@@ -1529,6 +1501,7 @@ class VideoPlayerActivity : AppCompatActivity() {
     }
 
     companion object {
+        private const val TAG = "VideoPlayerActivity"
         private const val EXTRA_MEDIA_KEY = "mediaKey"
         private const val EXTRA_DOWNLOAD_ID = "offlineDownloadId"
         private const val EXTRA_AUTO_PLAY_ANIME = "autoPlayAnime"
@@ -1539,8 +1512,6 @@ class VideoPlayerActivity : AppCompatActivity() {
         private const val DEFAULT_SYSTEM_BRIGHTNESS = 128
         private const val GESTURE_FEEDBACK_HIDE_DELAY_MS = 1_500L
 
-        /** 骨架淡入淡出时长：与 Material 的短过渡一致，不做循环闪烁。 */
-        private const val SKELETON_FADE_MS = 180L
         fun offlineIntent(context: Context, taskId: String, mediaKey: String): Intent =
             intent(context, mediaKey).putExtra(EXTRA_DOWNLOAD_ID, taskId)
 

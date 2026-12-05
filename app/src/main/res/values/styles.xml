@@ -114,17 +114,11 @@
         <item name="android:textStyle">bold</item>
     </style>
 
-    <!--
-      跳过时间弹窗里的「用当前进度标记」：无填充、细描边，落在每条设置的第二行。
-      单独建样式而不是直接用 Widget.MaterialComponents.Button.OutlinedButton：
-      后者和 EpisodeActionButton 同一条链，会把 insetTop/insetBottom 归零，
-      这里要 40dp 的可见高度靠 minHeight 撑，08px 的横向内边距由 padding 提供。
-    -->
     <style name="SeriesSkipMarkButton" parent="Widget.MaterialComponents.Button">
         <item name="android:insetTop">0dp</item>
         <item name="android:insetBottom">0dp</item>
         <item name="android:minWidth">0dp</item>
-        <item name="android:minHeight">@dimen/dp_40</item>
+        <item name="android:minHeight">@dimen/dp_48</item>
         <item name="android:stateListAnimator">@null</item>
         <item name="android:paddingStart">@dimen/dp_14</item>
         <item name="android:paddingEnd">@dimen/dp_14</item>

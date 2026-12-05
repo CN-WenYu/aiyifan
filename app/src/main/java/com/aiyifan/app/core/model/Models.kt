@@ -96,7 +96,7 @@ data class VideoDetail(
      * 剧集是否带可用标题。
      *
      * 番剧源自 Bangumi，episodeTitle 形如「1 · 初次相遇」；tripdata 的影视与短剧只给
-     * 「01」「02」这样的序号。选集形态据此分叉：有标题用单列，只有序号用网格。
+     * 「01」「02」这样的序号。选集界面用这一属性分配标题的空间。
      */
     val hasTitledEpisodes: Boolean
         get() = episodes.any { EpisodeTitles.hasTitle(it.episodeTitle) }

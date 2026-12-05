@@ -95,6 +95,8 @@
     <dimen name="episode_card_max_width">148dp</dimen>
     <!-- 选集轨左右内边距：写在 RecyclerView 上，卡片自身不再加水平 margin。 -->
     <dimen name="episode_rail_padding">16dp</dimen>
+    <dimen name="horizontal_fade_left">16dp</dimen>
+    <dimen name="horizontal_fade_right">22dp</dimen>
     <!--
       选集轨的负外边距：contentColumn 已有 16dp 水平内边距，轨道用它把自己撑回两沿，
       首卡片左缘才和上方标题对齐（预览的 margin-inline: -16px）。
@@ -106,22 +108,16 @@
     <!-- 跳过时间弹窗的时间轴：轨道 10dp 高、5dp 圆角（预览 .track），下方标签小一号 -->
     <dimen name="series_skip_track_height">10dp</dimen>
     <dimen name="series_skip_track_radius">5dp</dimen>
-    <dimen name="series_skip_track_label_spacing">7dp</dimen>
     <!-- 时间轴区块与上方说明的间距（预览 .timeline margin-top: 16px） -->
-    <dimen name="series_skip_timeline_spacing">16dp</dimen>
     <!-- 时间轴与下方设置项之间的分组间距（预览 .timeline margin-bottom: 22px） -->
-    <dimen name="series_skip_timeline_gap">22dp</dimen>
     <!-- 单条设置项的上下内边距（预览 .set-row padding: 18px 0），让读数与操作各自成行 -->
-    <dimen name="series_skip_row_padding">18dp</dimen>
     <!--
       跳过时间弹窗的手动调整按钮：无描边、无背景，热区必须靠 padding 撑住。
       视觉位置用与 padding 等值的负 margin 拉回，否则文字会比正文和输入框右缩一个 padding。
       两个值必须同步改（见 conventions/ui-workflow.md 第六节）。
     -->
-    <dimen name="series_skip_manual_padding">12dp</dimen>
-    <dimen name="series_skip_manual_negative_margin">-12dp</dimen>
     <!-- 跳过时间输入框：预览里 44dp 高、1dp outline 描边、9dp 圆角，单位后缀贴右内缘 -->
-    <dimen name="series_skip_field_height">44dp</dimen>
+    <dimen name="series_skip_field_height">48dp</dimen>
     <dimen name="series_skip_field_radius">9dp</dimen>
     <dimen name="series_skip_field_unit_inset">12dp</dimen>
     <!-- 单列选集行：行高不随内容塌陷，集号列固定宽度保证纵向对齐 -->
@@ -133,7 +129,6 @@
     <!-- 详情骨架：占位块的宽度沿用间距阶梯，保证与真实标题/资料行的宽度接近 -->
     <dimen name="skeleton_title_width">180dp</dimen>
     <dimen name="skeleton_line_width">220dp</dimen>
-    <dimen name="skeleton_short_width">250dp</dimen>
 
     <!-- 平板：主内容最大宽度，避免条目在大屏上被过度拉伸 -->
     <dimen name="content_max_width">960dp</dimen>

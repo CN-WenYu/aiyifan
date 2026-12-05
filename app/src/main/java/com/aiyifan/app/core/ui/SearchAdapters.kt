@@ -102,7 +102,11 @@ class SearchResultAdapter(
         private val onClick: (VideoSummary) -> Unit,
         private val onPlayClick: (VideoSummary) -> Unit,
     ) : RecyclerView.ViewHolder(binding.root) {
+        private var boundMediaKey: String? = null
+
         fun bind(item: VideoSummary, detail: VideoDetail?) {
+            if (boundMediaKey != item.mediaKey) binding.episodePreviewScroll.scrollTo(0, 0)
+            boundMediaKey = item.mediaKey
             val presentation = SearchResultPresentation.from(item, detail)
 
             binding.title.text = item.title

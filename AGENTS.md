@@ -38,6 +38,7 @@ fun `resolver falls back to default config when country file is missing`()
 - 设计基准须以可执行数值落到被跟踪的目录，不得只存在于被忽略的临时目录；
 - 界面变更只有拿到设备截图才算完成，编译或单测通过不能替代视觉验收。
 - 无边框 / 无背景的按钮对齐以图标或文字的视觉边缘为准，不以热区边缘为准；热区用 padding 保住，视觉位置用等值负 margin 拉回，禁止用 transform 位移。
+- 新增或修改横向滚动标签、筛选条、列表及表格时，按 [横向滚动与边缘渐隐](conventions/ui-workflow.md#七横向滚动与边缘渐隐) 复用共享实现和验收标准。
 
 ## 提交与 Pull Request
 

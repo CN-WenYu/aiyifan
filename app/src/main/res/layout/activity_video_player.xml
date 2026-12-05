@@ -55,231 +55,176 @@
                 android:textSize="12sp" android:visibility="gone" />
         </FrameLayout>
 
-        <ScrollView android:id="@+id/contentScroll" android:layout_width="match_parent" android:layout_height="@dimen/dp_0" android:layout_weight="1">
+        <FrameLayout
+            android:id="@+id/detailBody"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1">
 
-            <LinearLayout android:id="@+id/contentColumn" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:paddingHorizontal="@dimen/dp_16" android:paddingTop="@dimen/dp_14" android:paddingBottom="@dimen/dp_24">
+            <include android:id="@+id/detailSkeleton" layout="@layout/view_video_detail_skeleton" />
 
-                <!--
-  详情骨架：结构与真实内容一一对应（标题 / 元信息 / 简介 / 标签 / 资料行 / 选集格），
-  加载中先占住同样的版面，内容到位后整体淡出，避免「先闪一堆空标题、再跳成别的样子」。
--->
-<LinearLayout android:id="@+id/detailSkeleton" android:layout_width="match_parent" android:layout_height="wrap_content"
-    android:orientation="vertical" android:visibility="gone" android:accessibilityLiveRegion="polite">
+            <LinearLayout
+                android:id="@+id/detailError"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_gravity="center"
+                android:gravity="center"
+                android:orientation="vertical"
+                android:paddingHorizontal="@dimen/dp_16"
+                android:visibility="gone">
 
-    <View android:layout_width="@dimen/skeleton_title_width" android:layout_height="@dimen/dp_22" android:background="@drawable/bg_loading_block" />
-
-    <View android:layout_width="@dimen/skeleton_line_width" android:layout_height="@dimen/dp_12" android:layout_marginTop="@dimen/dp_10" android:background="@drawable/bg_loading_block" />
-
-    <View android:layout_width="@dimen/skeleton_short_width" android:layout_height="@dimen/dp_12" android:layout_marginTop="@dimen/dp_10" android:background="@drawable/bg_loading_block" />
-
-    <View android:layout_width="match_parent" android:layout_height="@dimen/dp_12" android:layout_marginTop="@dimen/dp_16" android:background="@drawable/bg_loading_block" />
-
-    <View android:layout_width="@dimen/skeleton_short_width" android:layout_height="@dimen/dp_12" android:layout_marginTop="@dimen/dp_6" android:background="@drawable/bg_loading_block" />
-
-    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="@dimen/dp_16" android:orientation="horizontal">
-        <View android:layout_width="@dimen/dp_44" android:layout_height="@dimen/dp_24" android:background="@drawable/bg_loading_block" />
-        <View android:layout_width="@dimen/dp_32" android:layout_height="@dimen/dp_24" android:layout_marginStart="@dimen/dp_8" android:background="@drawable/bg_loading_block" />
-        <View android:layout_width="@dimen/dp_32" android:layout_height="@dimen/dp_24" android:layout_marginStart="@dimen/dp_8" android:background="@drawable/bg_loading_block" />
-    </LinearLayout>
-
-    <View android:layout_width="match_parent" android:layout_height="@dimen/dp_14" android:layout_marginTop="@dimen/dp_16" android:background="@drawable/bg_loading_block" />
-    <View android:layout_width="match_parent" android:layout_height="@dimen/dp_14" android:layout_marginTop="@dimen/dp_8" android:background="@drawable/bg_loading_block" />
-    <View android:layout_width="match_parent" android:layout_height="@dimen/dp_14" android:layout_marginTop="@dimen/dp_8" android:background="@drawable/bg_loading_block" />
-
-    <View android:layout_width="@dimen/dp_96" android:layout_height="@dimen/dp_14" android:layout_marginTop="@dimen/dp_16" android:background="@drawable/bg_loading_block" />
-
-    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="@dimen/dp_12" android:orientation="horizontal">
-        <View android:layout_width="@dimen/dp_0" android:layout_height="@dimen/episode_cell_height" android:layout_weight="1" android:background="@drawable/bg_loading_block" />
-        <View android:layout_width="@dimen/dp_0" android:layout_height="@dimen/episode_cell_height" android:layout_marginStart="@dimen/dp_8" android:layout_weight="1" android:background="@drawable/bg_loading_block" />
-        <View android:layout_width="@dimen/dp_0" android:layout_height="@dimen/episode_cell_height" android:layout_marginStart="@dimen/dp_8" android:layout_weight="1" android:background="@drawable/bg_loading_block" />
-        <View android:layout_width="@dimen/dp_0" android:layout_height="@dimen/episode_cell_height" android:layout_marginStart="@dimen/dp_8" android:layout_weight="1" android:background="@drawable/bg_loading_block" />
-        <View android:layout_width="@dimen/dp_0" android:layout_height="@dimen/episode_cell_height" android:layout_marginStart="@dimen/dp_8" android:layout_weight="1" android:background="@drawable/bg_loading_block" />
-    </LinearLayout>
-
-    <TextView android:id="@+id/skeletonHint" android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:layout_marginTop="@dimen/dp_16" android:text="@string/video_loading"
-        android:textColor="@color/text_secondary" android:textSize="@dimen/sp_12" />
-</LinearLayout>
-
-                <TextView android:id="@+id/title" android:layout_width="match_parent" android:layout_height="wrap_content" android:lineSpacingExtra="@dimen/dp_2" android:textColor="@color/text_primary" android:textSize="@dimen/sp_20" android:textStyle="bold" />
-
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/anime_playback_source"
-                    style="@style/Widget.MaterialComponents.Button.TextButton"
+                <TextView
+                    android:id="@+id/detailErrorMessage"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="@dimen/dp_8"
-                    android:ellipsize="end"
-                    android:gravity="start|center_vertical"
-                    android:minHeight="48dp"
-                    android:maxLines="1"
-                    android:text="@string/anime_source_picker"
-                    android:textAllCaps="false"
+                    android:accessibilityLiveRegion="polite"
+                    android:gravity="center"
+                    android:text="@string/video_detail_load_failed"
                     android:textColor="@color/text_primary"
-                    android:visibility="gone"
-                    app:backgroundTint="@color/field_bg"
-                    app:cornerRadius="12dp"
-                    app:icon="@drawable/ic_swap_horiz"
-                    app:iconGravity="end"
-                    app:iconTint="@color/text_primary" />
+                    android:textSize="@dimen/sp_16" />
 
-                <TextView android:id="@+id/meta" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="@dimen/dp_6" android:textColor="@color/text_secondary" android:textSize="@dimen/sp_12" />
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/detailRecoveryButton"
+                    style="@style/Widget.MaterialComponents.Button.OutlinedButton"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="@dimen/dp_8"
+                    android:minHeight="@dimen/dp_48"
+                    android:text="@string/navigation_retry"
+                    android:textColor="@color/accent_text"
+                    app:strokeColor="@color/outline" />
+            </LinearLayout>
 
-                <!-- 题材标签：由 cidMapper 解析，代码逐枚 inflate -->
-                <LinearLayout android:id="@+id/detailTags" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="@dimen/dp_8" android:orientation="horizontal" android:visibility="gone" />
+            <ScrollView android:id="@+id/contentScroll" android:layout_width="match_parent" android:layout_height="match_parent" android:visibility="gone">
 
-                <TextView android:id="@+id/credits" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="@dimen/dp_6" android:textColor="@color/text_secondary" android:textSize="@dimen/sp_13" />
+                <LinearLayout android:id="@+id/contentColumn" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_gravity="center_horizontal" android:clipToPadding="false" android:orientation="vertical" android:paddingHorizontal="@dimen/dp_16" android:paddingTop="@dimen/dp_14" android:paddingBottom="@dimen/dp_24">
 
-                <com.aiyifan.app.feature.video.ExpandableSynopsisView android:id="@+id/intro" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="@dimen/dp_8" />
+                    <TextView android:id="@+id/title" android:layout_width="match_parent" android:layout_height="wrap_content" android:lineSpacingExtra="@dimen/dp_2" android:textColor="@color/text_primary" android:textSize="@dimen/sp_20" android:textStyle="bold" />
 
-                <!-- 资料表：地区 / 语言 / 评分 / 集数 / 播放 / 更新 等，缺字段不渲染 -->
-                <LinearLayout android:id="@+id/detailFacts" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="@dimen/dp_12" android:orientation="vertical" android:visibility="gone" />
-
-                <LinearLayout android:layout_width="match_parent" android:layout_height="@dimen/dp_44" android:layout_marginTop="@dimen/dp_16" android:gravity="center_vertical" android:orientation="horizontal">
-
-                    <!--
-                      三个动作按钮：图标 + 文字。样式统一走 EpisodeActionButton：
-                      MaterialButton 的 TextButton 家族会把 iconSize 归零，图标就渲染不出来，
-                      所以从 Button 基底重开一条只有我们需要的属性的 style（见 styles.xml）。
-                      收藏 / 分享：chip 底 + outline 描边；下载：品牌橙填充，唯一的强调动作。
-                    -->
                     <com.google.android.material.button.MaterialButton
-                        android:id="@+id/favoriteButton"
-                        style="@style/EpisodeActionButton"
-                        android:layout_width="@dimen/dp_0" android:layout_height="@dimen/dp_44"
-                        android:layout_weight="1" android:text="@string/hardcoded_text_025"
-                        android:textColor="@color/text_primary" app:icon="@drawable/ic_heart"
+                        android:id="@+id/anime_playback_source"
+                        style="@style/Widget.MaterialComponents.Button.TextButton"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/dp_8"
+                        android:ellipsize="end"
+                        android:gravity="start|center_vertical"
+                        android:minHeight="48dp"
+                        android:maxLines="1"
+                        android:text="@string/anime_source_picker"
+                        android:textAllCaps="false"
+                        android:textColor="@color/text_primary"
+                        android:visibility="gone"
+                        app:backgroundTint="@color/field_bg"
+                        app:cornerRadius="12dp"
+                        app:icon="@drawable/ic_swap_horiz"
+                        app:iconGravity="end"
                         app:iconTint="@color/text_primary" />
 
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/shareButton"
-                        style="@style/EpisodeActionButton"
-                        android:layout_width="@dimen/dp_0" android:layout_height="@dimen/dp_44"
-                        android:layout_marginStart="@dimen/dp_8" android:layout_weight="1"
-                        android:text="@string/hardcoded_text_026" android:textColor="@color/text_primary"
-                        app:icon="@drawable/ic_share" app:iconTint="@color/text_primary" />
+                    <TextView android:id="@+id/meta" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="@dimen/dp_6" android:textColor="@color/text_secondary" android:textSize="@dimen/sp_12" />
 
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/downloadButton"
-                        style="@style/EpisodeActionButton.Primary"
-                        android:layout_width="@dimen/dp_0" android:layout_height="@dimen/dp_44"
-                        android:layout_marginStart="@dimen/dp_8" android:layout_weight="1"
-                        android:text="@string/download_action" android:textColor="@color/download_primary_label"
-                        app:icon="@drawable/ic_download" app:iconTint="@color/download_primary_label" />
-                </LinearLayout>
+                    <!-- 题材标签：由 cidMapper 解析，代码逐枚 inflate -->
+                    <LinearLayout android:id="@+id/detailTags" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="@dimen/dp_8" android:orientation="horizontal" android:visibility="gone" />
 
-                <!--
-                  跳过设置：两行等宽对齐的列表项，而不是一个裸 SwitchCompat + 一个裸 TextButton。
-                  - 开关行：文字 0dp + weight=1，允许收缩换行；开关固定 44×26，不参与挤压。
-                  - 跳过时间行：整行可点（箭头提示可进入），不再被裁成半截。
-                -->
-                <LinearLayout android:layout_width="match_parent" android:layout_height="@dimen/dp_56"
-                    android:background="?attr/selectableItemBackground" android:gravity="center_vertical"
-                    android:orientation="horizontal">
+                    <TextView android:id="@+id/credits" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="@dimen/dp_6" android:textColor="@color/text_secondary" android:textSize="@dimen/sp_13" />
 
-                    <LinearLayout android:layout_width="@dimen/dp_0" android:layout_height="wrap_content"
-                        android:layout_weight="1" android:orientation="vertical">
+                    <com.aiyifan.app.feature.video.ExpandableSynopsisView android:id="@+id/intro" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="@dimen/dp_8" />
 
-                        <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
-                            android:text="@string/auto_skip_intro_outro" android:textColor="@color/text_primary"
-                            android:textSize="@dimen/sp_14" />
+                    <!-- 资料表：地区 / 语言 / 评分 / 集数 / 播放 / 更新 等，缺字段不渲染 -->
+                    <LinearLayout android:id="@+id/detailFacts" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="@dimen/dp_12" android:orientation="vertical" android:visibility="gone" />
 
-                        <TextView android:id="@+id/autoSkipIntroOutroHint" android:layout_width="match_parent"
-                            android:layout_height="wrap_content" android:layout_marginTop="@dimen/dp_2"
-                            android:textColor="@color/text_secondary" android:textSize="@dimen/sp_11" />
+                    <LinearLayout android:layout_width="match_parent" android:layout_height="@dimen/dp_44" android:layout_marginTop="@dimen/dp_16" android:gravity="center_vertical" android:orientation="horizontal">
+
+                        <!--
+                          三个动作按钮：图标 + 文字。样式统一走 EpisodeActionButton：
+                          MaterialButton 的 TextButton 家族会把 iconSize 归零，图标就渲染不出来，
+                          所以从 Button 基底重开一条只有我们需要的属性的 style（见 styles.xml）。
+                          收藏 / 分享：chip 底 + outline 描边；下载：品牌橙填充，唯一的强调动作。
+                        -->
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/favoriteButton"
+                            style="@style/EpisodeActionButton"
+                            android:layout_width="@dimen/dp_0" android:layout_height="@dimen/dp_44"
+                            android:layout_weight="1" android:text="@string/hardcoded_text_025"
+                            android:textColor="@color/text_primary" app:icon="@drawable/ic_heart"
+                            app:iconTint="@color/text_primary" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/shareButton"
+                            style="@style/EpisodeActionButton"
+                            android:layout_width="@dimen/dp_0" android:layout_height="@dimen/dp_44"
+                            android:layout_marginStart="@dimen/dp_8" android:layout_weight="1"
+                            android:text="@string/hardcoded_text_026" android:textColor="@color/text_primary"
+                            app:icon="@drawable/ic_share" app:iconTint="@color/text_primary" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/downloadButton"
+                            style="@style/EpisodeActionButton.Primary"
+                            android:layout_width="@dimen/dp_0" android:layout_height="@dimen/dp_44"
+                            android:layout_marginStart="@dimen/dp_8" android:layout_weight="1"
+                            android:text="@string/download_action" android:textColor="@color/download_primary_label"
+                            app:icon="@drawable/ic_download" app:iconTint="@color/download_primary_label" />
                     </LinearLayout>
 
-                    <com.google.android.material.switchmaterial.SwitchMaterial android:id="@+id/autoSkipIntroOutroSwitch"
-                        android:layout_width="wrap_content" android:layout_height="wrap_content"
-                        android:layout_marginStart="@dimen/dp_12" android:minHeight="@dimen/dp_48"
-                        android:contentDescription="@string/auto_skip_intro_outro" app:useMaterialThemeColors="false"
-                        app:thumbTint="@color/download_choice_tint" app:trackTint="@color/download_choice_tint" />
-                </LinearLayout>
+                    <View android:layout_width="match_parent" android:layout_height="@dimen/dp_1" android:layout_marginTop="@dimen/dp_16" android:background="@color/outline" />
 
-                <LinearLayout android:id="@+id/seriesSkipSettingsButton"
-                    android:layout_width="match_parent" android:layout_height="@dimen/dp_56"
-                    android:background="?attr/selectableItemBackground" android:clickable="true"
-                    android:focusable="true" android:gravity="center_vertical" android:orientation="horizontal"
-                    android:visibility="gone">
+                    <!--
+                      选集标题行：左侧标题，右侧是选集自己的状态（已下载 N/M）。
+                      更新进度已经在标题下的概览行出现过，这里不重复。
+                      右侧整行可点，打开全部集数弹窗；集数很多时横向轨要滑很久，
+                      需要一个能一次看全的出口。
+                    -->
+                    <LinearLayout android:layout_width="match_parent" android:layout_height="@dimen/dp_48"
+                        android:gravity="center_vertical" android:orientation="horizontal">
 
-                    <TextView android:layout_width="@dimen/dp_0" android:layout_height="wrap_content"
-                        android:layout_weight="1" android:text="@string/series_skip_title"
-                        android:textColor="@color/accent_text" android:textSize="@dimen/sp_14" />
+                        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                            android:text="@string/hardcoded_text_027" android:textColor="@color/text_primary"
+                            android:textSize="@dimen/sp_16" android:textStyle="bold" />
 
-                    <ImageView android:layout_width="@dimen/dp_16" android:layout_height="@dimen/dp_16"
-                        android:contentDescription="@null" android:importantForAccessibility="no"
-                        android:src="@drawable/ic_chevron_right" app:tint="@color/text_secondary" />
-                </LinearLayout>
+                        <LinearLayout android:id="@+id/episodeAllButton" android:layout_width="@dimen/dp_0"
+                            android:layout_height="match_parent" android:layout_weight="1"
+                            android:background="?attr/selectableItemBackground" android:clickable="true"
+                            android:focusable="true" android:gravity="center_vertical|end" android:orientation="horizontal">
 
-                <View android:layout_width="match_parent" android:layout_height="@dimen/dp_1" android:layout_marginTop="@dimen/dp_16" android:background="@color/outline" />
+                            <TextView android:id="@+id/episodeDownloadSummary"
+                                android:layout_width="wrap_content" android:layout_height="wrap_content"
+                                android:fontFeatureSettings="tnum" android:textColor="@color/text_secondary"
+                                android:textSize="@dimen/sp_12" />
 
-                <!--
-                  选集标题行：左侧标题，右侧是选集自己的状态（已下载 N/M）。
-                  更新进度已经在标题下的概览行出现过，这里不重复。
-                  右侧整行可点，打开全部集数弹窗；集数很多时横向轨要滑很久，
-                  需要一个能一次看全的出口。
-                -->
-                <LinearLayout android:layout_width="match_parent" android:layout_height="@dimen/dp_48"
-                    android:gravity="center_vertical" android:orientation="horizontal">
-
-                    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
-                        android:text="@string/hardcoded_text_027" android:textColor="@color/text_primary"
-                        android:textSize="@dimen/sp_16" android:textStyle="bold" />
-
-                    <LinearLayout android:id="@+id/episodeAllButton" android:layout_width="@dimen/dp_0"
-                        android:layout_height="match_parent" android:layout_weight="1"
-                        android:background="?attr/selectableItemBackground" android:clickable="true"
-                        android:focusable="true" android:gravity="center_vertical|end" android:orientation="horizontal">
-
-                        <TextView android:id="@+id/episodeDownloadSummary"
-                            android:layout_width="wrap_content" android:layout_height="wrap_content"
-                            android:fontFeatureSettings="tnum" android:textColor="@color/text_secondary"
-                            android:textSize="@dimen/sp_12" />
-
-                        <ImageView android:layout_width="@dimen/dp_16" android:layout_height="@dimen/dp_16"
-                            android:layout_marginStart="@dimen/dp_2" android:contentDescription="@null"
-                            android:importantForAccessibility="no" android:src="@drawable/ic_chevron_right"
-                            app:tint="@color/text_secondary" />
+                            <ImageView android:layout_width="@dimen/dp_16" android:layout_height="@dimen/dp_16"
+                                android:layout_marginStart="@dimen/dp_2" android:contentDescription="@null"
+                                android:importantForAccessibility="no" android:src="@drawable/ic_chevron_right"
+                                app:tint="@color/text_secondary" />
+                        </LinearLayout>
                     </LinearLayout>
+
+                    <!--
+                      选集轨：横向滚动，卡片宽度随内容自适应。
+                      放在 ScrollView 里，高度固定（卡片高度），不参与纵向回收。
+
+                      外层 FrameLayout 用负 16dp 外边距把自己撑回内容列两沿：contentColumn 自身有
+                      16dp 水平内边距，不抵消的话首卡片会比上方标题多缩进 16dp（预览的 margin-inline: -16px）。
+                    -->
+                    <FrameLayout android:layout_width="match_parent" android:layout_height="@dimen/episode_card_height"
+                        android:layout_marginHorizontal="@dimen/episode_rail_negative_margin">
+
+                        <com.aiyifan.app.core.ui.FadingHorizontalRecyclerView android:id="@+id/episodeRecycler"
+                            android:layout_width="match_parent" android:layout_height="match_parent"
+                            android:clipToPadding="false" android:orientation="horizontal"
+                            android:overScrollMode="never" />
+
+                    </FrameLayout>
+
+                    <TextView android:id="@+id/relatedTitle" android:layout_width="match_parent" android:layout_height="@dimen/dp_48" android:layout_marginTop="@dimen/dp_16" android:gravity="center_vertical" android:text="@string/hardcoded_text_028" android:textColor="@color/text_primary" android:textSize="@dimen/sp_16" android:textStyle="bold" />
+
+                    <androidx.recyclerview.widget.RecyclerView android:id="@+id/relatedRecycler" android:layout_width="match_parent" android:layout_height="wrap_content" android:nestedScrollingEnabled="false" />
+
+                    <TextView android:id="@+id/commentTitle" android:layout_width="match_parent" android:layout_height="@dimen/dp_48" android:layout_marginTop="@dimen/dp_16" android:gravity="center_vertical" android:text="@string/hardcoded_text_029" android:textColor="@color/text_primary" android:textSize="@dimen/sp_16" android:textStyle="bold" />
+
+                    <androidx.recyclerview.widget.RecyclerView android:id="@+id/commentRecycler" android:layout_width="match_parent" android:layout_height="wrap_content" android:nestedScrollingEnabled="false" />
                 </LinearLayout>
-
-                <!--
-                  选集轨：横向滚动，卡片宽度随内容自适应。
-                  放在 ScrollView 里，高度固定（卡片高度），不参与纵向回收。
-
-                  外层 FrameLayout 用负 16dp 外边距把自己撑回内容列两沿：contentColumn 自身有
-                  16dp 水平内边距，不抵消的话首卡片会比上方标题多缩进 16dp（预览的 margin-inline: -16px）。
-                  左右两张渐隐遮罩盖在轨道两端，对应预览的 mask-image 横向渐变，而不是硬裁切。
-                -->
-                <FrameLayout android:layout_width="match_parent" android:layout_height="@dimen/episode_card_height"
-                    android:layout_marginHorizontal="@dimen/episode_rail_negative_margin">
-
-                    <androidx.recyclerview.widget.RecyclerView android:id="@+id/episodeRecycler"
-                        android:layout_width="match_parent" android:layout_height="match_parent"
-                        android:clipToPadding="false" android:orientation="horizontal"
-                        android:overScrollMode="never" />
-
-                    <!-- 渐隐遮罩不吃触摸：点击要落到下面的卡片上 -->
-                    <View android:layout_width="@dimen/dp_16" android:layout_height="match_parent"
-                        android:layout_gravity="start" android:background="@drawable/bg_episode_rail_fade_start"
-                        android:clickable="false" android:focusable="false"
-                        android:importantForAccessibility="no" />
-
-                    <View android:layout_width="@dimen/dp_22" android:layout_height="match_parent"
-                        android:layout_gravity="end" android:background="@drawable/bg_episode_rail_fade_end"
-                        android:clickable="false" android:focusable="false"
-                        android:importantForAccessibility="no" />
-                </FrameLayout>
-
-                <TextView android:id="@+id/relatedTitle" android:layout_width="match_parent" android:layout_height="@dimen/dp_48" android:layout_marginTop="@dimen/dp_16" android:gravity="center_vertical" android:text="@string/hardcoded_text_028" android:textColor="@color/text_primary" android:textSize="@dimen/sp_16" android:textStyle="bold" />
-
-                <androidx.recyclerview.widget.RecyclerView android:id="@+id/relatedRecycler" android:layout_width="match_parent" android:layout_height="wrap_content" android:nestedScrollingEnabled="false" />
-
-                <TextView android:id="@+id/commentTitle" android:layout_width="match_parent" android:layout_height="@dimen/dp_48" android:layout_marginTop="@dimen/dp_16" android:gravity="center_vertical" android:text="@string/hardcoded_text_029" android:textColor="@color/text_primary" android:textSize="@dimen/sp_16" android:textStyle="bold" />
-
-                <androidx.recyclerview.widget.RecyclerView android:id="@+id/commentRecycler" android:layout_width="match_parent" android:layout_height="wrap_content" android:nestedScrollingEnabled="false" />
-            </LinearLayout>
-        </ScrollView>
+            </ScrollView>
+        </FrameLayout>
     </LinearLayout>
 
     <com.aiyifan.app.feature.video.ResizablePlayerLayout android:id="@+id/inAppMiniPlayer" android:layout_width="@dimen/dp_240" android:layout_height="@dimen/dp_135" android:layout_gravity="bottom|end" android:layout_margin="@dimen/dp_16" android:background="@drawable/bg_floating_player" android:visibility="gone">
