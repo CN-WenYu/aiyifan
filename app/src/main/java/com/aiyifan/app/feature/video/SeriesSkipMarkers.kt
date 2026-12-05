@@ -19,5 +19,21 @@ internal data class SeriesSkipMarkers(
             }
             return SeriesSkipMarkers(validSeconds(positionMs), validSeconds(durationMs - positionMs))
         }
+
+        /**
+         * 能否用当前进度标记片头 / 片尾。
+         *
+         * 只看「同一集 + 有真实时长 + 有播放进度」，刻意不依赖播放器的 isLoading / isReady：
+         * 那两个是给进度条拖拽用的（见 VideoPlayerController.canSeek），
+         * 播放中短暂缓冲或引擎刚就绪时它们为 false，但时长与位置其实都已可用。
+         * 之前两者绑在一起，导致播放中打开设置时时间轴和「标为…」按钮全灰。
+         */
+        fun canMark(
+            sameEpisode: Boolean,
+            hasPlaybackError: Boolean,
+            positionMs: Long,
+            durationMs: Long,
+        ): Boolean =
+            sameEpisode && !hasPlaybackError && durationMs > 0L && positionMs in 1L until durationMs
     }
 }

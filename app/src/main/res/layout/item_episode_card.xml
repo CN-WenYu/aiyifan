@@ -11,7 +11,7 @@
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="wrap_content"
     android:layout_height="@dimen/episode_card_height"
-    android:layout_marginEnd="@dimen/dp_8"
+    android:layout_marginEnd="@dimen/episode_card_gap"
     android:background="@drawable/bg_episode_card"
     android:focusable="true"
     android:gravity="center_vertical"
@@ -20,7 +20,8 @@
     <!--
       宽度上限不写 maxWidth：android:maxWidth 只对 TextView / ImageView 生效，
       放在 LinearLayout 上会被忽略，卡片就会随长标题一路撑到 282dp。
-      上下限由 BoundedWidthLinearLayout 实测后夹住（episode_card_min_width / max_width）。
+      上下限由 BoundedWidthLinearLayout 实测后夹住（episode_card_min_width / max_width），
+      上限按轨道可用宽折算成「一屏约 2.5 个」，平板不把卡片拉宽。
     -->
 
     <!--

@@ -5,7 +5,8 @@
 
     <LinearLayout
         android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:orientation="vertical" android:padding="24dp"
+        android:orientation="vertical" android:paddingStart="20dp" android:paddingTop="16dp"
+        android:paddingEnd="20dp" android:paddingBottom="12dp"
         android:focusableInTouchMode="true">
 
         <TextView android:id="@+id/title"
@@ -15,51 +16,164 @@
 
         <TextView
             android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:layout_marginTop="8dp" android:text="@string/series_skip_description"
+            android:layout_marginTop="7dp" android:text="@string/series_skip_description"
             android:textColor="@color/text_secondary" android:textSize="14sp" />
 
-        <LinearLayout
-            android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:layout_marginTop="8dp" android:gravity="center_vertical" android:orientation="horizontal">
+        <!--
+          时间轴：按比例画出片头 / 正片 / 片尾，标出哪一段会被跳过。
 
-            <LinearLayout
-                android:layout_width="0dp" android:layout_height="wrap_content"
-                android:layout_weight="1" android:orientation="vertical">
-                <TextView
-                    android:layout_width="match_parent" android:layout_height="wrap_content"
-                    android:text="@string/series_skip_intro_label" android:textColor="@color/text_primary"
-                    android:textStyle="bold" />
-                <TextView android:id="@+id/introSummary"
-                    android:layout_width="match_parent" android:layout_height="wrap_content"
-                    android:accessibilityLiveRegion="polite" android:textColor="@color/text_secondary" />
+          预览里它是 .timeline + .track + .track-labels 三段式：
+          一条 10dp 高的圆角轨道，三段宽度按「秒数 ÷ 总时长」分配，
+          下面一行标签写「片头 01:30」「正片」「片尾 01:30」。
+          打开弹窗时如果还没有可标记的进度，整块换成 .track-empty 那句提示。
+        -->
+        <LinearLayout android:id="@+id/skipTimeline"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/series_skip_timeline_spacing"
+            android:orientation="vertical">
+            <!--
+              三段子 View 直接铺满，圆角是容器背景画的；不裁剪的话，
+              首尾两段的直角会盖掉两端的圆角，进度条看起来就是方的。
+              clipToOutline 按背景（GradientDrawable 的圆角矩形）做轮廓裁剪。
+            -->
+            <LinearLayout android:id="@+id/skipTrack"
+                android:layout_width="match_parent"
+                android:layout_height="@dimen/series_skip_track_height"
+                android:background="@drawable/bg_series_skip_track"
+                android:orientation="horizontal">
+
+                <!--
+                  三段都用 weight 而不是固定宽度：百分比在 Kotlin 里算好写进 weight，
+                  weightSum 固定 100，这样总时长变化时不用重新 layout。
+                  片头 / 片尾会被跳过，用强调色；正片是剩下的部分，用描边色。
+                -->
+                <View android:id="@+id/trackIntro" android:layout_width="@dimen/dp_0"
+                    android:layout_height="match_parent" android:layout_weight="0"
+                    android:background="@color/accent" />
+
+                <View android:id="@+id/trackMain" android:layout_width="@dimen/dp_0"
+                    android:layout_height="match_parent" android:layout_weight="100"
+                    android:background="@color/outline" />
+
+                <View android:id="@+id/trackOutro" android:layout_width="@dimen/dp_0"
+                    android:layout_height="match_parent" android:layout_weight="0"
+                    android:background="@color/accent" />
             </LinearLayout>
-            <com.google.android.material.button.MaterialButton android:id="@+id/markIntroButton"
-                style="@style/Widget.MaterialComponents.Button.OutlinedButton"
-                android:layout_width="wrap_content" android:layout_height="wrap_content"
-                android:layout_marginStart="8dp" android:minHeight="48dp"
-                android:text="@string/series_skip_mark_intro" android:textColor="@color/series_skip_mark_text" />
+
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/series_skip_track_label_spacing"
+                android:orientation="horizontal">
+
+                <TextView android:id="@+id/trackIntroLabel" android:layout_width="@dimen/dp_0"
+                    android:layout_height="wrap_content" android:layout_weight="1"
+                    android:fontFeatureSettings="tnum" android:textColor="@color/text_secondary"
+                    android:textSize="@dimen/sp_11" />
+
+                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:fontFeatureSettings="tnum" android:text="@string/series_skip_track_main"
+                    android:textColor="@color/text_secondary" android:textSize="@dimen/sp_11" />
+
+                <TextView android:id="@+id/trackOutroLabel" android:layout_width="@dimen/dp_0"
+                    android:layout_height="wrap_content" android:layout_gravity="end"
+                    android:layout_weight="1" android:fontFeatureSettings="tnum"
+                    android:gravity="end" android:textColor="@color/text_secondary"
+                    android:textSize="@dimen/sp_11" />
+            </LinearLayout>
         </LinearLayout>
 
-        <LinearLayout
+        <TextView android:id="@+id/trackEmpty"
             android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:layout_marginTop="8dp" android:gravity="center_vertical" android:orientation="horizontal">
+            android:layout_marginTop="@dimen/series_skip_timeline_spacing"
+            android:layout_marginBottom="@dimen/series_skip_timeline_gap"
+            android:background="@drawable/bg_series_skip_track_empty"
+            android:lineSpacingExtra="@dimen/dp_3" android:paddingHorizontal="@dimen/dp_16"
+            android:paddingVertical="@dimen/dp_14" android:text="@string/series_skip_track_empty"
+            android:textColor="@color/text_secondary" android:textSize="@dimen/sp_12"
+            android:visibility="gone" />
 
-            <LinearLayout
-                android:layout_width="0dp" android:layout_height="wrap_content"
-                android:layout_weight="1" android:orientation="vertical">
-                <TextView
-                    android:layout_width="match_parent" android:layout_height="wrap_content"
-                    android:text="@string/series_skip_outro_label" android:textColor="@color/text_primary"
+        <!--
+          设置项：预览 .set-row —— 标题 / 说明在左，当前数值在右，标记按钮落到下一行。
+          之前按钮横跨整行紧贴标题，视觉上把「读数」和「操作」压成一坨。
+          每条底部一条细分隔线，最后一条由代码隐藏。
+        -->
+        <LinearLayout android:id="@+id/introRow"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/series_skip_timeline_gap"
+            android:orientation="vertical"
+            android:paddingTop="@dimen/series_skip_row_padding"
+            android:paddingBottom="@dimen/series_skip_row_padding">
+
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:gravity="top" android:orientation="horizontal">
+
+                <LinearLayout android:layout_width="@dimen/dp_0" android:layout_height="wrap_content"
+                    android:layout_weight="1" android:orientation="vertical">
+                    <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+                        android:text="@string/series_skip_intro_label"
+                        android:textColor="@color/text_primary" android:textSize="@dimen/sp_14" />
+                    <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/dp_4"
+                        android:text="@string/series_skip_intro_hint"
+                        android:textColor="@color/text_secondary" android:textSize="@dimen/sp_12" />
+                </LinearLayout>
+
+                <TextView android:id="@+id/introValue"
+                    android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:layout_marginStart="@dimen/dp_12" android:fontFeatureSettings="tnum"
+                    android:textColor="@color/text_primary" android:textSize="@dimen/sp_16"
                     android:textStyle="bold" />
-                <TextView android:id="@+id/outroSummary"
-                    android:layout_width="match_parent" android:layout_height="wrap_content"
-                    android:accessibilityLiveRegion="polite" android:textColor="@color/text_secondary" />
             </LinearLayout>
-            <com.google.android.material.button.MaterialButton android:id="@+id/markOutroButton"
-                style="@style/Widget.MaterialComponents.Button.OutlinedButton"
+
+            <com.google.android.material.button.MaterialButton android:id="@+id/markIntroButton"
+                style="@style/SeriesSkipMarkButton"
                 android:layout_width="wrap_content" android:layout_height="wrap_content"
-                android:layout_marginStart="8dp" android:minHeight="48dp"
-                android:text="@string/series_skip_mark_outro" android:textColor="@color/series_skip_mark_text" />
+                android:layout_marginTop="@dimen/dp_12"
+                android:text="@string/series_skip_mark_intro" />
+            <TextView android:id="@+id/introSummary"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/dp_8" android:accessibilityLiveRegion="polite"
+                android:textColor="@color/text_secondary" android:textSize="@dimen/sp_12" />
+        </LinearLayout>
+
+        <View android:layout_width="match_parent" android:layout_height="@dimen/dp_1"
+            android:background="@color/outline" android:importantForAccessibility="no" />
+
+        <LinearLayout android:id="@+id/outroRow"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:paddingTop="@dimen/series_skip_row_padding"
+            android:paddingBottom="@dimen/series_skip_row_padding">
+
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:gravity="top" android:orientation="horizontal">
+
+                <LinearLayout android:layout_width="@dimen/dp_0" android:layout_height="wrap_content"
+                    android:layout_weight="1" android:orientation="vertical">
+                    <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+                        android:text="@string/series_skip_outro_label"
+                        android:textColor="@color/text_primary" android:textSize="@dimen/sp_14" />
+                    <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/dp_4"
+                        android:text="@string/series_skip_outro_hint"
+                        android:textColor="@color/text_secondary" android:textSize="@dimen/sp_12" />
+                </LinearLayout>
+
+                <TextView android:id="@+id/outroValue"
+                    android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:layout_marginStart="@dimen/dp_12" android:fontFeatureSettings="tnum"
+                    android:textColor="@color/text_primary" android:textSize="@dimen/sp_16"
+                    android:textStyle="bold" />
+            </LinearLayout>
+
+            <com.google.android.material.button.MaterialButton android:id="@+id/markOutroButton"
+                style="@style/SeriesSkipMarkButton"
+                android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/dp_12"
+                android:text="@string/series_skip_mark_outro" />
+            <TextView android:id="@+id/outroSummary"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/dp_8" android:accessibilityLiveRegion="polite"
+                android:textColor="@color/text_secondary" android:textSize="@dimen/sp_12" />
         </LinearLayout>
 
         <TextView android:id="@+id/markUnavailable"
@@ -67,10 +181,23 @@
             android:layout_marginTop="4dp" android:text="@string/series_skip_mark_unavailable"
             android:textColor="@color/text_secondary" android:visibility="gone" />
 
+        <!--
+          手动调整：无描边、无背景，可见的只有文字，所以对齐必须按文字视觉边缘算。
+          MaterialButton 的 TextButton 自带 insetStart/insetEnd = 16dp，文字会因此比正文
+          右缩一个 inset——之前看到「手动调整」缩进就是这个原因。
+          按 conventions/ui-workflow.md 第六节：热区用 padding 撑住（44dp 高），
+          视觉位置用与 padding 等值的负 margin 拉回，inset 归零避免叠加。
+        -->
         <com.google.android.material.button.MaterialButton android:id="@+id/manualToggle"
             style="@style/Widget.MaterialComponents.Button.TextButton"
             android:layout_width="wrap_content" android:layout_height="wrap_content"
-            android:minHeight="48dp" android:text="@string/series_skip_show_manual"
+            android:layout_marginStart="@dimen/series_skip_manual_negative_margin"
+            android:insetLeft="0dp" android:insetRight="0dp"
+            android:insetTop="0dp" android:insetBottom="0dp"
+            android:minWidth="0dp" android:minHeight="@dimen/dp_44"
+            android:paddingStart="@dimen/series_skip_manual_padding"
+            android:paddingEnd="@dimen/series_skip_manual_padding"
+            android:text="@string/series_skip_show_manual"
             android:textColor="@color/accent" />
 
         <LinearLayout android:id="@+id/manualFields"
@@ -89,16 +216,49 @@
             <LinearLayout
             android:layout_width="match_parent" android:layout_height="wrap_content"
             android:orientation="horizontal">
-                <EditText android:id="@+id/introMinutes"
-                android:layout_width="0dp" android:layout_height="wrap_content"
-                android:layout_weight="1" android:minHeight="48dp"
-                android:hint="@string/series_skip_intro_minutes" android:inputType="number"
-                android:maxLength="3" android:singleLine="true" />
-                <EditText android:id="@+id/introSeconds"
-                android:layout_width="0dp" android:layout_height="wrap_content"
-                android:layout_weight="1" android:layout_marginStart="12dp" android:minHeight="48dp"
-                android:hint="@string/series_skip_intro_seconds" android:inputType="number"
-                android:maxLength="2" android:singleLine="true" />
+                <!--
+                  输入框走预览 .manual input：44dp 高、1dp outline 描边、9dp 圆角，
+                  不用系统默认的下划线样式。单位后缀贴在右内缘，用 FrameLayout 叠上去，
+                  因此 EditText 的 paddingEnd 要预留后缀宽度，文字才不会压到「分 / 秒」。
+                -->
+                <FrameLayout
+                android:layout_width="0dp" android:layout_height="@dimen/series_skip_field_height"
+                android:layout_weight="1">
+                    <EditText android:id="@+id/introMinutes"
+                    android:layout_width="match_parent" android:layout_height="match_parent"
+                    android:background="@drawable/bg_series_skip_field"
+                    android:gravity="start|center_vertical"
+                    android:hint="@string/series_skip_intro_minutes" android:importantForAutofill="no"
+                    android:includeFontPadding="false" android:inputType="number"
+                    android:maxLength="3" android:paddingStart="@dimen/dp_12"
+                    android:paddingEnd="@dimen/dp_34" android:singleLine="true"
+                    android:textColor="@color/text_primary" android:textColorHint="@color/text_secondary"
+                    android:textSize="@dimen/sp_15" />
+                    <TextView
+                    android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:layout_gravity="end|center_vertical" android:layout_marginEnd="@dimen/series_skip_field_unit_inset"
+                    android:importantForAccessibility="no" android:text="@string/series_skip_field_minutes_unit"
+                    android:textColor="@color/text_secondary" android:textSize="@dimen/sp_12" />
+                </FrameLayout>
+                <FrameLayout
+                android:layout_width="0dp" android:layout_height="@dimen/series_skip_field_height"
+                android:layout_marginStart="@dimen/dp_8" android:layout_weight="1">
+                    <EditText android:id="@+id/introSeconds"
+                    android:layout_width="match_parent" android:layout_height="match_parent"
+                    android:background="@drawable/bg_series_skip_field"
+                    android:gravity="start|center_vertical"
+                    android:hint="@string/series_skip_intro_seconds" android:importantForAutofill="no"
+                    android:includeFontPadding="false" android:inputType="number"
+                    android:maxLength="2" android:paddingStart="@dimen/dp_12"
+                    android:paddingEnd="@dimen/dp_34" android:singleLine="true"
+                    android:textColor="@color/text_primary" android:textColorHint="@color/text_secondary"
+                    android:textSize="@dimen/sp_15" />
+                    <TextView
+                    android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:layout_gravity="end|center_vertical" android:layout_marginEnd="@dimen/series_skip_field_unit_inset"
+                    android:importantForAccessibility="no" android:text="@string/series_skip_field_seconds_unit"
+                    android:textColor="@color/text_secondary" android:textSize="@dimen/sp_12" />
+                </FrameLayout>
             </LinearLayout>
 
             <TextView
@@ -109,16 +269,45 @@
             <LinearLayout
             android:layout_width="match_parent" android:layout_height="wrap_content"
             android:orientation="horizontal">
-                <EditText android:id="@+id/outroMinutes"
-                android:layout_width="0dp" android:layout_height="wrap_content"
-                android:layout_weight="1" android:minHeight="48dp"
-                android:hint="@string/series_skip_outro_minutes" android:inputType="number"
-                android:maxLength="3" android:singleLine="true" />
-                <EditText android:id="@+id/outroSeconds"
-                android:layout_width="0dp" android:layout_height="wrap_content"
-                android:layout_weight="1" android:layout_marginStart="12dp" android:minHeight="48dp"
-                android:hint="@string/series_skip_outro_seconds" android:inputType="number"
-                android:maxLength="2" android:singleLine="true" />
+                <!-- 与上面「片头」两个输入框同一套 44dp 圆角描边样式，左右等分对齐 -->
+                <FrameLayout
+                android:layout_width="0dp" android:layout_height="@dimen/series_skip_field_height"
+                android:layout_weight="1">
+                    <EditText android:id="@+id/outroMinutes"
+                    android:layout_width="match_parent" android:layout_height="match_parent"
+                    android:background="@drawable/bg_series_skip_field"
+                    android:gravity="start|center_vertical"
+                    android:hint="@string/series_skip_outro_minutes" android:importantForAutofill="no"
+                    android:includeFontPadding="false" android:inputType="number"
+                    android:maxLength="3" android:paddingStart="@dimen/dp_12"
+                    android:paddingEnd="@dimen/dp_34" android:singleLine="true"
+                    android:textColor="@color/text_primary" android:textColorHint="@color/text_secondary"
+                    android:textSize="@dimen/sp_15" />
+                    <TextView
+                    android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:layout_gravity="end|center_vertical" android:layout_marginEnd="@dimen/series_skip_field_unit_inset"
+                    android:importantForAccessibility="no" android:text="@string/series_skip_field_minutes_unit"
+                    android:textColor="@color/text_secondary" android:textSize="@dimen/sp_12" />
+                </FrameLayout>
+                <FrameLayout
+                android:layout_width="0dp" android:layout_height="@dimen/series_skip_field_height"
+                android:layout_marginStart="@dimen/dp_8" android:layout_weight="1">
+                    <EditText android:id="@+id/outroSeconds"
+                    android:layout_width="match_parent" android:layout_height="match_parent"
+                    android:background="@drawable/bg_series_skip_field"
+                    android:gravity="start|center_vertical"
+                    android:hint="@string/series_skip_outro_seconds" android:importantForAutofill="no"
+                    android:includeFontPadding="false" android:inputType="number"
+                    android:maxLength="2" android:paddingStart="@dimen/dp_12"
+                    android:paddingEnd="@dimen/dp_34" android:singleLine="true"
+                    android:textColor="@color/text_primary" android:textColorHint="@color/text_secondary"
+                    android:textSize="@dimen/sp_15" />
+                    <TextView
+                    android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:layout_gravity="end|center_vertical" android:layout_marginEnd="@dimen/series_skip_field_unit_inset"
+                    android:importantForAccessibility="no" android:text="@string/series_skip_field_seconds_unit"
+                    android:textColor="@color/text_secondary" android:textSize="@dimen/sp_12" />
+                </FrameLayout>
             </LinearLayout>
         </LinearLayout>
 

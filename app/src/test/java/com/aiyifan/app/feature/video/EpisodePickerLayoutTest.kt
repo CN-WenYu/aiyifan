@@ -14,8 +14,8 @@ class EpisodePickerLayoutTest {
 
     private val density = 2f  // 320dpi 的平板 / 640dpi 手机按 dp 换算都是一样的比例
 
-    private fun columns(widthPx: Int, titled: Boolean) =
-        EpisodePickerLayout.columnsFor(widthPx, titled, density)
+    private fun columns(widthPx: Int, titled: Boolean, maxColumns: Int = if (titled) 4 else 5) =
+        EpisodePickerLayout.columnsFor(widthPx, titled, density, maxColumns)
 
     @Test
     fun `phone width never squeezes the widest ordinal`() {
@@ -27,9 +27,10 @@ class EpisodePickerLayoutTest {
 
     @Test
     fun `tablet width uses more columns but still respects the cell cap`() {
-        // 平板弹窗 640dp 限宽，内容宽约 600dp = 1200px。
-        val columns = columns(widthPx = 1200, titled = false)
+        // 平板弹窗 640dp 限宽，内容宽约 600dp = 1200px，上限 5 列。
+        val columns = columns(widthPx = 1200, titled = false, maxColumns = 5)
         assertTrue("平板应当比手机放更多列", columns > 3)
+        assertTrue("平板不该超过 5 列", columns <= 5)
         val cell = (1200 - 8 * density * (columns - 1)) / columns
         assertTrue("格子超过上限会显得稀薄", cell <= 148 * density)
     }
@@ -42,7 +43,23 @@ class EpisodePickerLayoutTest {
 
     @Test
     fun `untitled content never exceeds eight columns`() {
-        assertEquals(8, columns(widthPx = 8000, titled = false))
+        // 平板宽轨道：上限 5 列（用户确认），不再共用 8。
+        assertEquals(5, columns(widthPx = 8000, titled = false, maxColumns = 5))
+    }
+
+    @Test
+    fun `phone untitled content never exceeds three columns`() {
+        // 手机：最多 3 列。之前无标题共用 8 列，短剧会排成一屏 8 格、序号贴边。
+        assertEquals(3, columns(widthPx = 8000, titled = false, maxColumns = 3))
+    }
+
+    @Test
+    fun `phone untitled content keeps the minimum cell width at three columns`() {
+        // 360dp 屏轨道视口约 296dp = 592px：3 列时每格约 192px(96dp)，不低于 84dp 下限。
+        val columns = columns(widthPx = 592, titled = false, maxColumns = 3)
+        assertEquals(3, columns)
+        val cell = (592 - 8 * density * (columns - 1)) / columns
+        assertTrue("每格 ${cell / density}dp 放不下「第 72 集」", cell >= 84 * density)
     }
 
     @Test

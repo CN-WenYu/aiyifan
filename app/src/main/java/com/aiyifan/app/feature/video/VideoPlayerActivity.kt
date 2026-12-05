@@ -172,13 +172,9 @@ class VideoPlayerActivity : AppCompatActivity() {
         binding.playerView.findViewById<ImageButton>(R.id.playerNextEpisodeButton).setOnClickListener { switchEpisode(1) }
         binding.playerView.findViewById<View>(R.id.playerSleepTimerButton).setOnClickListener { showSleepTimer() }
         binding.inAppMiniSleepTimerButton.setOnClickListener { showSleepTimer() }
-        // 下载是唯一的填充按钮，用品牌橙强调。Button 的主题 backgroundTint 会先解析成
-        // ColorStateList 再把 shape 的 solid 覆盖掉，XML 里写 @null 在部分主题下不生效，
-        // 所以在这里清一次，让 bg_button_accent 自身的 solid 生效。
-        binding.downloadButton.backgroundTintList = null
-        // 收藏 / 分享保持 outline 描边，同样清掉主题 tint，圆角与底色才由 bg_button_outline 决定。
-        binding.favoriteButton.backgroundTintList = null
-        binding.shareButton.backgroundTintList = null
+        // 三个动作按钮的底色由 styles.xml 的 EpisodeActionButton / .Primary 决定。
+        // 之前在这里把 backgroundTintList 清成 null 想让形状 drawable 生效，结果把橙底一起清成纯黑；
+        // 现在样式里直接用 backgroundTint，不要在代码里再覆盖一次，否则改样式不会有任何效果。
         binding.downloadButton.setOnClickListener {
             detail?.takeUnless { playbackController.isOffline }
                 ?.let { DownloadSelectionDialog.show(this, it) }
@@ -192,6 +188,7 @@ class VideoPlayerActivity : AppCompatActivity() {
             setOnCheckedChangeListener { _, isChecked ->
                 autoSkipPreferenceStore.setEnabled(isChecked)
                 renderNextEpisodeHint()
+                renderSkipRow(detail)
             }
         }
         binding.seriesSkipSettingsButton.setOnClickListener { showSeriesSkipSheet() }
@@ -402,9 +399,10 @@ class VideoPlayerActivity : AppCompatActivity() {
             (recycler.layoutManager as? GridLayoutManager) != null
         ) {
             recycler.layoutManager = LinearLayoutManager(this, RecyclerView.HORIZONTAL, false)
-            // 轨道边距用内边距而不是条目 margin：首尾卡片才能和内容列对齐，
+            // 轨道内边距用内边距而不是条目 margin：首尾卡片才能和内容列对齐，
             // 并且滚动到末端时最后一张不会被裁掉。
-            val edge = resources.getDimensionPixelSize(R.dimen.dp_16)
+            // contentColumn 自身已有 16dp 水平内边距，这里不能再加，否则首张卡片会比标题多缩进。
+            val edge = resources.getDimensionPixelSize(R.dimen.episode_rail_padding)
             recycler.setPadding(edge, 0, edge, 0)
             recycler.clipToPadding = false
         }
@@ -498,10 +496,7 @@ class VideoPlayerActivity : AppCompatActivity() {
         binding.title.text = detail.title
         binding.playerEpisodeTotal.isVisible = detail.episodes.isNotEmpty()
         binding.playerEpisodeTotal.text = getString(R.string.video_episode_total, detail.episodes.size)
-        binding.seriesSkipSettingsButton.isVisible = detail.episodes.size > 1
-        // 开关行的副标题文案之前只在 strings 里定义、从来没有绑到界面上，
-        // 真机上那一行就是空的。预览里它是「按本剧设置的时长跳过」。
-        binding.autoSkipIntroOutroHint.setText(R.string.auto_skip_intro_outro_hint)
+        renderSkipRow(detail)
         binding.videoTitle.text = detail.title
         binding.fullScreenVideoTitle.text = detail.title
         renderEpisodeSelection()
@@ -681,6 +676,9 @@ class VideoPlayerActivity : AppCompatActivity() {
         when (result) {
             is EpisodeSwitchResult.Switched -> {
                 syncFromActivePlaybackSession()
+                // 切集后副标题要跟着换：跳过时间是按 mediaKey 存的，
+                // 不同剧的值不同，不重绘会一直显示上一部的「片头 / 片尾」。
+                renderSkipRow(detail)
                 if (!playbackController.hasOverlayOwner) attachPlayerToCurrentSurface()
             }
             EpisodeSwitchResult.Failed -> {
@@ -837,15 +835,27 @@ class VideoPlayerActivity : AppCompatActivity() {
     private fun showSeriesSkipSheet() {
         val series = detail?.takeIf { it.episodes.size > 1 } ?: return
         if (!ownsPlaybackSelection() || series.mediaKey != playbackController.requestedMediaKey) return
-        val ready = playbackController.canSeek && !playbackController.hasPlaybackError &&
-            playbackController.activeSession?.detail?.mediaKey == series.mediaKey
-        val markers = if (ready) {
+        // 标记能力只取决于「同一集 + 有真实时长与进度」，不复用 canSeek。
+        // canSeek 为进度条拖拽设计，额外包含 !isLoading 与 engine.isReady；
+        // 播放中短暂加载时它为 false，但时长与位置都已有效。
+        val canMark = SeriesSkipMarkers.canMark(
+            sameEpisode = playbackController.activeSession?.detail?.mediaKey == series.mediaKey,
+            hasPlaybackError = playbackController.hasPlaybackError,
+            positionMs = playbackController.currentPositionMs,
+            durationMs = playbackController.durationMs,
+        )
+        val markers = if (canMark) {
             SeriesSkipMarkers.fromPlayback(playbackController.currentPositionMs, playbackController.durationMs)
         } else SeriesSkipMarkers()
         seriesSkipSheet?.dismiss()
         seriesSkipSheet = SeriesAutoSkipSheet.show(
             this, autoSkipPreferenceStore.getSeriesTimes(series.mediaKey), markers,
+            // 时间轴比例要真实总时长；拿不到（未就绪 / 离线）时传 0，弹窗会切到空态提示。
+            totalSeconds = playbackController.durationMs / 1_000L,
         ) { autoSkipPreferenceStore.setSeriesTimes(series.mediaKey, it) }
+        // 保存后立刻回写副标题：弹窗里刚改的值要在播放页看得见，
+        // 否则用户会以为没保存。时间轴本身属于弹窗，由 SeriesAutoSkipSheet 自己渲染。
+        renderSkipRow(series)
     }
 
     private fun showSleepTimer() {
@@ -869,6 +879,22 @@ class VideoPlayerActivity : AppCompatActivity() {
         val show = playbackController.showNextEpisodeHint
         binding.nextEpisodeHint.isVisible = show
         binding.miniNextEpisodeHint.isVisible = show
+    }
+
+    /**
+     * 「自动跳过片头片尾」那一行：开关状态与副标题都要跟当前剧集同步。
+     *
+     * 副标题必须显示真实数值，而不是固定提示——用户调完跳过时间回到播放页，
+     * 要看得到「片头 01:30 · 片尾 01:30」。单集没有「本剧」可设，
+     * 该行由 [renderDetail] 里 `episodes.size > 1` 整体隐藏，这里只管有值的剧集。
+     */
+    private fun renderSkipRow(detail: VideoDetail?) {
+        binding.seriesSkipSettingsButton.isVisible = (detail?.episodes?.size ?: 0) > 1
+        binding.autoSkipIntroOutroSwitch.isChecked = autoSkipPreferenceStore.isEnabled()
+        binding.autoSkipIntroOutroHint.text = detail
+            ?.takeIf { it.episodes.size > 1 }
+            ?.let { SeriesSkipLabels.summary(this, autoSkipPreferenceStore.getSeriesTimes(it.mediaKey)) }
+            ?: getString(R.string.auto_skip_intro_outro_hint)
     }
 
     private fun attachPlayerToCurrentSurface() {

@@ -12,6 +12,7 @@ import com.aiyifan.app.R
 import com.aiyifan.app.core.model.VideoSummary
 import com.aiyifan.app.databinding.ItemHomeBannerBinding
 import com.aiyifan.app.databinding.ItemHomeBannerPageBinding
+import com.aiyifan.app.core.ui.clipToRoundedOutline
 import com.bumptech.glide.Glide
 import com.bumptech.glide.Priority
 import com.bumptech.glide.load.engine.DiskCacheStrategy
@@ -182,11 +183,12 @@ class HomeBannerAdapter(
             notifyDataSetChanged()
         }
 
-        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): BannerPageViewHolder =
-            BannerPageViewHolder(
-                ItemHomeBannerPageBinding.inflate(LayoutInflater.from(parent.context), parent, false),
-                onClick,
-            )
+        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): BannerPageViewHolder {
+            val binding = ItemHomeBannerPageBinding.inflate(LayoutInflater.from(parent.context), parent, false)
+            // 圆角海报靠代码裁剪：XML 的 android:clipToOutline 在 minSdk 24 上不生效
+            binding.bannerPagePoster.clipToRoundedOutline()
+            return BannerPageViewHolder(binding, onClick)
+        }
 
         override fun onBindViewHolder(holder: BannerPageViewHolder, position: Int) {
             holder.bind(videos[position])
