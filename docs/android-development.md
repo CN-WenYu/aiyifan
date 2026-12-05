@@ -33,7 +33,7 @@
 | Android Lint | `bash gradlew :app:lintDebug` | `.\gradlew.bat :app:lintDebug` | `app/build/reports/` |
 | 设备测试 | `bash gradlew :app:connectedDebugAndroidTest` | `.\gradlew.bat :app:connectedDebugAndroidTest` | `app/build/reports/androidTests/` |
 
-设备测试需要连接真机或启动兼容模拟器。界面改动按[界面工作流](../conventions/ui-workflow.md)补充设备截图。
+设备测试需要连接真机或启动兼容模拟器。界面改动按[界面工作流](conventions/ui-workflow.md)补充设备截图。
 
 追番入口默认启用。构建时可传 `-PenableAnime=false` 关闭。应用 ID 和版本由 `app-config.gradle` 提供，文件缺失时使用[公开配置示例](../app-config.gradle.example)。发布构建需要本机配置 `STORE_PATH`、`STORE_PASSWORD`、`KEY_ALIAS` 和 `KEY_PASSWORD`。签名文件和凭据留在本机。
 

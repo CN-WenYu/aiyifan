@@ -114,7 +114,7 @@
     <!--
       跳过时间弹窗的手动调整按钮：无描边、无背景，热区必须靠 padding 撑住。
       视觉位置用与 padding 等值的负 margin 拉回，否则文字会比正文和输入框右缩一个 padding。
-      两个值必须同步改（见 conventions/ui-workflow.md 第六节）。
+      两个值必须同步改（见 docs/design/patterns/button-alignment.md）。
     -->
     <!-- 跳过时间输入框：预览里 44dp 高、1dp outline 描边、9dp 圆角，单位后缀贴右内缘 -->
     <dimen name="series_skip_field_height">48dp</dimen>

@@ -1,6 +1,6 @@
 # 横向滚动验收记录
 
-2026-12-06 · [需求编号](../requirements/horizontal-scroll.md) · [共享交互规格](../../conventions/ui-workflow.md#七横向滚动与边缘渐隐)
+2026-12-06 · [需求编号](../requirements/horizontal-scroll.md) · [共享交互规格](../design/patterns/horizontal-scroll.md)
 
 设备产物路径指向执行验收时的本地工作区。
 

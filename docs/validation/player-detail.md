@@ -74,4 +74,4 @@ rtk proxy bash gradlew :app:connectedDebugAndroidTest \
   '-Pandroid.testInstrumentationRunnerArguments.class=com.aiyifan.app.feature.video.PlayerExperienceDeviceTest#animeSkipSettingsCanBeSavedBeforeFirstPlayback,com.aiyifan.app.feature.video.PlayerExperienceDeviceTest#seriesSkipSettingsPersistAndWarningFollowsThePlayer,com.aiyifan.app.feature.video.PlayerExperienceDeviceTest#episodeRailCentersSelectionFromEitherSideAndPreservesUserScroll'
 ```
 
-核对首次播放前可保存跳过设置、零跳过时仍显示时间轴及左右标签、从弹窗重选当前集时回到视口中央。按[界面工作流](../../conventions/ui-workflow.md)保留截图。
+核对首次播放前可保存跳过设置、零跳过时仍显示时间轴及左右标签、从弹窗重选当前集时回到视口中央。按[界面工作流](../conventions/ui-workflow.md)保留截图。

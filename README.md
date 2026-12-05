@@ -69,6 +69,7 @@ Android 使用 Kotlin、XML 布局和 View Binding。Media3 负责播放与离�
 | [单元测试](app/src/test/) · [设备测试](app/src/androidTest/) | JUnit 测试和 Android 设备验证 |
 | [HarmonyOS 工程](HarmonyOS/) | 独立的 ArkTS / ArkUI 客户端 |
 | [项目文档](docs/README.md) | 开发指南、当前需求、设计基准和验收记录 |
+| [文档结构与规则维护](docs/conventions/documentation.md) | 按任务阅读、新增文档和维护团队约定 |
 
 ## HarmonyOS NEXT
 

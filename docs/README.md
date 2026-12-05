@@ -8,16 +8,18 @@
 | --- | --- |
 | 构建 Android、查依赖、修改代码或验证交付 | [Android 开发指南](android-development.md) |
 | 构建 HarmonyOS 或了解已有功能 | [HarmonyOS 开发指南](../HarmonyOS/README.md) |
-| 整理 UI 需求、查共享控件约定或做视觉验收 | [界面工作流](../conventions/ui-workflow.md) |
+| 整理 UI 需求或做视觉验收 | [界面工作流](conventions/ui-workflow.md) |
+| 查阅页面规格、共享设计和交互约定 | [UI 设计索引](design/README.md) |
+| 新增、移动或修改项目文档与团队规则 | [文档结构与规则维护](conventions/documentation.md) |
 
 ## 当前维护的专题
 
 | 专题 | 需求与状态 | 设计基准 | 验收 |
 | --- | --- | --- | --- |
 | 播放详情、选集与跳过设置 | [编号清单](requirements/player-detail.md) | [播放详情](design/player-detail.md) | [设备记录与复验](validation/player-detail.md) |
-| 横向滚动与边缘渐隐 | [编号清单](requirements/horizontal-scroll.md) | [共享交互规格](../conventions/ui-workflow.md#七横向滚动与边缘渐隐) | [设备记录与复验](validation/horizontal-scroll.md) |
+| 横向滚动与边缘渐隐 | [编号清单](requirements/horizontal-scroll.md) | [共享交互规格](design/patterns/horizontal-scroll.md) | [设备记录与复验](validation/horizontal-scroll.md) |
 
-用需求清单核对范围与状态，用设计基准核对现行尺寸和交互。验收记录附检查条件、结果与复验入口。修改已有专题时更新对应文档，并在结果中注明受影响的需求编号。新增正式专题时补入上表。本地规划文件的用法见[界面工作流](../conventions/ui-workflow.md#二目录与文件约定)。
+用需求清单核对范围与状态，用设计基准核对现行尺寸和交互。验收记录附检查条件、结果与复验入口。修改已有专题时更新对应文档，并在结果中注明受影响的需求编号。新增正式专题时补入上表。本地规划文件的用法见[界面工作流](conventions/ui-workflow.md#二目录与文件约定)。
 
 ## 历史与参考
 
