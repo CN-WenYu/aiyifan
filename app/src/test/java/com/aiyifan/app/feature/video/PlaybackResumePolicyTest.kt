@@ -23,7 +23,7 @@ class PlaybackResumePolicyTest {
     }
 
     @Test fun `completed and negative positions restart the same episode`() {
-        for (position in listOf(-1L, 100_000L, Long.MAX_VALUE)) {
+        for (position in listOf(-1L, 0L, 100_000L, Long.MAX_VALUE)) {
             assertEquals(PlaybackResumeTarget(second, 0L), PlaybackResumePolicy.target(detail, history(position = position)))
         }
     }
@@ -36,19 +36,12 @@ class PlaybackResumePolicyTest {
         assertEquals(PlaybackResumeTarget(first, 0L), PlaybackResumePolicy.target(detail, history().copy(mediaKey = "other")))
     }
 
-    @Test fun `playing from anime search resumes a valid positive position`() {
-        assertEquals(PlaybackResumeTarget(second, 42_000L), PlaybackResumePolicy.animeSearchTarget(detail, history()))
+    @Test fun `playing without history starts at the first episode`() {
+        assertEquals(PlaybackResumeTarget(first, 0L), PlaybackResumePolicy.target(detail, null))
     }
 
-    @Test fun `playing from anime search starts at the first episode without resumable progress`() {
-        for (saved in listOf(null, history("deleted"), history(position = -1L), history(position = 0L),
-            history(position = 100_000L))) {
-            assertEquals(PlaybackResumeTarget(first, 0L), PlaybackResumePolicy.animeSearchTarget(detail, saved))
-        }
-    }
-
-    @Test fun `playing from anime search has no target when the title has no episodes`() {
-        assertNull(PlaybackResumePolicy.animeSearchTarget(detail.copy(episodes = emptyList()), history()))
+    @Test fun `playing has no target when the title has no episodes`() {
+        assertNull(PlaybackResumePolicy.target(detail.copy(episodes = emptyList()), history()))
     }
 
     @Test fun `brightness starts from window override and remains visible at minimum`() {

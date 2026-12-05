@@ -81,6 +81,24 @@ class AnimeDeviceTest {
     }
 
     @Test
+    fun trendingPosterRequestsAutoplayAndSelectsTheFirstEpisodeForANewTitle() {
+        assumeTrue(BuildConfig.ANIME_ENABLED)
+        assumeTrue(InstrumentationRegistry.getArguments().getString("animeExploreLive") == "true")
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            selectExplore(scenario)
+            await("visible trending poster") {
+                var visible = false
+                scenario.onActivity { activity ->
+                    val trending = activity.findViewById<RecyclerView>(R.id.animeTrendingList)
+                    visible = trending?.findViewHolderForAdapterPosition(0) != null
+                }
+                visible
+            }
+            verifyPosterNavigation(scenario, verifyEpisodeSelection = true)
+        }
+    }
+
+    @Test
     fun liveExploreShowsBothFeedsAndOpensScheduleRankingAndContinueWatching() {
         assumeTrue(BuildConfig.ANIME_ENABLED)
         assumeTrue(InstrumentationRegistry.getArguments().getString("animeExploreLive") == "true")
@@ -219,17 +237,34 @@ class AnimeDeviceTest {
         }
     }
 
-    private fun verifyPosterNavigation(scenario: ActivityScenario<MainActivity>) {
+    private fun verifyPosterNavigation(
+        scenario: ActivityScenario<MainActivity>,
+        verifyEpisodeSelection: Boolean = false,
+    ) {
         val monitor = instrumentation.addMonitor(VideoPlayerActivity::class.java.name, null, false)
         try {
+            val watchedTitles = if (verifyEpisodeSelection) {
+                kotlinx.coroutines.runBlocking { AppGraph.catalogRepository.getHistory() }.map { it.mediaKey }.toSet()
+            } else emptySet()
             scenario.onActivity {
                 val trending = it.findViewById<RecyclerView>(R.id.animeTrendingList)
                 assertTrue(checkNotNull(trending.findViewHolderForAdapterPosition(0)).itemView.performClick())
             }
             val player = checkNotNull(instrumentation.waitForMonitorWithTimeout(monitor, 6_000L))
-            instrumentation.runOnMainSync {
-                assertTrue(player.intent.getStringExtra("mediaKey")?.startsWith("bangumi:") == true)
-                player.finish()
+            try {
+                val mediaKey = player.intent.getStringExtra("mediaKey")
+                assertTrue(mediaKey?.startsWith("bangumi:") == true)
+                assertTrue("The trending poster must request autoplay", player.intent.getBooleanExtra("autoPlayAnime", false))
+                if (verifyEpisodeSelection && mediaKey !in watchedTitles) {
+                    await("the first episode selected") {
+                        onMain {
+                            val episodes = player.findViewById<RecyclerView>(R.id.episodeRecycler)
+                            episodes.findViewHolderForAdapterPosition(0)?.itemView?.isSelected == true
+                        }
+                    }
+                }
+            } finally {
+                instrumentation.runOnMainSync { player.finish() }
             }
             await("return from trending details") { onMain { player.isDestroyed } }
         } finally {
@@ -414,7 +449,7 @@ class AnimeDeviceTest {
                 }
                 val player = checkNotNull(instrumentation.waitForMonitorWithTimeout(monitor, 8_000L))
                 try {
-                    await("First episode starts from the search button") {
+                    await("First episode starts from the search button", timeoutMs = 60_000L) {
                         onMain {
                             val controller = AppGraph.videoPlaybackController
                             check(controller.animePlaybackFailure == null) { "Could not start the first episode" }
@@ -437,7 +472,7 @@ class AnimeDeviceTest {
                     instrumentation.runOnMainSync {
                         player.findViewById<View>(R.id.playerNextEpisodeButton).performClick()
                     }
-                    await("Second episode start") {
+                    await("Second episode start", timeoutMs = 60_000L) {
                         onMain {
                             AppGraph.videoPlaybackController.isPlaying &&
                                 AppGraph.videoPlaybackController.activeSession?.episode?.episodeKey == "bangumi:1227088"
@@ -456,14 +491,15 @@ class AnimeDeviceTest {
             val saved = kotlinx.coroutines.runBlocking { AppGraph.catalogRepository.getHistory() }.first { it.mediaKey == liveKey }
             assertEquals("bangumi:1227088", saved.episodeKey)
             assertTrue("Saved progress was ${saved.progressMs} ms", saved.progressMs >= 19_000L)
-            ActivityScenario.launch<VideoPlayerActivity>(VideoPlayerActivity.intent(context, liveKey)).use { scenario ->
-                await("Resume episode and progress", timeoutMs = 40_000L) {
+            val resumeIntent = VideoPlayerActivity.intent(context, liveKey, autoPlayAnime = true)
+            ActivityScenario.launch<VideoPlayerActivity>(resumeIntent).use { scenario ->
+                await("Resume episode and progress", timeoutMs = 60_000L) {
                     onMain {
                         val controller = AppGraph.videoPlaybackController
                         check(controller.animePlaybackFailure == null) { "Could not get a fresh URL on resume" }
                         check(!controller.hasPlaybackError) { "Media3 failed to load the resumed episode" }
                         controller.activeSession?.episode?.episodeKey == saved.episodeKey &&
-                            controller.canSeek && controller.currentPositionMs >= 19_000L
+                            controller.isPlaying && controller.canSeek && controller.currentPositionMs >= 19_000L
                     }
                 }
                 scenario.onActivity {

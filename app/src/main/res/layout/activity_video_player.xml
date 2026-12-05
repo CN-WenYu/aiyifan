@@ -103,6 +103,26 @@
 
                 <TextView android:id="@+id/title" android:layout_width="match_parent" android:layout_height="wrap_content" android:lineSpacingExtra="@dimen/dp_2" android:textColor="@color/text_primary" android:textSize="@dimen/sp_20" android:textStyle="bold" />
 
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/anime_playback_source"
+                    style="@style/Widget.MaterialComponents.Button.TextButton"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="@dimen/dp_8"
+                    android:ellipsize="end"
+                    android:gravity="start|center_vertical"
+                    android:minHeight="48dp"
+                    android:maxLines="1"
+                    android:text="@string/anime_source_picker"
+                    android:textAllCaps="false"
+                    android:textColor="@color/text_primary"
+                    android:visibility="gone"
+                    app:backgroundTint="@color/field_bg"
+                    app:cornerRadius="12dp"
+                    app:icon="@drawable/ic_swap_horiz"
+                    app:iconGravity="end"
+                    app:iconTint="@color/text_primary" />
+
                 <TextView android:id="@+id/meta" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="@dimen/dp_6" android:textColor="@color/text_secondary" android:textSize="@dimen/sp_12" />
 
                 <!-- 题材标签：由 cidMapper 解析，代码逐枚 inflate -->
@@ -222,16 +242,6 @@
                             app:tint="@color/text_secondary" />
                     </LinearLayout>
                 </LinearLayout>
-
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/anime_playback_source"
-                    style="@style/Widget.MaterialComponents.Button.TextButton"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:minHeight="48dp"
-                    android:text="@string/anime_source_picker"
-                    android:textColor="@color/accent"
-                    android:visibility="gone" />
 
                 <!--
                   选集轨：横向滚动，卡片宽度随内容自适应。

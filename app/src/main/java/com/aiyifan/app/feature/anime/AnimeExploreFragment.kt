@@ -89,7 +89,7 @@ internal class AnimeExploreFragment : Fragment(R.layout.fragment_anime_explore) 
     }
 
     private fun openAnime(mediaKey: String) {
-        startActivity(VideoPlayerActivity.intent(requireContext(), mediaKey))
+        startActivity(VideoPlayerActivity.intent(requireContext(), mediaKey, autoPlayAnime = true))
     }
 }
 

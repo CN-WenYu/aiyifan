@@ -103,8 +103,7 @@ object AppGraph {
                 applicationContext = applicationContext,
                 repository = catalogRepository,
                 downloads = downloadRepository,
-                resolveAnime = animeCatalog::resolvePlayback,
-                rememberAnimeSource = animeSources::remember,
+                animeSources = animeCatalog,
             )
         }
     }

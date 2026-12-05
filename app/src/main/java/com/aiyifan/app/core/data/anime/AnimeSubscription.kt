@@ -11,7 +11,13 @@ import java.io.IOException
 internal const val XIFAN_SOURCE_ID = "xifan-dongman-next"
 internal const val BANGUMI_SOURCE_ID = "bangumi"
 
-internal data class AnimeSourceConfig(val id: String, val name: String, val factory: String, val search: JSONObject) {
+internal data class AnimeSourceConfig(
+    val id: String,
+    val name: String,
+    val factory: String,
+    val search: JSONObject,
+    val iconUrl: String? = null,
+) {
     val isWeb get() = factory == "web-selector"
 }
 
@@ -61,7 +67,8 @@ internal class AnimeSubscription(
             val search = args.getJSONObject("searchConfig")
             if (factory == "web-selector") WebAnimeRules.validate(search)
             else require(search.xifanApiKey() != null) { "Missing Xifan API configuration" }
-            AnimeSourceConfig(id, args.getString("name").trim().also { require(it.isNotEmpty()) }, factory, search)
+            val iconUrl = args.text("iconUrl")?.let { webUrl(it, null) }
+            AnimeSourceConfig(id, args.getString("name").trim().also { require(it.isNotEmpty()) }, factory, search, iconUrl)
         }
         require(sources.isNotEmpty() && sources.distinctBy { it.id }.size == sources.size)
         return AnimeSourceSnapshot(sources)

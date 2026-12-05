@@ -60,7 +60,23 @@ internal class XifanSource(
     }
 
     suspend fun play(subject: AnimeSubjectNames, number: String): String? {
-        if (subject.year == null || subject.queries.isEmpty()) return null
+        var lineError: Exception? = null
+        for (episode in matchEpisodes(subject, number)) {
+            try {
+                stream(episode)?.let { return it.url }
+            } catch (error: AnimeHttpException) {
+                if (error.status !in 500..599 && error.status != 404 && error.status != 410) throw error
+                lineError = error
+            } catch (error: JSONException) {
+                lineError = error
+            }
+        }
+        lineError?.let { throw it }
+        return null
+    }
+
+    suspend fun matchEpisodes(subject: AnimeSubjectNames, number: String): List<ProviderEpisode> {
+        if (subject.year == null || subject.queries.isEmpty()) return emptyList()
         val lines = matchLock.withLock {
             val cached = matchedTitles[subject]
             if (cached != null && elapsedMs(cached.matchedAt, System.nanoTime()) < MATCH_TTL_MS) {
@@ -68,8 +84,16 @@ internal class XifanSource(
             } else {
                 matchLines(subject)?.also { matchedTitles[subject] = MatchedTitle(it, System.nanoTime()) }
             }
-        } ?: return null
-        return playLine(lines, number)
+        }.orEmpty()
+        return lines.mapNotNull { line ->
+            val name = line.text("name") ?: return@mapNotNull null
+            val episodes = line.getJSONArray("episodes").objects().mapNotNull { item ->
+                val id = item.optInt("id").takeIf { it > 0 } ?: return@mapNotNull null
+                SourceEpisode(id, item.text("episode_number"), item.text("kind"))
+            }
+            val match = matchSourceEpisode(number, episodes) ?: return@mapNotNull null
+            ProviderEpisode(match.id.toString(), "", match.number, name)
+        }
     }
 
     private suspend fun matchLines(subject: AnimeSubjectNames): List<JSONObject>? {
@@ -91,29 +115,6 @@ internal class XifanSource(
         }
         val selected = matchSourceTitle(subject, matches.values.map { it.first }) ?: return null
         return matches.getValue(selected.id).second.getJSONArray("sources").objects()
-    }
-
-    private suspend fun playLine(lines: List<JSONObject>, number: String): String? {
-        var lineError: Exception? = null
-        for (line in lines) {
-            val name = line.text("name") ?: continue
-            val episodes = line.getJSONArray("episodes").objects().mapNotNull { item ->
-                val id = item.optInt("id").takeIf { it > 0 } ?: return@mapNotNull null
-                SourceEpisode(id, item.text("episode_number"), item.text("kind"))
-            }
-            val episode = matchSourceEpisode(number, episodes) ?: continue
-            try {
-                stream(episode.id, name)?.let { return it }
-            } catch (error: AnimeHttpException) {
-                // Authentication and throttling apply to the provider, not a single line.
-                if (error.status !in 500..599 && error.status != 404 && error.status != 410) throw error
-                lineError = error
-            } catch (error: JSONException) {
-                lineError = error
-            }
-        }
-        lineError?.let { throw it }
-        return null
     }
 
     private suspend fun search(query: String, exhaustive: Boolean = true): List<JSONObject>? {

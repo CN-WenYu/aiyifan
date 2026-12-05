@@ -11,7 +11,8 @@ class VideoPlayerLifecycleSafetyTest {
         val source = videoPlayerSource()
 
         assertTrue(source.contains("getVideoDetail(mediaKey)"))
-        assertTrue(source.contains("playbackController.loadEpisode(detail, episode, resumePositionMs, sourceId)"))
+        assertTrue(source.contains("playbackController.loadEpisode(detail, episode, resumePositionMs, preferredAnimeSite,"))
+        assertTrue(source.contains("playbackController.switchAnimeLine(detail, episode, line, resumePositionMs)"))
         assertTrue(source.contains(".onFailure { error ->"))
         assertTrue(source.contains("if (error is CancellationException) throw error"))
     }

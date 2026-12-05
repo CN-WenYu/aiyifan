@@ -20,6 +20,7 @@ import java.io.ByteArrayInputStream
 import java.net.URI
 import java.net.URLDecoder
 import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 
 internal class WebAnimeStreamExtractor(private val context: Context) {
     @SuppressLint("SetJavaScriptEnabled")
@@ -71,6 +72,16 @@ internal class WebAnimeStreamExtractor(private val context: Context) {
                     webView.webViewClient = object : WebViewClient() {
                         override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean =
                             webUrl(request.url.toString(), null) == null
+
+                        override fun onReceivedHttpError(
+                            view: WebView,
+                            request: WebResourceRequest,
+                            errorResponse: WebResourceResponse,
+                        ) {
+                            if (request.isForMainFrame && errorResponse.statusCode == 429 && continuation.isActive) {
+                                continuation.resumeWithException(AnimeHttpException(429))
+                            }
+                        }
 
                         override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
                             val url = request.url.toString()
