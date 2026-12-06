@@ -46,6 +46,19 @@
 
             <androidx.recyclerview.widget.RecyclerView android:id="@+id/resultRecycler" android:layout_width="match_parent" android:layout_height="match_parent" android:clipToPadding="false" android:paddingStart="@dimen/dp_16" android:paddingTop="@dimen/dp_12" android:paddingEnd="@dimen/dp_16" android:paddingBottom="@dimen/dp_16" />
 
+            <com.aiyifan.app.core.ui.SkeletonLayout
+                android:id="@+id/searchSkeleton"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:accessibilityLiveRegion="polite"
+                android:contentDescription="@string/search_results_loading"
+                android:importantForAccessibility="yes"
+                android:orientation="vertical"
+                android:paddingStart="@dimen/dp_16"
+                android:paddingTop="@dimen/dp_12"
+                android:paddingEnd="@dimen/dp_16"
+                android:visibility="gone" />
+
             <TextView android:id="@+id/searchStatus" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_gravity="center" android:gravity="center" android:padding="@dimen/dp_16" android:textColor="@color/text_secondary" android:textSize="@dimen/sp_13" />
         </FrameLayout>
     </FrameLayout>

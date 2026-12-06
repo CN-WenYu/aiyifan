@@ -45,7 +45,7 @@ class HomeRefreshLayoutTest {
             scenario.onActivity { activity ->
                 var retries = 0
                 val status = HomeStatusAdapter { retries++ }
-                val history = ContinueWatchingAdapter({}, {}, {})
+                val history = ContinueWatchingAdapter(com.bumptech.glide.Glide.with(activity), {}, {}, {})
                 val feed = ConcatAdapter(history, status)
                 history.submitRecords(listOf(WatchHistory("real", "episode", "已观看影片", "", 1, 1000, 9000, 1)))
                 status.submitStatus(HomeStatus.OFFLINE)
@@ -55,7 +55,7 @@ class HomeRefreshLayoutTest {
                 status.onBindViewHolder(holder, 0)
                 assertEquals("暂无网络，请检查网络连接", holder.itemView.findViewById<TextView>(R.id.statusMessage).text.toString())
                 assertEquals(View.VISIBLE, holder.itemView.findViewById<View>(R.id.networkIcon).visibility)
-                assertEquals(View.GONE, holder.itemView.findViewById<View>(R.id.loadingIndicator).visibility)
+                assertEquals(View.GONE, holder.itemView.findViewById<View>(R.id.homeFeedSkeleton).visibility)
                 holder.itemView.findViewById<View>(R.id.retryButton).performClick()
                 assertEquals(1, retries)
                 history.submitRecords(emptyList())
@@ -71,7 +71,8 @@ class HomeRefreshLayoutTest {
                 val adapter = HomeStatusAdapter {}
                 val holder = adapter.onCreateViewHolder(FrameLayout(activity), 0)
                 adapter.onBindViewHolder(holder, 0)
-                assertEquals(View.VISIBLE, holder.itemView.findViewById<View>(R.id.loadingIndicator).visibility)
+                assertEquals(View.VISIBLE, holder.itemView.findViewById<View>(R.id.homeFeedSkeleton).visibility)
+                assertEquals(View.GONE, holder.itemView.findViewById<View>(R.id.statusContent).visibility)
                 assertEquals(View.GONE, holder.itemView.findViewById<View>(R.id.retryButton).visibility)
                 adapter.submitStatus(HomeStatus.EMPTY)
                 adapter.onBindViewHolder(holder, 0)

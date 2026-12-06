@@ -10,7 +10,7 @@ enum class SearchPageState(
     val showMessage: Boolean,
     val showRetry: Boolean,
 ) {
-    Loading(showResults = true, showMessage = true, showRetry = false),
+    Loading(showResults = true, showMessage = false, showRetry = false),
     Success(showResults = true, showMessage = false, showRetry = false),
     Empty(showResults = true, showMessage = true, showRetry = false),
     Failure(showResults = true, showMessage = true, showRetry = true),

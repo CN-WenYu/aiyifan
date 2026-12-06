@@ -235,7 +235,15 @@ class SearchActivity : AppCompatActivity() {
     }
 
     private fun renderSearchState(state: SearchPageState, results: List<VideoSummary> = emptyList()) {
+        val loading = state == SearchPageState.Loading
+        if (loading && binding.searchSkeleton.childCount == 0) {
+            val posterHeight = resources.getDimensionPixelSize(R.dimen.dp_187)
+            repeat(resources.displayMetrics.heightPixels / posterHeight + 1) {
+                layoutInflater.inflate(R.layout.item_search_result_skeleton, binding.searchSkeleton)
+            }
+        }
         binding.resultsContainer.isVisible = state.showResults
+        binding.searchSkeleton.isVisible = loading
         binding.searchStatus.isVisible = state.showMessage
         binding.searchStatus.isClickable = state.showRetry
         binding.resultRecycler.isVisible = state != SearchPageState.Loading
@@ -247,8 +255,7 @@ class SearchActivity : AppCompatActivity() {
             }
         }
         binding.searchStatus.text = when (state) {
-            SearchPageState.Loading -> "正在搜索..."
-            SearchPageState.Success -> ""
+            SearchPageState.Loading, SearchPageState.Success -> ""
             SearchPageState.Empty -> if (anime) getString(R.string.anime_search_empty) else "没有找到相关视频"
             SearchPageState.Failure -> "搜索失败，点击重试"
         }

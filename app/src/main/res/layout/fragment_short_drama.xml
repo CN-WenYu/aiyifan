@@ -1,54 +1,75 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- 标题与分类栏随列表上滑移出屏幕、下滑回位，与首页一致。 -->
-<androidx.coordinatorlayout.widget.CoordinatorLayout
+<LinearLayout
     xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@drawable/bg_page">
+    android:background="@drawable/bg_page"
+    android:orientation="vertical">
 
-    <com.google.android.material.appbar.AppBarLayout
-        android:id="@+id/dramaAppBar"
+    <androidx.coordinatorlayout.widget.CoordinatorLayout
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:background="@drawable/bg_page"
-        app:elevation="0dp">
+        android:layout_height="@dimen/dp_0"
+        android:layout_weight="1">
 
-        <TextView android:layout_width="match_parent" android:layout_height="@dimen/dp_56"
-            android:gravity="center_vertical" android:paddingStart="@dimen/dp_16"
-            android:paddingEnd="@dimen/dp_16" android:text="@string/tab_short_drama"
-            android:textColor="@color/text_primary" android:textSize="@dimen/sp_20" android:textStyle="bold"
-            app:layout_scrollFlags="scroll|enterAlways|snap" />
+        <com.google.android.material.appbar.AppBarLayout
+            android:id="@+id/dramaAppBar"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="@drawable/bg_page"
+            app:elevation="0dp">
 
-        <com.aiyifan.app.core.ui.FadingHorizontalScrollView android:id="@+id/dramaCategoryScroll" android:layout_width="match_parent"
-            android:layout_height="wrap_content" android:scrollbars="none"
-            app:layout_scrollFlags="scroll|enterAlways|snap">
-            <LinearLayout android:id="@+id/dramaCategoryContainer" android:layout_width="wrap_content"
-                android:layout_height="wrap_content" android:orientation="horizontal"
-                android:paddingStart="@dimen/dp_12" android:paddingEnd="@dimen/dp_12"
-                android:paddingBottom="@dimen/dp_10" android:paddingTop="@dimen/dp_6" />
-        </com.aiyifan.app.core.ui.FadingHorizontalScrollView>
-    </com.google.android.material.appbar.AppBarLayout>
+            <TextView android:layout_width="match_parent" android:layout_height="@dimen/dp_56"
+                android:gravity="center_vertical" android:paddingStart="@dimen/dp_16"
+                android:paddingEnd="@dimen/dp_16" android:text="@string/tab_short_drama"
+                android:textColor="@color/text_primary" android:textSize="@dimen/sp_20" android:textStyle="bold"
+                app:layout_scrollFlags="scroll|enterAlways|snap" />
 
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:orientation="vertical"
-        app:layout_behavior="@string/appbar_scrolling_view_behavior">
+            <com.aiyifan.app.core.ui.FadingHorizontalScrollView android:id="@+id/dramaCategoryScroll" android:layout_width="match_parent"
+                android:layout_height="wrap_content" android:scrollbars="none"
+                app:layout_scrollFlags="scroll|enterAlways|snap">
+                <FrameLayout android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:paddingStart="@dimen/dp_12" android:paddingEnd="@dimen/dp_12"
+                    android:paddingBottom="@dimen/dp_10" android:paddingTop="@dimen/dp_6">
+                    <LinearLayout android:id="@+id/dramaCategoryContainer" android:layout_width="wrap_content"
+                        android:layout_height="wrap_content" android:orientation="horizontal" />
+
+                    <include android:id="@+id/dramaCategorySkeleton" layout="@layout/view_category_skeleton"
+                        android:layout_width="wrap_content" android:layout_height="match_parent"
+                        android:layout_marginStart="@dimen/dp_4" />
+                </FrameLayout>
+            </com.aiyifan.app.core.ui.FadingHorizontalScrollView>
+        </com.google.android.material.appbar.AppBarLayout>
 
         <androidx.swiperefreshlayout.widget.SwipeRefreshLayout
             android:id="@+id/dramaRefresh" android:layout_width="match_parent"
-            android:layout_height="@dimen/dp_0" android:layout_weight="1">
-            <androidx.recyclerview.widget.RecyclerView android:id="@+id/dramaRecycler"
-                android:layout_width="match_parent" android:layout_height="match_parent"
-                android:clipToPadding="false" android:padding="@dimen/dp_10" />
-        </androidx.swiperefreshlayout.widget.SwipeRefreshLayout>
+            android:layout_height="match_parent"
+            app:layout_behavior="@string/appbar_scrolling_view_behavior">
+            <FrameLayout android:layout_width="match_parent" android:layout_height="match_parent">
+                <com.aiyifan.app.core.ui.PosterGridView android:id="@+id/dramaRecycler"
+                    android:layout_width="match_parent" android:layout_height="match_parent"
+                    android:clipToPadding="false" android:padding="@dimen/dp_10" />
 
-        <!-- 状态提示固定在列表下方，不属于可滚动头部 -->
-        <TextView android:id="@+id/dramaStatus" android:layout_width="match_parent"
-            android:layout_height="wrap_content" android:minHeight="@dimen/dp_48"
-            android:padding="@dimen/dp_12" android:gravity="center"
-            android:background="?attr/selectableItemBackground" android:clickable="true" android:focusable="true"
-            android:textColor="@color/text_secondary" android:textSize="@dimen/sp_14" />
-    </LinearLayout>
-</androidx.coordinatorlayout.widget.CoordinatorLayout>
+                <com.aiyifan.app.core.ui.SkeletonLayout android:id="@+id/dramaSkeleton"
+                    android:layout_width="match_parent" android:layout_height="match_parent"
+                    android:orientation="vertical" android:visibility="gone"
+                    android:accessibilityLiveRegion="polite" android:importantForAccessibility="yes"
+                    android:contentDescription="@string/short_drama_loading">
+                    <com.aiyifan.app.core.ui.PosterGridView android:id="@+id/dramaSkeletonGrid"
+                        android:layout_width="match_parent" android:layout_height="match_parent"
+                        android:clipToPadding="false" android:padding="@dimen/dp_10"
+                        android:importantForAccessibility="noHideDescendants" />
+                </com.aiyifan.app.core.ui.SkeletonLayout>
+            </FrameLayout>
+        </androidx.swiperefreshlayout.widget.SwipeRefreshLayout>
+    </androidx.coordinatorlayout.widget.CoordinatorLayout>
+
+    <!-- 状态提示固定在列表下方，避免随折叠标题栏偏移而被裁剪。 -->
+    <TextView android:id="@+id/dramaStatus" android:layout_width="match_parent"
+        android:layout_height="wrap_content" android:minHeight="@dimen/dp_48"
+        android:padding="@dimen/dp_12" android:gravity="center"
+        android:background="?attr/selectableItemBackground" android:clickable="true" android:focusable="true"
+        android:textColor="@color/text_secondary" android:textSize="@dimen/sp_14" />
+</LinearLayout>

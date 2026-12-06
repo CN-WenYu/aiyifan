@@ -12,6 +12,9 @@ class HomeFeedPagination {
     val hasMore: Boolean
         get() = serverHasMore
 
+    val hasContent: Boolean
+        get() = shownItems.isNotEmpty()
+
     fun reset(response: HomeVideoPage): List<VideoSummary> {
         shownItems = response.videos.distinctBy(VideoSummary::mediaKey)
         nextPage = 2

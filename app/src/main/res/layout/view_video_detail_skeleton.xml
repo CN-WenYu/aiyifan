@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<com.aiyifan.app.feature.video.VideoDetailSkeletonView xmlns:android="http://schemas.android.com/apk/res/android"
+<com.aiyifan.app.core.ui.SkeletonLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:layout_gravity="top|center_horizontal"
@@ -55,4 +55,4 @@
         <View android:layout_width="@dimen/episode_card_min_width" android:layout_height="match_parent"
             android:layout_marginStart="@dimen/dp_8" android:background="@drawable/bg_loading_block" />
     </LinearLayout>
-</com.aiyifan.app.feature.video.VideoDetailSkeletonView>
+</com.aiyifan.app.core.ui.SkeletonLayout>

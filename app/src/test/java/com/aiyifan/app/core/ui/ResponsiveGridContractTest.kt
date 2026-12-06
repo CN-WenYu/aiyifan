@@ -7,27 +7,25 @@ import org.junit.Test
 /**
  * 网格列数自适应的调用点契约。
  *
- * 各列表的最小宽度与下限定在手机端必须保持 2 列；改动 [com.aiyifan.app.core.ui.fitGridSpansToWidth]
- * 的调用参数或 dimens 值时，这里会先失败。
+ * 各列表通过共享列数计算保持手机端至少 2 列。
  */
 class ResponsiveGridContractTest {
 
     @Test
     fun `lists that keep two columns on phones pin minSpans to two`() {
-        listOf(
-            "feature/home/HomeFragment.kt",
-            "feature/shortdrama/ShortDramaFragment.kt",
-            "feature/navigation/NavigationActivity.kt",
-        ).forEach { path ->
+        mapOf(
+            "feature/navigation/NavigationActivity.kt" to "fitGridSpansToWidth",
+        ).forEach { (path, method) ->
             val source = sourceFile(path)
-            val call = source.lineSequence().firstOrNull { it.contains("fitGridSpansToWidth(") }
-            assertTrue("$path 未调用 fitGridSpansToWidth", call != null)
+            val call = source.lineSequence().firstOrNull { it.contains("$method(") }
+            assertTrue("$path 未调用 $method", call != null)
             // 容忍 `minSpans=2` 等不同空格写法，只校验参数确实传入
             assertTrue(
                 "$path 未传 minSpans = 2，窄屏会退化成单列",
                 Regex("""minSpans\s*=\s*2""").containsMatchIn(call!!),
             )
         }
+        assertTrue(sourceFile("core/ui/PosterGridView.kt").contains("private var minColumns = 2"))
     }
 
     @Test

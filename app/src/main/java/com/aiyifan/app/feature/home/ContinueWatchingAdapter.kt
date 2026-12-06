@@ -11,9 +11,10 @@ import com.aiyifan.app.core.model.WatchHistory
 import com.aiyifan.app.databinding.ItemContinueCardBinding
 import com.aiyifan.app.databinding.ItemContinueWatchingBinding
 import com.aiyifan.app.feature.history.WatchProgressPresentation
-import com.bumptech.glide.Glide
+import com.bumptech.glide.RequestManager
 
 class ContinueWatchingAdapter(
+    private val images: RequestManager,
     private val onOpen: (WatchHistory) -> Unit,
     private val onHide: (WatchHistory) -> Unit,
     private val onAll: () -> Unit,
@@ -36,7 +37,7 @@ class ContinueWatchingAdapter(
     override fun onBindViewHolder(holder: Holder, position: Int) = holder.bind(records)
 
     inner class Holder(binding: ItemContinueWatchingBinding) : RecyclerView.ViewHolder(binding.root) {
-        private val cards = Cards(onOpen, onHide)
+        private val cards = Cards(images, onOpen, onHide)
         init {
             binding.records.layoutManager = LinearLayoutManager(binding.root.context, RecyclerView.HORIZONTAL, false)
             binding.records.adapter = cards
@@ -45,7 +46,11 @@ class ContinueWatchingAdapter(
         fun bind(records: List<WatchHistory>) { cards.submitList(records) }
     }
 
-    private class Cards(val onOpen: (WatchHistory) -> Unit, val onHide: (WatchHistory) -> Unit) :
+    private class Cards(
+        private val images: RequestManager,
+        val onOpen: (WatchHistory) -> Unit,
+        val onHide: (WatchHistory) -> Unit,
+    ) :
         ListAdapter<WatchHistory, Card>(object : DiffUtil.ItemCallback<WatchHistory>() {
             override fun areItemsTheSame(oldItem: WatchHistory, newItem: WatchHistory) = oldItem.mediaKey == newItem.mediaKey
             override fun areContentsTheSame(oldItem: WatchHistory, newItem: WatchHistory) = oldItem == newItem
@@ -61,10 +66,15 @@ class ContinueWatchingAdapter(
                 time.text = if (WatchProgressPresentation.completed(record.progressMs, record.durationMs))
                     root.context.getString(R.string.episode_completed)
                 else WatchProgressPresentation.compactTime(record.progressMs, record.durationMs)
-                Glide.with(poster).load(record.coverUrl.ifBlank { null }).placeholder(R.color.poster_placeholder).into(poster)
+                images.load(record.coverUrl.ifBlank { null }).placeholder(R.color.poster_placeholder).into(poster)
                 root.setOnClickListener { onOpen(record) }
                 clearButton.setOnClickListener { onHide(record) }
             }
+        }
+
+        override fun onViewRecycled(holder: Card) {
+            images.clear(holder.binding.poster)
+            super.onViewRecycled(holder)
         }
     }
     private class Card(val binding: ItemContinueCardBinding) : RecyclerView.ViewHolder(binding.root)

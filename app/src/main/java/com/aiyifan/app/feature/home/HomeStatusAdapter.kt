@@ -28,9 +28,15 @@ class HomeStatusAdapter(private val onRetry: () -> Unit) : RecyclerView.Adapter<
     override fun onBindViewHolder(holder: Holder, position: Int) = holder.bind(status, onRetry)
 
     class Holder(private val binding: ItemHomeStatusBinding) : RecyclerView.ViewHolder(binding.root) {
+        init {
+            binding.homeSkeletonGrid.showSkeletonGrid()
+        }
+
         fun bind(status: HomeStatus, onRetry: () -> Unit) {
+            val loading = status == HomeStatus.LOADING
+            binding.homeFeedSkeleton.isVisible = loading
+            binding.statusContent.isVisible = !loading
             binding.networkIcon.isVisible = status == HomeStatus.OFFLINE
-            binding.loadingIndicator.isVisible = status == HomeStatus.LOADING
             binding.statusMessage.setText(when (status) {
                 HomeStatus.OFFLINE -> R.string.home_status_offline
                 HomeStatus.LOADING -> R.string.home_status_loading

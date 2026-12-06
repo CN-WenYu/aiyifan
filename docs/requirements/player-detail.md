@@ -71,7 +71,7 @@
 
 | 编号 | 用户原话或原意 | 状态 | 代码位置 | 验收证据 |
 |---|---|---|---|---|
-| #7 | 刚进入时骨架动画没有正常显示，样式和实际内容不相符 | 已验收 | `view_video_detail_skeleton.xml:2`、`VideoDetailSkeletonView.kt:11` | `artifacts/detail-page/states/phone/loading-light.png`、`artifacts/detail-page/states/tablet/loading-dark.png` |
+| #7 | 刚进入时骨架动画没有正常显示，样式和实际内容不相符 | 已验收 | `view_video_detail_skeleton.xml:2`、`core/ui/SkeletonLayout.kt` | `artifacts/detail-page/states/phone/loading-light.png`、`artifacts/detail-page/states/tablet/loading-dark.png` |
 | #8 | 骨架要和内容切换，加载中不能向下滑到其它标题和组件 | 已验收 | `activity_video_player.xml:58`、`VideoPlayerActivity.kt:609` | `artifacts/detail-page/states/phone/loading-after-swipe-light.png`、`artifacts/detail-page/states/tablet/content-dark.png` |
 | #9 | 增加独立的详情加载失败状态 | 已验收 | `VideoPlayerActivity.kt:437` | `artifacts/detail-page/states/phone/failure-dark.png`、`artifacts/detail-page/states/tablet/failure-light.png` |
 | #10 | 手机番剧选集两列，电视剧和短剧只有序号时按三列考虑，未来可能有标题 | 已验收 | `EpisodePickerSheet.kt:198`、`item_episode_pick.xml` | `artifacts/detail-page/states/phone/picker-titled-dark.png`、`artifacts/detail-page/states/phone/picker-numbered-light.png`、`artifacts/detail-page/states/tablet/picker-numbered-light.png` |

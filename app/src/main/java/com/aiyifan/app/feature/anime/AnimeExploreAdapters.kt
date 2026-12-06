@@ -20,8 +20,10 @@ import com.aiyifan.app.databinding.ItemContinueCardBinding
 import com.aiyifan.app.feature.history.WatchProgressPresentation
 import com.aiyifan.app.core.ui.clipToRoundedOutline
 import com.bumptech.glide.Glide
+import com.bumptech.glide.RequestManager
 
 internal class AnimePosterAdapter(
+    private val images: RequestManager,
     private val horizontal: Boolean = false,
     private val onOpen: (String) -> Unit,
 ) : ListAdapter<AnimeExploreSubject, AnimePosterAdapter.Holder>(byKey(AnimeExploreSubject::mediaKey) { old, new -> old == new }) {
@@ -42,20 +44,26 @@ internal class AnimePosterAdapter(
             animePosterTitle.text = subject.title
             animePosterMeta.text = subject.metadata
             animePosterMeta.isVisible = !subject.metadata.isNullOrBlank()
-            animePoster.loadAnimePoster(subject.coverUrl)
+            animePoster.loadAnimePoster(subject.coverUrl, images)
             root.setOnClickListener { onOpen(subject.mediaKey) }
         }
+    }
+
+    override fun onViewRecycled(holder: Holder) {
+        images.clear(holder.binding.animePoster)
+        super.onViewRecycled(holder)
     }
 }
 
 internal class AnimeExploreHeaderAdapter(
+    images: RequestManager,
     onOpen: (String) -> Unit,
     private val onSchedule: () -> Unit,
     private val onRanking: () -> Unit,
     private val onRetry: () -> Unit,
 ) : RecyclerView.Adapter<AnimeExploreHeaderAdapter.Holder>() {
-    private val trending = AnimePosterAdapter(horizontal = true, onOpen = onOpen)
-    private val history = AnimeHistoryAdapter(onOpen)
+    private val trending = AnimePosterAdapter(images, horizontal = true, onOpen = onOpen)
+    private val history = AnimeHistoryAdapter(images, onOpen)
     private var trendingState = AnimePageState<AnimeExploreSubject>()
     private var hasHistory = false
 
@@ -81,6 +89,13 @@ internal class AnimeExploreHeaderAdapter(
         val binding = ItemAnimeExploreHeaderBinding.inflate(LayoutInflater.from(parent.context), parent, false)
         binding.animeTrendingList.setupHorizontal(trending)
         binding.animeContinueList.setupHorizontal(history)
+        val posterWidth = parent.resources.getDimensionPixelSize(R.dimen.anime_trending_poster_width)
+        repeat(10) {
+            val tile = LayoutInflater.from(parent.context)
+                .inflate(R.layout.item_anime_poster_skeleton, binding.animeTrendingSkeleton, false)
+            tile.layoutParams.width = posterWidth
+            binding.animeTrendingSkeleton.addView(tile)
+        }
         binding.animeSchedule.setOnClickListener { onSchedule() }
         binding.animeRanking.setOnClickListener { onRanking() }
         return Holder(binding)
@@ -89,7 +104,9 @@ internal class AnimeExploreHeaderAdapter(
     override fun onBindViewHolder(holder: Holder, position: Int) {
         with(holder.binding) {
             animeTrendingList.isVisible = trendingState.items.isNotEmpty()
-            val message = trendingState.notice()
+            val loading = trendingState.showInitialSkeleton()
+            animeTrendingSkeleton.isVisible = loading
+            val message = if (loading) null else trendingState.notice()
             animeTrendingStatus.root.isVisible = message != null
             if (message != null) animeTrendingStatus.root.renderNotice(message, onRetry)
             animeContinueList.isVisible = hasHistory
@@ -105,6 +122,7 @@ internal class AnimeExploreHeaderAdapter(
 }
 
 private class AnimeHistoryAdapter(
+    private val images: RequestManager,
     private val onOpen: (String) -> Unit,
 ) : ListAdapter<WatchHistory, AnimeHistoryAdapter.Holder>(byKey(WatchHistory::mediaKey) { old, new -> old == new }) {
     class Holder(val binding: ItemContinueCardBinding) : RecyclerView.ViewHolder(binding.root)
@@ -127,9 +145,14 @@ private class AnimeHistoryAdapter(
             }
             time.text = listOfNotNull(record.episodeTitle, playbackTime).joinToString(" · ")
             progress.progress = WatchProgressPresentation.percent(record.progressMs, record.durationMs)
-            poster.loadAnimePoster(record.coverUrl)
+            poster.loadAnimePoster(record.coverUrl, images)
             root.setOnClickListener { onOpen(record.mediaKey) }
         }
+    }
+
+    override fun onViewRecycled(holder: Holder) {
+        images.clear(holder.binding.poster)
+        super.onViewRecycled(holder)
     }
 }
 
@@ -181,8 +204,7 @@ internal fun TextView.renderNotice(notice: AnimeNotice, onAction: () -> Unit) {
     isFocusable = notice.actionable
 }
 
-internal fun ImageView.loadAnimePoster(url: String?) {
-    val glide = Glide.with(this)
+internal fun ImageView.loadAnimePoster(url: String?, glide: RequestManager = Glide.with(this)) {
     if (url.isNullOrBlank()) {
         glide.clear(this)
         setImageResource(R.color.poster_placeholder)

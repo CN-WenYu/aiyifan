@@ -1,37 +1,52 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
-    android:layout_height="wrap_content"
-    android:minHeight="240dp"
-    android:orientation="vertical"
-    android:gravity="center"
-    android:padding="24dp">
-    <ImageView
-        android:id="@+id/networkIcon"
-        android:layout_width="64dp"
-        android:layout_height="64dp"
-        android:importantForAccessibility="no"
-        android:src="@drawable/ic_network_off" />
-    <ProgressBar
-        android:id="@+id/loadingIndicator"
-        android:layout_width="32dp"
-        android:layout_height="32dp"
-        android:indeterminateTint="@color/accent" />
-    <TextView
-        android:id="@+id/statusMessage"
+    android:layout_height="wrap_content">
+    <com.aiyifan.app.core.ui.SkeletonLayout
+        android:id="@+id/homeFeedSkeleton"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="16dp"
-        android:gravity="center"
-        android:textColor="@color/text_secondary"
-        android:textSize="14sp" />
-    <Button
-        android:id="@+id/retryButton"
-        android:layout_width="wrap_content"
+        android:accessibilityLiveRegion="polite"
+        android:contentDescription="@string/home_status_loading"
+        android:importantForAccessibility="yes"
+        android:orientation="vertical"
+        android:visibility="gone">
+        <com.aiyifan.app.core.ui.PosterGridView
+            android:id="@+id/homeSkeletonGrid"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:importantForAccessibility="noHideDescendants" />
+    </com.aiyifan.app.core.ui.SkeletonLayout>
+
+    <LinearLayout android:id="@+id/statusContent"
+        android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="12dp"
-        android:minHeight="48dp"
-        android:text="@string/home_status_retry"
-        android:textColor="@color/accent"
-        android:background="?android:attr/selectableItemBackground" />
-</LinearLayout>
+        android:minHeight="240dp"
+        android:orientation="vertical"
+        android:gravity="center"
+        android:padding="24dp">
+        <ImageView
+            android:id="@+id/networkIcon"
+            android:layout_width="64dp"
+            android:layout_height="64dp"
+            android:importantForAccessibility="no"
+            android:src="@drawable/ic_network_off" />
+        <TextView
+            android:id="@+id/statusMessage"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:gravity="center"
+            android:textColor="@color/text_secondary"
+            android:textSize="14sp" />
+        <Button
+            android:id="@+id/retryButton"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:minHeight="48dp"
+            android:text="@string/home_status_retry"
+            android:textColor="@color/accent"
+            android:background="?android:attr/selectableItemBackground" />
+    </LinearLayout>
+</FrameLayout>

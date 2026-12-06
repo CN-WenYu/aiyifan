@@ -1,0 +1,523 @@
+package com.aiyifan.app.core.ui
+
+import android.app.Activity
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Rect
+import android.os.ParcelFileDescriptor
+import android.os.SystemClock
+import android.provider.Settings
+import android.view.View
+import android.view.ViewGroup
+import android.widget.EditText
+import android.widget.TextView
+import androidx.annotation.IdRes
+import androidx.core.view.children
+import androidx.recyclerview.widget.GridLayoutManager
+import androidx.recyclerview.widget.RecyclerView
+import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
+import androidx.test.core.app.ActivityScenario
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import com.aiyifan.app.R
+import com.aiyifan.app.core.data.AppGraph
+import com.aiyifan.app.core.data.CatalogRepository
+import com.aiyifan.app.core.data.FakeCatalogRepository
+import com.aiyifan.app.core.data.HomeVideoPage
+import com.aiyifan.app.core.model.Category
+import com.aiyifan.app.core.model.SearchSuggestion
+import com.aiyifan.app.core.model.ShortDramaCategory
+import com.aiyifan.app.core.model.VideoDetail
+import com.aiyifan.app.core.model.VideoSummary
+import com.aiyifan.app.core.startup.AppMode
+import com.aiyifan.app.core.startup.StartupSession
+import com.aiyifan.app.feature.main.MainActivity
+import com.aiyifan.app.feature.search.SearchActivity
+import com.aiyifan.app.feature.video.VideoPlayerActivity
+import kotlinx.coroutines.CompletableDeferred
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.io.File
+import java.io.IOException
+
+@RunWith(AndroidJUnit4::class)
+class LoadingSkeletonDeviceTest {
+    private val instrumentation = InstrumentationRegistry.getInstrumentation()
+    private val context = ApplicationProvider.getApplicationContext<Context>()
+
+    @Test fun homeSeparatesCategoryFeedAndRefreshLoading() = withFixture { fixture ->
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            scenario.await("home skeletons") {
+                it.shows(R.id.homeCategorySkeleton) && it.shows(R.id.homeBannerSkeleton) &&
+                    it.findViewById<RecyclerView>(R.id.homeSkeletonGrid)?.childCount?.let { count -> count >= 2 } == true
+            }
+            verifyMotion(scenario, R.id.homeBannerSkeleton, "home")
+            pullToRefresh(scenario, R.id.homeRefresh, count = 2)
+            shot("home-after-pull-during-first-load")
+            assertFalse("Pulling during first load restarted the request", fixture.homeRefreshStarted.isCompleted)
+            fixture.homeCategories.complete(listOf(fixture.homeCategory, fixture.secondHomeCategory))
+            scenario.await("categories ready before feed") {
+                !it.shows(R.id.homeCategorySkeleton) && it.shows(R.id.homeFeedSkeleton)
+            }
+            shot("home-categories-ready")
+            val firstPoster = read(scenario) {
+                it.findViewById<RecyclerView>(R.id.homeSkeletonGrid).getChildAt(0)
+                    .findViewById<View>(R.id.skeletonPoster).boundsOnScreen()
+            }
+            fixture.homePage.complete(HomeVideoPage(fixture.videos(1..30), true))
+            scenario.await("home posters") { it.shows(R.id.cardFrame) && !it.shows(R.id.homeFeedSkeleton) }
+            scenario.onActivity { assertEquals(firstPoster, it.findViewById<View>(R.id.cardFrame).boundsOnScreen()) }
+            shot("home-content")
+
+            pullToRefresh(scenario, R.id.homeRefresh)
+            scenario.await("refresh without skeleton") {
+                fixture.homeRefreshStarted.isCompleted && it.shows(R.id.cardFrame) &&
+                    it.findViewById<SwipeRefreshLayout>(R.id.homeRefresh).isRefreshing
+            }
+            scenario.onActivity { assertFalse(it.shows(R.id.homeFeedSkeleton)) }
+            shot("home-refresh")
+            fixture.homeRefresh.complete(HomeVideoPage(fixture.videos(1..30), true))
+            scenario.await("refresh ended") { !it.findViewById<SwipeRefreshLayout>(R.id.homeRefresh).isRefreshing }
+
+            scenario.onActivity {
+                val row = it.findViewById<View>(R.id.categoryContainer)
+                assertTrue(row.findViewWithTag<View>(fixture.secondHomeCategory.id).performClick())
+            }
+            scenario.await("category switch skeleton") { it.shows(R.id.homeFeedSkeleton) && it.shows(R.id.homeBannerSkeleton) }
+            scenario.onActivity {
+                assertTrue(it.shows(R.id.categoryContainer))
+                assertFalse(it.shows(R.id.homeCategorySkeleton))
+            }
+            shot("home-category-switch")
+            pullToRefresh(scenario, R.id.homeRefresh, count = 2)
+            shot("home-after-pull-during-category-switch")
+            assertEquals("Pulling during category load restarted the request", 1, fixture.homeRefreshAttempts)
+            fixture.secondHomePage.complete(HomeVideoPage(emptyList(), false))
+            scenario.await("home empty") { it.shows(R.id.statusMessage) && !it.shows(R.id.homeFeedSkeleton) }
+            scenario.onActivity { assertTrue(it.findViewById<SwipeRefreshLayout>(R.id.homeRefresh).isEnabled) }
+        }
+    }
+
+    @Test fun searchShowsSkeletonOnlyForCurrentSubmittedQuery() = withFixture { fixture ->
+        ActivityScenario.launch(SearchActivity::class.java).use { scenario ->
+            scenario.onActivity {
+                assertTrue(it.shows(R.id.initialScroll))
+                it.findViewById<EditText>(R.id.searchEdit).setText("骨架测试")
+            }
+            scenario.await("suggestions without skeleton") {
+                it.shows(R.id.suggestionRecycler) &&
+                    it.findViewById<RecyclerView>(R.id.suggestionRecycler).adapter!!.itemCount > 0
+            }
+            scenario.onActivity {
+                assertFalse(it.shows(R.id.searchSkeleton))
+                it.findViewById<View>(R.id.searchButton).performClick()
+            }
+            scenario.await("submitted search skeleton") { it.shows(R.id.searchSkeleton) }
+            scenario.onActivity {
+                val column = it.findViewById<ViewGroup>(R.id.searchSkeletonText)
+                val maxWidths = listOf(R.dimen.dp_120, R.dimen.dp_72, R.dimen.dp_96, R.dimen.dp_120)
+                column.children.zip(maxWidths.asSequence()).forEach { (line, maxWidth) ->
+                    assertEquals(
+                        "Search placeholder must fit its text column",
+                        column.width.coerceAtMost(column.resources.getDimensionPixelSize(maxWidth)),
+                        line.width,
+                    )
+                }
+            }
+            verifyMotion(scenario, R.id.searchSkeleton, "search")
+            fixture.searchFirst.completeExceptionally(IOException("fixture"))
+            scenario.await("search retry") { it.shows(R.id.searchStatus) && !it.shows(R.id.searchSkeleton) }
+            scenario.onActivity { assertTrue(it.findViewById<View>(R.id.searchStatus).performClick()) }
+            scenario.await("retry skeleton") { it.shows(R.id.searchSkeleton) }
+            fixture.searchRetry.complete(fixture.videos(1..6))
+            scenario.await("search content") {
+                !it.shows(R.id.searchSkeleton) && it.findViewById<RecyclerView>(R.id.resultRecycler).childCount > 0
+            }
+            shot("search-content")
+            scenario.onActivity {
+                it.findViewById<EditText>(R.id.searchEdit).setText("另一个关键词")
+                it.findViewById<View>(R.id.searchButton).performClick()
+            }
+            scenario.await("new query skeleton") { it.shows(R.id.searchSkeleton) }
+            scenario.onActivity { it.findViewById<EditText>(R.id.searchEdit).setText("") }
+            scenario.await("clear returns to history") { it.shows(R.id.initialScroll) && !it.shows(R.id.searchSkeleton) }
+        }
+    }
+
+    @Test fun shortDramaUsesAlignedSkeletonAndKeepsExistingContentDuringRefreshAndAppend() = withFixture { fixture ->
+        val categories = CompletableDeferred<List<ShortDramaCategory>>()
+        fixture.categoryResponse = categories
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            scenario.onActivity { it.selectDestination(MainActivity.Destination.SHORT_DRAMA) }
+            scenario.await("short drama skeleton") { activity ->
+                activity.findViewById<RecyclerView>(R.id.dramaSkeletonGrid)?.childCount?.let { it >= 2 } == true
+            }
+            scenario.onActivity {
+                assertTrue(it.shows(R.id.dramaCategorySkeleton))
+                assertFalse(it.shows(R.id.dramaCategoryContainer))
+            }
+            verifyMotion(scenario, R.id.dramaSkeleton, "short-drama")
+            verifyMotion(scenario, R.id.dramaCategorySkeleton, "short-drama-category-strip")
+            val categoryStripHeight = read(scenario) {
+                it.findViewById<View>(R.id.dramaCategoryScroll).height
+            }
+            lateinit var firstRow: List<Rect>
+            scenario.onActivity { activity ->
+                val grid = activity.findViewById<RecyclerView>(R.id.dramaSkeletonGrid)
+                val layout = grid.layoutManager as GridLayoutManager
+                val span = layout.spanCount
+                val availableWidth = grid.width - grid.paddingStart - grid.paddingEnd
+                val minWidth = grid.resources.getDimensionPixelSize(R.dimen.home_video_card_min_width)
+                assertEquals((availableWidth / minWidth).coerceIn(2, 6), span)
+                firstRow = (0 until span).map {
+                    grid.getChildAt(it).findViewById<View>(R.id.skeletonPoster).boundsOnScreen()
+                }
+                val visible = Rect()
+                assertTrue(grid.getLocalVisibleRect(visible))
+                val firstRowBounds = Rect()
+                layout.getDecoratedBoundsWithMargins(grid.getChildAt(0), firstRowBounds)
+                val visibleRows = (visible.bottom - firstRowBounds.top - 1) / firstRowBounds.height() + 1
+                val lastVisiblePosition = visibleRows * span - 1
+                assertTrue("Missing skeleton tile at position $lastVisiblePosition",
+                    layout.findViewByPosition(lastVisiblePosition) != null)
+                assertFalse(activity.shows(R.id.dramaRecycler))
+                assertFalse(activity.shows(R.id.dramaStatus))
+                assertFalse(activity.findViewById<SwipeRefreshLayout>(R.id.dramaRefresh).isRefreshing)
+                assertFalse(grid.canScrollVertically(1))
+            }
+            pullToRefresh(scenario, R.id.dramaSkeletonGrid, count = 2)
+            shot("short-drama-after-pull-during-load")
+            assertFalse("Pulling during skeleton loading restarted the request", fixture.refreshStarted.isCompleted)
+            fixture.dramaFailure.complete(Unit)
+            scenario.await("first-page retry") { it.statusIs(R.string.short_drama_retry) }
+            shot("short-drama-failure")
+            val retry = read(scenario) { it.findViewById<View>(R.id.dramaStatus).boundsOnScreen() }
+            shell("input tap ${retry.centerX()} ${retry.centerY()}")
+            scenario.await("skeleton during retry") { it.shows(R.id.dramaSkeleton) }
+            fixture.dramaRecovery.complete(Unit)
+            scenario.await("first row of content") { it.dramaGrid().findViewHolderForAdapterPosition(0) != null }
+            scenario.onActivity { activity ->
+                assertFalse(activity.shows(R.id.dramaSkeleton))
+                assertEquals(firstRow, firstRow.indices.map {
+                    activity.dramaGrid().findViewHolderForAdapterPosition(it)!!.itemView
+                        .findViewById<View>(R.id.cardFrame).boundsOnScreen()
+                })
+            }
+            shot("short-drama-content")
+            scenario.onActivity {
+                assertTrue(it.shows(R.id.dramaCategorySkeleton))
+                assertFalse(it.shows(R.id.dramaCategoryContainer))
+            }
+            shot("short-drama-category-strip-over-content")
+            categories.complete(listOf(fixture.category))
+            scenario.await("category labels") {
+                !it.shows(R.id.dramaCategorySkeleton) &&
+                    it.findViewById<View>(R.id.dramaCategoryContainer).findViewWithTag<View?>(fixture.category.id)?.isShown == true
+            }
+            scenario.onActivity {
+                assertEquals(categoryStripHeight, it.findViewById<View>(R.id.dramaCategoryScroll).height)
+                val row = it.findViewById<android.widget.LinearLayout>(R.id.dramaCategoryContainer)
+                val all = row.getChildAt(0) as TextView
+                assertEquals(it.getString(R.string.short_drama_all), all.text)
+                assertTrue(all.isShown && all.isEnabled && all.isClickable)
+                assertTrue(it.shows(R.id.dramaRecycler))
+            }
+            shot("short-drama-category-strip-loaded")
+
+            scenario.onActivity { it.dramaGrid().smoothScrollToPosition(29) }
+            scenario.await("page-two request") { fixture.appendStarted.isCompleted && it.statusIs(R.string.short_drama_loading) }
+            scenario.onActivity {
+                assertFalse(it.shows(R.id.dramaSkeleton))
+                assertEquals(30, it.dramaGrid().adapter!!.itemCount)
+            }
+            shot("short-drama-pagination")
+            fixture.append.complete(Unit)
+            scenario.await("append finished") { it.dramaGrid().adapter!!.itemCount == 60 }
+            scenario.onActivity {
+                it.findViewById<com.google.android.material.appbar.AppBarLayout>(R.id.dramaAppBar).setExpanded(true, false)
+                it.dramaGrid().scrollToPosition(0)
+            }
+            scenario.await("top of list") {
+                !it.dramaGrid().canScrollVertically(-1) && it.dramaGrid().scrollState == RecyclerView.SCROLL_STATE_IDLE
+            }
+            lateinit var gridBounds: Rect
+            scenario.onActivity { gridBounds = it.dramaGrid().boundsOnScreen() }
+            val x = gridBounds.centerX()
+            val y = gridBounds.top + gridBounds.height() / 5
+            shell("input swipe $x $y $x ${y + gridBounds.height() / 2} 450")
+            scenario.await("pull-to-refresh request") { fixture.refreshStarted.isCompleted }
+            scenario.onActivity {
+                assertTrue(it.findViewById<SwipeRefreshLayout>(R.id.dramaRefresh).isRefreshing)
+                assertTrue(it.shows(R.id.dramaRecycler))
+                assertFalse(it.shows(R.id.dramaSkeleton))
+                assertFalse(it.shows(R.id.dramaStatus))
+                assertEquals(60, it.dramaGrid().adapter!!.itemCount)
+            }
+            shot("short-drama-refresh")
+            fixture.refresh.complete(Unit)
+            scenario.await("refresh finished") { it.dramaGrid().adapter!!.itemCount == 30 }
+
+            scenario.onActivity {
+                val label = it.findViewById<View>(R.id.dramaCategoryContainer)
+                    .findViewWithTag<View>(fixture.category.id)
+                assertTrue(label.performClick())
+            }
+            scenario.await("category and skeleton") { it.shows(R.id.dramaCategoryScroll) && it.shows(R.id.dramaSkeleton) }
+            shot("short-drama-category")
+            fixture.categoryResult.complete(Unit)
+            scenario.await("category empty state") { it.statusIs(R.string.short_drama_empty) && !it.shows(R.id.dramaSkeleton) }
+            shot("short-drama-empty")
+        }
+    }
+
+    @Test fun categorySkeletonClearsOnEmptyResultAndFailure() {
+        for (fails in listOf(false, true)) {
+            withFixture { fixture ->
+                val categories = CompletableDeferred<List<ShortDramaCategory>>()
+                fixture.categoryResponse = categories
+                ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+                    scenario.onActivity { it.selectDestination(MainActivity.Destination.SHORT_DRAMA) }
+                    scenario.await("category loading") {
+                        it.shows(R.id.dramaCategorySkeleton) && !it.shows(R.id.dramaCategoryContainer)
+                    }
+                    if (fails) categories.completeExceptionally(IOException("fixture"))
+                    else categories.complete(emptyList())
+                    scenario.await("category skeleton cleared") { !it.shows(R.id.dramaCategorySkeleton) }
+                    scenario.onActivity {
+                        val row = it.findViewById<android.widget.LinearLayout>(R.id.dramaCategoryContainer)
+                        assertEquals(1, row.childCount)
+                        val all = row.getChildAt(0) as TextView
+                        assertEquals(it.getString(R.string.short_drama_all), all.text)
+                        assertTrue(all.isShown && all.isEnabled && all.isClickable)
+                        assertTrue(it.shows(R.id.dramaSkeleton))
+                    }
+                    shot("short-drama-category-strip-${if (fails) "failure" else "empty"}")
+                }
+            }
+        }
+    }
+
+    @Test fun playbackDetailUsesTheSameSkeletonAfterRetry() = withFixture { fixture ->
+        val intent = VideoPlayerActivity.intent(context, "skeleton-fixture")
+        ActivityScenario.launch<VideoPlayerActivity>(intent).use { scenario ->
+            scenario.await("player skeleton") { it.shows(R.id.detailSkeleton) }
+            verifyMotion(scenario, R.id.detailSkeleton, "player-detail")
+            scenario.onActivity { assertFalse(it.shows(R.id.contentScroll)) }
+            fixture.detailFailure.complete(Unit)
+            scenario.await("detail failure") { it.shows(R.id.detailError) && !it.shows(R.id.detailSkeleton) }
+            shot("player-detail-failure")
+            scenario.onActivity { it.findViewById<View>(R.id.detailRecoveryButton).performClick() }
+            scenario.await("detail skeleton during retry") { it.shows(R.id.detailSkeleton) }
+            fixture.detailRecovery.complete(Unit)
+            scenario.await("detail content") { it.shows(R.id.contentScroll) && !it.shows(R.id.detailSkeleton) }
+            shot("player-detail-content")
+        }
+    }
+
+    private fun <T : Activity> verifyMotion(scenario: ActivityScenario<T>, id: Int, name: String) {
+        val skeleton = read(scenario) { it.findViewById<View>(id) }
+        fun alpha(): Float {
+            var value = 0f
+            instrumentation.runOnMainSync { value = skeleton.alpha }
+            return value
+        }
+
+        fun capturePhase(phase: String, name: String, matches: (Float) -> Boolean) {
+            val stop = SystemClock.elapsedRealtime() + 10_000
+            var value = alpha()
+            while (!matches(value) && SystemClock.elapsedRealtime() < stop) {
+                SystemClock.sleep(32)
+                value = alpha()
+            }
+            assertTrue("$phase phase, last alpha=$value", matches(value))
+            shot(name, waitForFrame = false)
+        }
+
+        val scale = Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
+        InstrumentationRegistry.getArguments().getString("skeletonAnimations")?.let {
+            assertEquals(it == "on", scale > 0f)
+        }
+        if (scale > 0f) {
+            capturePhase("opaque", "$name-loading") { it >= 0.95f }
+            capturePhase("dim", "$name-loading-dim") { it <= 0.72f }
+        } else {
+            assertEquals(1f, alpha(), 0f)
+            SystemClock.sleep(850)
+            assertEquals(1f, alpha(), 0f)
+            shot("$name-loading-static")
+        }
+    }
+
+    private fun withFixture(block: (Fixture) -> Unit) {
+        val repository = AppGraph.catalogRepository
+        val delegate = AppGraph.javaClass.getDeclaredField("catalogRepository\$delegate")
+            .apply { isAccessible = true }.get(AppGraph)
+        val value = delegate.javaClass.getDeclaredField("_value").apply { isAccessible = true }
+        val originalMode = StartupSession.mode
+        val preferences = ThemePreferenceStore(context)
+        val originalTheme = preferences.currentMode()
+        val requestedTheme = InstrumentationRegistry.getArguments().getString("skeletonTheme")
+        val fixture = Fixture()
+        try {
+            instrumentation.runOnMainSync {
+                StartupSession.mode = AppMode.ONLINE
+                preferences.select(if (requestedTheme == "dark") ThemeMode.DARK else ThemeMode.LIGHT)
+                value.set(delegate, fixture)
+            }
+            block(fixture)
+        } finally {
+            instrumentation.runOnMainSync {
+                AppGraph.videoPlaybackController.release()
+                value.set(delegate, repository)
+                preferences.select(originalTheme)
+                StartupSession.mode = originalMode
+            }
+        }
+    }
+
+    private fun Activity.shows(id: Int) = findViewById<View>(id)?.isShown == true
+    private fun Activity.dramaGrid() = findViewById<RecyclerView>(R.id.dramaRecycler)
+    private fun Activity.statusIs(message: Int): Boolean {
+        val status = findViewById<TextView>(R.id.dramaStatus)
+        val visibleBounds = Rect()
+        return status.isShown && status.text == getString(message) &&
+            status.getGlobalVisibleRect(visibleBounds) && visibleBounds.height() == status.height
+    }
+
+    private fun View.boundsOnScreen(): Rect {
+        val position = IntArray(2)
+        getLocationOnScreen(position)
+        return Rect(position[0], position[1], position[0] + width, position[1] + height)
+    }
+
+    private fun <T : Activity, R> read(scenario: ActivityScenario<T>, block: (T) -> R): R {
+        var result: R? = null
+        scenario.onActivity { result = block(it) }
+        return checkNotNull(result)
+    }
+
+    private fun <T : Activity> ActivityScenario<T>.await(description: String, predicate: (T) -> Boolean) {
+        val stop = SystemClock.elapsedRealtime() + 10_000
+        while (SystemClock.elapsedRealtime() < stop) {
+            if (read(this, predicate)) return
+            SystemClock.sleep(40)
+        }
+        assertTrue(description, read(this, predicate))
+    }
+
+    private fun shell(command: String) {
+        ParcelFileDescriptor.AutoCloseInputStream(instrumentation.uiAutomation.executeShellCommand(command))
+            .use { it.readBytes() }
+    }
+
+    private fun pullToRefresh(scenario: ActivityScenario<MainActivity>, @IdRes area: Int, count: Int = 1) {
+        val bounds = read(scenario) { it.findViewById<View>(area).boundsOnScreen() }
+        val x = bounds.centerX()
+        val y = bounds.top + bounds.height() / 5
+        repeat(count) { shell("input swipe $x $y $x ${y + bounds.height() / 2} 450") }
+    }
+
+    private fun shot(name: String, waitForFrame: Boolean = true) {
+        // 布局断言成立后，给 SurfaceFlinger 时间合成刚发生的状态切换。
+        if (waitForFrame) SystemClock.sleep(200)
+        val bitmap = checkNotNull(instrumentation.uiAutomation.takeScreenshot())
+        try {
+            val dir = File(context.filesDir, "loading-skeleton").apply { mkdirs() }
+            File(dir, "$name.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        } finally {
+            bitmap.recycle()
+        }
+    }
+
+    private class Fixture : CatalogRepository by FakeCatalogRepository() {
+        val homeCategory = Category("home-fixture", "电影", 1, 1)
+        val secondHomeCategory = Category("second-home-fixture", "电视剧", 1, 2)
+        val homeCategories = CompletableDeferred<List<Category>>()
+        val homePage = CompletableDeferred<HomeVideoPage>()
+        val secondHomePage = CompletableDeferred<HomeVideoPage>()
+        val homeRefreshStarted = CompletableDeferred<Unit>()
+        val homeRefresh = CompletableDeferred<HomeVideoPage>()
+        @Volatile var homeRefreshAttempts = 0
+            private set
+        val searchFirst = CompletableDeferred<List<VideoSummary>>()
+        val searchRetry = CompletableDeferred<List<VideoSummary>>()
+        private val searchPending = CompletableDeferred<List<VideoSummary>>()
+        private var searches = 0
+        val category = ShortDramaCategory("fixture-category", "轻喜剧", 1, 1)
+        var categoryResponse: CompletableDeferred<List<ShortDramaCategory>>? = null
+        val dramaFailure = CompletableDeferred<Unit>()
+        val dramaRecovery = CompletableDeferred<Unit>()
+        val appendStarted = CompletableDeferred<Unit>()
+        val append = CompletableDeferred<Unit>()
+        val refreshStarted = CompletableDeferred<Unit>()
+        val refresh = CompletableDeferred<Unit>()
+        val categoryResult = CompletableDeferred<Unit>()
+        val detailFailure = CompletableDeferred<Unit>()
+        val detailRecovery = CompletableDeferred<Unit>()
+        private var dramaAttempts = 0
+        private var detailAttempts = 0
+
+        override suspend fun getCategories() = homeCategories.await()
+
+        override suspend fun getHomeVideoPage(category: Category, page: Int, size: Int) =
+            (if (category == homeCategory) homePage else secondHomePage).await()
+
+        override suspend fun refreshHomeVideoPage(category: Category, size: Int): HomeVideoPage {
+            homeRefreshAttempts++
+            homeRefreshStarted.complete(Unit)
+            return homeRefresh.await()
+        }
+
+        override suspend fun searchSuggestions(keyword: String) = listOf(SearchSuggestion(keyword))
+
+        override suspend fun searchVideos(keyword: String) = when (++searches) {
+            1 -> searchFirst.await()
+            2 -> searchRetry.await()
+            else -> searchPending.await()
+        }
+
+        override suspend fun getShortDramaCategories() = categoryResponse?.await() ?: listOf(category)
+
+        override suspend fun getShortDramaPage(page: Int, size: Int): HomeVideoPage {
+            if (page == 2) {
+                appendStarted.complete(Unit)
+                append.await()
+                return HomeVideoPage(videos(31..60), false)
+            }
+            if (++dramaAttempts == 1) {
+                dramaFailure.await()
+                throw IOException("fixture")
+            }
+            dramaRecovery.await()
+            return HomeVideoPage(videos(1..30), true)
+        }
+
+        override suspend fun refreshShortDramaPage(size: Int): HomeVideoPage {
+            refreshStarted.complete(Unit)
+            refresh.await()
+            return HomeVideoPage(videos(1..30), false)
+        }
+
+        override suspend fun refreshShortDramaPage(category: ShortDramaCategory, size: Int): HomeVideoPage {
+            categoryResult.await()
+            return HomeVideoPage(emptyList(), false)
+        }
+
+        override suspend fun getVideoDetail(mediaKey: String): VideoDetail {
+            if (++detailAttempts == 1) {
+                detailFailure.await()
+                throw IOException("fixture")
+            }
+            detailRecovery.await()
+            return VideoDetail(mediaKey, "星海列车", "", 2, introduce = "长途列车驶过夜色。")
+        }
+
+        fun videos(range: IntRange) = range.map {
+            VideoSummary("skeleton-fixture-$it", title = "短剧 $it", coverUrl = "", videoType = 2)
+        }
+    }
+}

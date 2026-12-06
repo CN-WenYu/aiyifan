@@ -41,7 +41,7 @@
         </LinearLayout>
     </com.google.android.material.appbar.AppBarLayout>
 
-    <androidx.recyclerview.widget.RecyclerView
+    <com.aiyifan.app.core.ui.PosterGridView
         android:id="@+id/animeExploreList"
         android:layout_width="match_parent"
         android:layout_height="match_parent"

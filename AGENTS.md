@@ -19,6 +19,7 @@
 | 查询当前功能要求、设计基准、验收或历史决策 | [项目文档索引](docs/README.md) |
 | 修改、构建或测试 Android | [Android 开发指南](docs/android-development.md) |
 | 界面设计、视觉对齐或多轮 UI 修复 | [界面工作流](docs/conventions/ui-workflow.md) |
+| 新增或修改 Android 内容区的加载骨架 | [加载骨架](docs/design/patterns/loading-skeleton.md) |
 | 新增或修改横向滚动标签、筛选条、列表及表格 | [横向滚动与边缘渐隐](docs/design/patterns/horizontal-scroll.md) |
 | 对齐无描边且无背景的按钮，或修改其热区 | [按钮视觉对齐](docs/design/patterns/button-alignment.md) |
 | 修改或构建 HarmonyOS | [HarmonyOS 开发指南](HarmonyOS/README.md) |

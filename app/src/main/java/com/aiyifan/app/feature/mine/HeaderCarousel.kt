@@ -13,6 +13,7 @@ import android.os.Looper
 import android.os.SystemClock
 import android.view.View
 import android.view.animation.AccelerateDecelerateInterpolator
+import com.bumptech.glide.Priority
 import com.bumptech.glide.RequestManager
 import com.bumptech.glide.load.engine.DiskCacheStrategy
 import com.bumptech.glide.request.target.CustomTarget
@@ -301,6 +302,7 @@ internal class HeaderCarousel(
         slot.target = target
         requests.asBitmap().load(HeaderImageSource.model(name))
             .override(targetWidth, targetHeight).centerCrop().disallowHardwareConfig().dontAnimate()
+            .priority(if (!remote && !next) Priority.IMMEDIATE else Priority.NORMAL)
             .timeout(HeaderImageSource.TIMEOUT_MS)
             .onlyRetrieveFromCache(remote && !availability.useRemote)
             .skipMemoryCache(true)

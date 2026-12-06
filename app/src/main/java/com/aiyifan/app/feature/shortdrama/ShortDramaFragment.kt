@@ -1,11 +1,14 @@
 package com.aiyifan.app.feature.shortdrama
 
 import android.os.Bundle
+import android.util.Log
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
+import androidx.annotation.VisibleForTesting
 import androidx.core.view.children
+import androidx.core.view.isInvisible
 import androidx.core.view.isVisible
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
@@ -15,10 +18,10 @@ import com.aiyifan.app.R
 import com.aiyifan.app.core.data.AppGraph
 import com.aiyifan.app.core.model.ShortDramaCategory
 import com.aiyifan.app.core.ui.ChipAppearanceResolver
-import com.aiyifan.app.core.ui.fitGridSpansToWidth
+import com.aiyifan.app.core.ui.resumedImageRequests
 import com.aiyifan.app.databinding.FragmentShortDramaBinding
 import com.aiyifan.app.feature.video.VideoPlayerActivity
-import com.bumptech.glide.Glide
+import com.bumptech.glide.RequestManager
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -27,13 +30,15 @@ class ShortDramaFragment : Fragment() {
     private var binding: FragmentShortDramaBinding? = null
     private var pagination = ShortDramaPagination()
     private lateinit var adapter: ShortDramaAdapter
+    @VisibleForTesting
+    internal lateinit var images: RequestManager
+        private set
     private var requestJob: Job? = null
     private var failed = false
     private var refreshRequired = false
     private var selectedCategory: ShortDramaCategory? = null
     private var categories: List<ShortDramaCategory> = emptyList()
     private var requestVersion = 0L
-    private var categoryJob: Job? = null
 
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View =
         FragmentShortDramaBinding.inflate(inflater, container, false).also { binding = it }.root
@@ -41,13 +46,14 @@ class ShortDramaFragment : Fragment() {
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         val ui = requireNotNull(binding)
         pagination = ShortDramaPagination()
-        adapter = ShortDramaAdapter(Glide.with(this)) { video ->
+        images = resumedImageRequests()
+        adapter = ShortDramaAdapter(images) { video ->
             startActivity(VideoPlayerActivity.intent(requireContext(), video.mediaKey))
         }
         val layout = GridLayoutManager(requireContext(), 2)
         ui.dramaRecycler.layoutManager = layout
-        ui.dramaRecycler.fitGridSpansToWidth(layout, R.dimen.home_video_card_min_width, minSpans = 2, maxSpans = 6)
         ui.dramaRecycler.adapter = adapter
+        ui.dramaSkeletonGrid.showSkeletonGrid()
         ui.dramaRecycler.addOnScrollListener(object : RecyclerView.OnScrollListener() {
             override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
                 if (dy > 0 && !failed && layout.findLastVisibleItemPosition() >= adapter.itemCount - 6) load()
@@ -63,13 +69,27 @@ class ShortDramaFragment : Fragment() {
     }
 
     private fun loadCategories() {
-        categoryJob?.cancel()
-        categoryJob = viewLifecycleOwner.lifecycleScope.launch {
-            runCatching { AppGraph.catalogRepository.getShortDramaCategories() }
-                .onSuccess {
-                    categories = it
+        val ui = binding ?: return
+        val waitingForCategories = categories.isEmpty()
+        ui.dramaCategoryContainer.isInvisible = waitingForCategories
+        ui.dramaCategorySkeleton.root.isVisible = waitingForCategories
+        viewLifecycleOwner.lifecycleScope.launch {
+            try {
+                val result = AppGraph.catalogRepository.getShortDramaCategories()
+                if (binding === ui) {
+                    categories = result
                     renderCategories()
                 }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                Log.w("ShortDramaFragment", "Category request failed: ${error.javaClass.simpleName}")
+            } finally {
+                if (binding === ui) {
+                    ui.dramaCategorySkeleton.root.isVisible = false
+                    ui.dramaCategoryContainer.isVisible = true
+                }
+            }
         }
     }
 
@@ -121,7 +141,7 @@ class ShortDramaFragment : Fragment() {
         requestVersion++
         requestJob?.cancel()
         pagination = ShortDramaPagination()
-        adapter.submitList(emptyList())
+        adapter.submitList(null)
         updateCategoryAppearance()
         load(refresh = true)
     }
@@ -148,35 +168,47 @@ class ShortDramaFragment : Fragment() {
                 }
                 if (version == requestVersion && selectedCategory?.id == categoryId && pagination.complete(request, response)) {
                     if (request.page == 1) refreshRequired = false
-                    adapter.submitList(pagination.videos) {
+                    adapter.submitList(pagination.videos.ifEmpty { null }) {
                         if (binding === ui && request.page == 1) ui.dramaRecycler.scrollToPosition(0)
-                        ui.dramaRecycler.post { loadIfViewportHasRoom() }
+                        ui.dramaRecycler.post {
+                            if (binding === ui && version == requestVersion) loadIfViewportHasRoom()
+                        }
                     }
                 }
             } catch (error: CancellationException) {
                 throw error
-            } catch (_: Exception) {
-                if (pagination.fail(request)) failed = true
+            } catch (error: Exception) {
+                if (version == requestVersion && pagination.fail(request)) {
+                    failed = true
+                    Log.w("ShortDramaFragment", "Page ${request.page} failed: ${error.javaClass.simpleName}")
+                }
             } finally {
-                if (binding === ui) render()
+                if (binding === ui && version == requestVersion) render()
             }
         }
     }
 
     private fun loadIfViewportHasRoom() {
         val ui = binding ?: return
-        if (!pagination.loading && pagination.hasMore && !ui.dramaRecycler.canScrollVertically(1)) load()
+        if (!failed && !pagination.loading && pagination.hasMore && !ui.dramaRecycler.canScrollVertically(1)) load()
     }
 
     private fun render() {
         val ui = binding ?: return
-        ui.dramaRefresh.isRefreshing = pagination.loading && pagination.videos.isEmpty()
-        ui.dramaStatus.isVisible = failed || pagination.videos.isEmpty() || pagination.loading || !pagination.hasMore
+        val empty = pagination.videos.isEmpty()
+        val showSkeleton = pagination.loading && empty
+        val refreshing = pagination.loading && !empty && ui.dramaRefresh.isRefreshing
+        ui.dramaSkeleton.isVisible = showSkeleton
+        ui.dramaRecycler.isInvisible = showSkeleton
+        ui.dramaRefresh.isEnabled = !showSkeleton
+        ui.dramaRefresh.isRefreshing = refreshing
+        ui.dramaStatus.isVisible = !showSkeleton && !refreshing &&
+            (failed || empty || pagination.loading || !pagination.hasMore)
         ui.dramaStatus.isEnabled = failed
         ui.dramaStatus.setText(when {
             failed -> R.string.short_drama_retry
             pagination.loading -> R.string.short_drama_loading
-            pagination.videos.isEmpty() -> R.string.short_drama_empty
+            empty -> R.string.short_drama_empty
             else -> R.string.short_drama_end
         })
     }
