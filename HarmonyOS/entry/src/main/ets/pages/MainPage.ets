@@ -56,19 +56,20 @@ struct MainPage {
         Blank();
         Button(this.darkMode ? '深色' : '浅色')
           .fontSize(13)
+          .constraintSize({ minWidth: 48, minHeight: 48 })
           .backgroundColor('#2A2C33')
           .onClick(() => this.darkMode = !this.darkMode);
       }
       .width('100%')
-      .padding({ left: 20, right: 20, top: 18, bottom: 12 });
+      .padding({ left: 16, right: 16, top: 4, bottom: 4 });
 
       TextInput({ placeholder: '搜索视频', text: this.query })
         .fontColor(this.darkMode ? '#FFFFFF' : '#17181C')
         .placeholderColor(this.darkMode ? '#B7BAC4' : '#616670')
         .backgroundColor(this.darkMode ? '#252731' : '#E9EBEF')
-        .width('calc(100% - 40vp)')
-        .height(44)
-        .margin({ left: 20, right: 20, bottom: 12 })
+        .width('calc(100% - 32vp)')
+        .constraintSize({ minHeight: 48 })
+        .margin({ left: 16, right: 16, bottom: 16 })
         .onChange((value: string) => {
           this.query = value;
           this.searchResults = searchCatalog(this.sections, value);
@@ -77,15 +78,16 @@ struct MainPage {
       Scroll() {
         Column() {
           if (this.selectedTab === 2) {
-            Text('我的收藏').fontSize(20).fontColor(this.darkMode ? '#FFFFFF' : '#17181C').margin(12);
+            Text('我的收藏').fontSize(20).fontColor(this.darkMode ? '#FFFFFF' : '#17181C').margin({ bottom: 8 });
             if (!this.favorites.length) { Text('暂无收藏').fontColor('#888B96'); }
             ForEach(this.favorites, (record: PersonalRecord) => {
-              Button(record.title).margin(6).onClick(() => this.openVideo(record.mediaKey));
+              Button(record.title).constraintSize({ minHeight: 48 }).margin({ bottom: 8 }).onClick(() => this.openVideo(record.mediaKey));
             }, (record: PersonalRecord) => record.mediaKey);
-            Text('观看记录').fontSize(20).fontColor(this.darkMode ? '#FFFFFF' : '#17181C').margin(12);
+            Text('观看记录').fontSize(20).fontColor(this.darkMode ? '#FFFFFF' : '#17181C').margin({ top: 16, bottom: 8 });
             if (!this.history.length) { Text('暂无观看记录').fontColor('#888B96'); }
             ForEach(this.history, (record: PersonalRecord) => {
-              Button(record.title + ' · ' + Math.floor(record.position / 60) + '分').margin(6).onClick(() => this.openVideo(record.mediaKey));
+              Button(record.title + ' · ' + Math.floor(record.position / 60) + '分')
+                .constraintSize({ minHeight: 48 }).margin({ bottom: 8 }).onClick(() => this.openVideo(record.mediaKey));
             }, (record: PersonalRecord) => record.mediaKey);
           }
           Text(this.status)
@@ -98,7 +100,7 @@ struct MainPage {
               .fontSize(20)
               .fontWeight(FontWeight.Bold)
               .fontColor(this.darkMode ? '#FFFFFF' : '#17181C')
-              .margin({ top: 8, bottom: 10 });
+              .margin({ top: 24, bottom: 8 });
             ForEach(section.videos.slice(0, 12), (video: HomeVideo) => {
               Row() {
                 if (video.coverUrl) {
@@ -119,7 +121,7 @@ struct MainPage {
           });
         }
         .alignItems(HorizontalAlign.Start)
-        .padding(20);
+        .padding({ left: 16, right: 16, bottom: 16 });
       }
       .layoutWeight(1)
       .width('100%');
@@ -132,7 +134,9 @@ struct MainPage {
               .fontColor(this.selectedTab === index ? (this.darkMode ? '#FFFFFF' : '#17181C') : '#777B88');
           }
           .layoutWeight(1)
-          .padding(16)
+          .constraintSize({ minHeight: 48 })
+          .justifyContent(FlexAlign.Center)
+          .padding({ left: 8, right: 8 })
           .onClick(() => { this.selectedTab = index; this.reloadPersonal(); });
         });
       }
