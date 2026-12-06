@@ -1,5 +1,6 @@
 package com.aiyifan.app.feature.video
 
+import android.app.Dialog
 import android.content.Context
 import android.view.LayoutInflater
 import android.view.View
@@ -12,7 +13,6 @@ import androidx.core.view.updateLayoutParams
 import androidx.core.widget.doAfterTextChanged
 import com.aiyifan.app.R
 import com.aiyifan.app.core.model.Episode
-import com.aiyifan.app.core.ui.createAppBottomSheet
 import com.aiyifan.app.core.ui.setAppSheetContent
 import com.aiyifan.app.databinding.SheetSeriesAutoSkipBinding
 import com.google.android.material.bottomsheet.BottomSheetDialog
@@ -24,9 +24,11 @@ internal object SeriesAutoSkipSheet {
         markers: SeriesSkipMarkers,
         episode: Episode?,
         durationMs: Long,
+        sidePanel: PlayerSidePanel? = null,
+        present: (Dialog) -> Unit = Dialog::show,
         onSave: (SeriesSkipTimes) -> Unit,
-    ): BottomSheetDialog {
-        val sheet = context.createAppBottomSheet()
+    ): Dialog {
+        val sheet = sidePanel ?: PlayerBottomSheet(context)
         val binding = SheetSeriesAutoSkipBinding.inflate(LayoutInflater.from(sheet.context))
         ViewCompat.setAccessibilityHeading(binding.title, true)
         binding.skipTrack.clipToOutline = true
@@ -87,11 +89,11 @@ internal object SeriesAutoSkipSheet {
             bindTime(binding.introMinutes, binding.introSeconds, 0L)
             bindTime(binding.outroMinutes, binding.outroSeconds, 0L)
         }
-        sheet.setAppSheetContent(binding.root)
+        if (sheet is BottomSheetDialog) sheet.setAppSheetContent(binding.root) else sheet.setContentView(binding.root)
         sheet.window?.setSoftInputMode(
             WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN or WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE,
         )
-        sheet.show()
+        present(sheet)
         return sheet
     }
 
@@ -100,8 +102,8 @@ internal object SeriesAutoSkipSheet {
     }
 
     private fun bindTime(minutes: EditText, seconds: EditText, totalSeconds: Long) {
-        minutes.setText((totalSeconds / 60L).toString())
-        seconds.setText((totalSeconds % 60L).toString().padStart(2, '0'))
+        minutes.setText((totalSeconds / 60L).takeIf { it > 0L }?.toString().orEmpty())
+        seconds.setText((totalSeconds % 60L).takeIf { it > 0L }?.toString()?.padStart(2, '0').orEmpty())
     }
 
     private fun readTime(minutes: EditText, seconds: EditText, showError: Boolean = false): Long? {

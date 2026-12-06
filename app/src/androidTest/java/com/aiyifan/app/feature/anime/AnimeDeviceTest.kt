@@ -342,7 +342,6 @@ class AnimeDeviceTest {
                 scenario.onActivity { activity ->
                     assertEquals(View.GONE, activity.findViewById<View>(R.id.downloadButton).visibility)
                     assertEquals(View.GONE, activity.findViewById<View>(R.id.commentTitle).visibility)
-                    assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.player_episode_total).visibility)
                     assertEquals(episode.episodeKey, AppGraph.videoPlaybackController.activeSession?.episode?.episodeKey)
                     AppGraph.videoPlaybackController.seekBy(8_000L)
                 }

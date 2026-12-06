@@ -137,7 +137,7 @@ class HorizontalScrollDeviceTest {
 
             val playerControls = FrameLayout(activity)
             inflater.inflate(R.layout.view_video_controls, playerControls, true)
-            checkNotNull(playerControls.findViewById<FadingHorizontalScrollView>(androidx.media3.ui.R.id.exo_extra_controls_scroll_view))
+            checkNotNull(playerControls.findViewById<FadingHorizontalScrollView>(R.id.playerSecondaryControls))
             checkNotNull(inflate(R.layout.activity_video_player).findViewById<FadingHorizontalRecyclerView>(R.id.episodeRecycler))
             checkNotNull(inflate(R.layout.item_continue_watching).findViewById<FadingHorizontalRecyclerView>(R.id.records))
             val animeHeader = inflate(R.layout.item_anime_explore_header)

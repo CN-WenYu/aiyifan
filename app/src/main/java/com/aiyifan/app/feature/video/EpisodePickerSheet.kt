@@ -1,6 +1,8 @@
 package com.aiyifan.app.feature.video
 
+import android.app.Dialog
 import android.content.Context
+import android.view.Gravity
 import android.util.TypedValue
 import android.view.LayoutInflater
 import android.view.View
@@ -15,11 +17,10 @@ import com.aiyifan.app.core.data.anime.isAnimeKey
 import com.aiyifan.app.core.model.Episode
 import com.aiyifan.app.core.model.VideoDetail
 import com.aiyifan.app.core.ui.EpisodeAdapter
-import com.aiyifan.app.core.ui.createAppBottomSheet
 import com.aiyifan.app.core.ui.setAppSheetContent
 import com.aiyifan.app.core.ui.setupPageSystemBars
 import com.aiyifan.app.databinding.SheetEpisodePickerBinding
-import com.google.android.material.bottomsheet.BottomSheetDialog
+import androidx.core.view.doOnLayout
 
 /**
  * 全部集数弹窗：一次看全，点一集就切过去。
@@ -36,10 +37,14 @@ internal object EpisodePickerSheet {
         detail: VideoDetail,
         currentEpisode: Episode?,
         downloadedKeys: Set<String>,
+        sidePanel: PlayerSidePanel? = null,
+        present: (Dialog) -> Unit = Dialog::show,
         onSelect: (Episode) -> Boolean,
-    ): BottomSheetDialog {
-        val sheet = context.createAppBottomSheet(R.style.ThemeOverlay_Aiyifan_EpisodePicker)
-        val binding = SheetEpisodePickerBinding.inflate(LayoutInflater.from(sheet.context))
+    ): Dialog {
+        val sheet = if (sidePanel == null) PlayerBottomSheet(context) else null
+        val dialog = sidePanel ?: requireNotNull(sheet)
+        val sideways = sidePanel != null
+        val binding = SheetEpisodePickerBinding.inflate(LayoutInflater.from(dialog.context))
         val episodes = detail.episodes
         val titled = detail.hasTitledEpisodes
         fun maxColumns() = EpisodePickerLayout.maxColumns(
@@ -53,48 +58,102 @@ internal object EpisodePickerSheet {
             episodes.size,
             episodes.count { it.episodeKey in downloadedKeys },
         )
-        binding.closeButton.setOnClickListener { sheet.dismiss() }
-
-        val adapter = PickerAdapter(episodes, currentEpisode, downloadedKeys, titled) { episode ->
-            if (onSelect(episode)) sheet.dismiss()
+        if (sideways) {
+            binding.handle.isVisible = false
+            binding.meta.isVisible = false
+            binding.closeButton.isVisible = false
+            binding.subtitle.text = currentEpisode?.let { episode ->
+                val index = episodes.indexOfFirst { it.episodeKey == episode.episodeKey }
+                context.getString(R.string.player_current_episode, EpisodeAdapter.episodeNumberLabel(episode, index.coerceAtLeast(0)))
+            }.orEmpty()
         }
-        val manager = GridLayoutManager(context, EpisodePickerLayout.columns(context, titled, maxColumns()))
-        binding.episodeGrid.layoutManager = manager
-        binding.episodeGrid.adapter = adapter
-        binding.episodeGrid.addOnLayoutChangeListener { _, left, _, right, _, _, _, _, _ ->
-            val recycler = binding.episodeGrid
-            val columns = EpisodePickerLayout.columnsFor(
-                widthPx = right - left - recycler.paddingLeft - recycler.paddingRight,
-                titled = titled,
-                density = recycler.resources.displayMetrics.density,
-                maxColumns = maxColumns(),
+        binding.closeButton.contentDescription = context.getString(R.string.episode_picker_close)
+        binding.closeButton.setOnClickListener { dialog.dismiss() }
+
+        val adapter = PickerAdapter(episodes, currentEpisode, downloadedKeys, titled, sideways) { episode ->
+            if (onSelect(episode)) dialog.dismiss()
+        }
+        val recycler = binding.episodeGrid
+        val columns = if (sideways) 1 else EpisodePickerLayout.columns(context, titled, maxColumns())
+        val manager = GridLayoutManager(context, columns)
+        recycler.layoutManager = manager
+        recycler.adapter = adapter
+        if (sideways && !titled) {
+            recycler.setPaddingRelative(
+                recycler.paddingStart - (4 * recycler.resources.displayMetrics.density).toInt(),
+                recycler.paddingTop,
+                recycler.paddingEnd - (4 * recycler.resources.displayMetrics.density).toInt(),
+                recycler.paddingBottom,
             )
-            if (manager.spanCount != columns) {
-                manager.spanCount = columns
-                // 只改 spanCount 不够：条目数没变，RecyclerView 不会重新绑定已缓存的
-                // ViewHolder，它们还按旧列数拿 position，界面上就会出现「10、12、11」这种乱序。
-                recycler.adapter?.notifyDataSetChanged()
+            val minimumCellWidth = minimumNumberedCellWidth(dialog.context, episodes)
+            recycler.addOnLayoutChangeListener { _, left, _, right, _, _, _, _, _ ->
+                val measuredColumns = EpisodePickerLayout.sideColumns(
+                    right - left - recycler.paddingLeft - recycler.paddingRight,
+                    minimumCellWidth,
+                    titled = false,
+                )
+                if (manager.spanCount != measuredColumns) recycler.post {
+                    manager.spanCount = measuredColumns
+                    adapter.notifyDataSetChanged()
+                }
             }
         }
 
-        sheet.setAppSheetContent(binding.root)
-        // 与下载弹窗同一套顺序：先 show 再设系统栏，否则 window 还没挂上，
-        // setupPageSystemBars() 拿不到 decorView。之前漏了 show()，点按钮完全没反应。
-        sheet.show()
-        sheet.window?.setupPageSystemBars()
-        // 高度要在 show 之后算：此时才拿得到弹窗的真实可用高度。
-        binding.episodeGrid.post {
-            binding.episodeGrid.layoutParams = binding.episodeGrid.layoutParams.apply {
-                height = EpisodePickerLayout.gridHeight(
-                    density = context.resources.displayMetrics.density,
-                    spots = episodes.size,
-                    columns = manager.spanCount,
+        if (sheet != null) {
+            recycler.addOnLayoutChangeListener { _, left, _, right, _, _, _, _, _ ->
+                val measuredColumns = EpisodePickerLayout.columnsFor(
+                    widthPx = right - left - recycler.paddingLeft - recycler.paddingRight,
                     titled = titled,
-                    availableHeight = sheet.window?.decorView?.height ?: context.resources.displayMetrics.heightPixels,
+                    density = recycler.resources.displayMetrics.density,
+                    maxColumns = maxColumns(),
                 )
+                if (manager.spanCount != measuredColumns) {
+                    manager.spanCount = measuredColumns
+                    // Rebind cached cells when the measured column count differs.
+                    adapter.notifyDataSetChanged()
+                }
             }
+            sheet.setAppSheetContent(binding.root)
+            present(sheet)
+            sheet.window?.setupPageSystemBars()
+            binding.episodeGrid.post {
+                binding.episodeGrid.layoutParams = binding.episodeGrid.layoutParams.apply {
+                    height = EpisodePickerLayout.gridHeight(
+                        density = context.resources.displayMetrics.density,
+                        spots = episodes.size,
+                        columns = manager.spanCount,
+                        titled = titled,
+                        availableHeight = sheet.window?.decorView?.height ?: context.resources.displayMetrics.heightPixels,
+                    )
+                }
+            }
+        } else {
+            binding.episodeGrid.layoutParams = (binding.episodeGrid.layoutParams as android.widget.LinearLayout.LayoutParams)
+                .apply { height = 0; weight = 1f }
+            dialog.setContentView(binding.root)
+            val currentIndex = episodes.indexOfFirst { it.episodeKey == currentEpisode?.episodeKey }
+            if (currentIndex > 0) binding.episodeGrid.doOnLayout { manager.scrollToPosition(currentIndex) }
+            present(dialog)
         }
-        return sheet
+        return dialog
+    }
+
+    private fun minimumNumberedCellWidth(context: Context, episodes: List<Episode>): Int {
+        val density = context.resources.displayMetrics.density
+        val numberPaint = android.text.TextPaint().apply {
+            textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 13f, context.resources.displayMetrics)
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            fontFeatureSettings = "tnum"
+        }
+        val numberWidth = episodes.withIndex().maxOfOrNull { (index, episode) ->
+            numberPaint.measureText(EpisodeAdapter.episodeNumberLabel(episode, index))
+        } ?: 0f
+        // Leave room for the current/downloaded glyph, cell margins, and rounding across grid spans.
+        val horizontalInsets = with(context.resources) {
+            2 * getDimensionPixelSize(R.dimen.dp_4) + 2 * getDimensionPixelSize(R.dimen.dp_8) +
+                getDimensionPixelSize(R.dimen.dp_12) + getDimensionPixelSize(R.dimen.dp_5)
+        }
+        return kotlin.math.ceil(numberWidth + horizontalInsets + 6f * density).toInt()
     }
 
     private class PickerAdapter(
@@ -102,6 +161,7 @@ internal object EpisodePickerSheet {
         private val current: Episode?,
         private val downloadedKeys: Set<String>,
         private val titled: Boolean,
+        private val sideways: Boolean,
         private val onSelect: (Episode) -> Unit,
     ) : RecyclerView.Adapter<PickerAdapter.Holder>() {
 
@@ -122,9 +182,17 @@ internal object EpisodePickerSheet {
             val isDownloaded = episode.episodeKey in downloadedKeys
             val title = EpisodeAdapter.episodeTitleLabel(episode)
 
-            holder.number.text = ctx.getString(R.string.episode_card_number, ordinal)
+            holder.number.text = if (sideways && !titled) ordinal else ctx.getString(R.string.episode_card_number, ordinal)
             holder.title.isVisible = titled && title.isNotEmpty()
             holder.title.text = title
+            if (sideways && !titled) {
+                val padding = ctx.resources.getDimensionPixelSize(R.dimen.dp_8)
+                holder.itemView.setPaddingRelative(padding, holder.itemView.paddingTop, padding, holder.itemView.paddingBottom)
+            }
+            if (sideways && titled) {
+                (holder.number.parent as android.widget.LinearLayout).gravity = Gravity.START or Gravity.CENTER_VERTICAL
+                holder.title.gravity = Gravity.START
+            }
 
             holder.itemView.isSelected = isCurrent
             // 当前集的播放三角优先；已下载且非当前集才显示对勾。
@@ -193,6 +261,9 @@ internal object EpisodePickerLayout {
      * 低于 76dp 时序号真的会贴边，此时才允许退列。
      */
     private const val UNTITLED_MIN_WIDTH_COMPACT_DP = 76f
+
+    fun sideColumns(widthPx: Int, minimumCellWidthPx: Int, titled: Boolean): Int =
+        if (titled) 1 else (widthPx / minimumCellWidthPx).coerceIn(1, 3)
 
     fun maxColumns(smallestWidthDp: Int, titled: Boolean, anime: Boolean): Int = when {
         smallestWidthDp >= LARGE_SCREEN_MIN_WIDTH_DP ->

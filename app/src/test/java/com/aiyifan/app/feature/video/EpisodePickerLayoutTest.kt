@@ -18,6 +18,15 @@ class EpisodePickerLayoutTest {
         EpisodePickerLayout.columnsFor(widthPx, titled, density, maxColumns)
 
     @Test
+    fun `fullscreen uses one titled column and sizes numbered columns by the drawer`() {
+        assertEquals(1, EpisodePickerLayout.sideColumns(560, 150, titled = true))
+        assertEquals(2, EpisodePickerLayout.sideColumns(300, 150, titled = false))
+        assertEquals(3, EpisodePickerLayout.sideColumns(550, 150, titled = false))
+        assertEquals(2, EpisodePickerLayout.sideColumns(449, 150, titled = false))
+        assertEquals(1, EpisodePickerLayout.sideColumns(299, 150, titled = false))
+    }
+
+    @Test
     fun `phone width never squeezes the widest ordinal`() {
         // 手机弹窗内容宽约 350dp = 700px。短剧一格至少要 84dp = 168px。
         val columns = columns(widthPx = 700, titled = false)

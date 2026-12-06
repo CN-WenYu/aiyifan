@@ -7,6 +7,7 @@
     android:paddingHorizontal="16dp">
 
     <View
+        android:id="@+id/sourceHandle"
         android:layout_width="32dp"
         android:layout_height="4dp"
         android:layout_gravity="center_horizontal"
@@ -16,6 +17,7 @@
         android:importantForAccessibility="no" />
 
     <LinearLayout
+        android:id="@+id/sourceHeader"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:gravity="center_vertical">

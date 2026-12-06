@@ -9,7 +9,7 @@
     android:layout_height="wrap_content"
     android:orientation="vertical">
 
-    <View android:layout_width="@dimen/dp_32" android:layout_height="@dimen/dp_4"
+    <View android:id="@+id/handle" android:layout_width="@dimen/dp_32" android:layout_height="@dimen/dp_4"
         android:layout_gravity="center_horizontal" android:layout_marginTop="@dimen/dp_10"
         android:background="@drawable/bg_download_sheet_handle" android:importantForAccessibility="no" />
 

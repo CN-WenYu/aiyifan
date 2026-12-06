@@ -27,7 +27,7 @@
     <string name="auto_skip_intro">已为您跳过片头</string>
     <string name="auto_skip_outro">即将跳过片尾，播放下一集</string>
     <string name="series_skip_title">设置本剧跳过时间</string>
-    <string name="series_skip_description">填 0 使用默认时间。保存后，下次播放或切集时生效。</string>
+    <string name="series_skip_description">留空或填 0 使用默认时间。保存后，下次播放或切集时生效。</string>
     <string name="series_skip_intro_label">片头跳过时长</string>
     <string name="series_skip_outro_label">片尾提前结束时长</string>
     <string name="series_skip_intro_minutes">片头分钟</string>
@@ -131,7 +131,18 @@
     <string name="floating_player_notification_title">视频播放中</string>
     <string name="player_gesture_brightness">亮度 %1$d%%</string>
     <string name="player_gesture_volume">音量 %1$d%%</string>
-    <string name="player_gesture_seek">快进至 %1$s</string>
+    <string name="player_gesture_boost">2× 倍速播放中</string>
+    <string name="player_speed_value">倍速 %1$s×</string>
+    <string name="player_menu">播放菜单</string>
+    <string name="player_speed">倍速</string>
+    <string name="player_speed_choice">%1$s×</string>
+    <string name="player_auto_advance">自动连播</string>
+    <string name="player_exit_fullscreen">退出全屏</string>
+    <string name="player_panel_close">关闭播放面板</string>
+    <string name="episode_picker_close">关闭选集</string>
+    <string name="player_episodes">选集</string>
+    <string name="player_current_episode">当前第 %1$s 集</string>
+    <string name="series_skip_time_hint" translatable="false">00</string>
     <string name="local_media_tab">本地媒体</string>
     <string name="local_media_title">本地媒体</string>
     <string name="local_media_search_hint">搜索本地视频</string>

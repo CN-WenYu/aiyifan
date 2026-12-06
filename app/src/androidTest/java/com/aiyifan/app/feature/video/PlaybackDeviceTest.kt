@@ -5,6 +5,7 @@ import android.content.ContentValues
 import android.provider.MediaStore
 import android.os.SystemClock
 import android.view.MotionEvent
+import android.view.View
 import android.widget.ImageButton
 import androidx.media3.ui.PlayerView
 import androidx.test.core.app.ActivityScenario
@@ -203,9 +204,10 @@ class PlaybackDeviceTest {
             await { controller.isPlaying }
             scenario.onActivity { activity ->
                 val playerView = activity.findViewById<PlayerView>(R.id.playerView)
-                val previous = playerView.findViewById<ImageButton>(R.id.playerPreviousEpisodeButton)
                 val next = playerView.findViewById<ImageButton>(R.id.playerNextEpisodeButton)
-                assertFalse(previous.isEnabled)
+                assertEquals(View.GONE, next.visibility)
+                activity.findViewById<View>(R.id.fullScreenButton).performClick()
+                assertEquals(View.VISIBLE, next.visibility)
                 assertTrue(next.isEnabled)
                 next.performClick()
             }
@@ -213,6 +215,7 @@ class PlaybackDeviceTest {
             scenario.onActivity { activity ->
                 val playerView = activity.findViewById<PlayerView>(R.id.playerView)
                 assertFalse(playerView.findViewById<ImageButton>(R.id.playerNextEpisodeButton).isEnabled)
+                activity.findViewById<View>(R.id.fullScreenBackButton).performClick()
                 val now = SystemClock.uptimeMillis()
                 val x = playerView.width * 0.2f
                 val y = playerView.height * 0.7f

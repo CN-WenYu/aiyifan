@@ -1,17 +1,19 @@
 <resources>
+    <style name="ThemeOverlay.Aiyifan.PlayerSidePanel" parent="Theme.MaterialComponents.DayNight.Dialog">
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:windowAnimationStyle">@null</item>
+        <item name="android:windowMinWidthMajor">0dp</item>
+        <item name="android:windowMinWidthMinor">0dp</item>
+    </style>
     <style name="ThemeOverlay.Aiyifan.BottomSheet" parent="ThemeOverlay.MaterialComponents.BottomSheetDialog">
         <item name="bottomSheetStyle">@style/Widget.Aiyifan.BottomSheet</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
         <item name="enableEdgeToEdge">true</item>
     </style>
-    <style name="ThemeOverlay.Aiyifan.EpisodePicker" parent="ThemeOverlay.Aiyifan.BottomSheet">
-        <item name="android:windowAnimationStyle">@style/Animation.Aiyifan.EpisodePicker</item>
-        <item name="android:backgroundDimEnabled">true</item>
-        <item name="android:backgroundDimAmount">0.32</item>
-    </style>
-    <style name="Animation.Aiyifan.EpisodePicker" parent="">
-        <item name="android:windowEnterAnimation">@anim/episode_picker_fade_in</item>
-        <item name="android:windowExitAnimation">@anim/episode_picker_fade_out</item>
+    <style name="ThemeOverlay.Aiyifan.PlayerBottomSheet" parent="ThemeOverlay.Aiyifan.BottomSheet">
+        <item name="android:windowAnimationStyle">@null</item>
+        <item name="android:backgroundDimEnabled">false</item>
     </style>
     <style name="Widget.Aiyifan.BottomSheet" parent="Widget.MaterialComponents.BottomSheet.Modal">
         <item name="backgroundTint">@color/surface</item>

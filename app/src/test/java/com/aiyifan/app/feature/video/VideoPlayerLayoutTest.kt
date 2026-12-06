@@ -5,6 +5,7 @@ import javax.xml.parsers.DocumentBuilderFactory
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.w3c.dom.Document
 import org.w3c.dom.Element
@@ -12,15 +13,14 @@ import org.w3c.dom.Element
 class VideoPlayerLayoutTest {
 
     @Test
-    fun `video navigation controls are outside the player surface`() {
-        val document = videoPlayerLayout()
-        val toolbar = viewWithId(document, "playerTopBar")
-
-        assertNotNull(toolbar)
-        assertEquals("backButton", viewWithId(toolbar!!, "backButton")?.idName())
-        assertEquals("fullScreenButton", viewWithId(toolbar, "fullScreenButton")?.idName())
-        assertEquals("floatingWindowButton", viewWithId(toolbar, "floatingWindowButton")?.idName())
-        assertFalse(viewWithId(viewWithId(document, "playerContainer")!!, "backButton") != null)
+    fun `portrait top bar contains navigation without duplicating the detail title`() {
+        val container = viewWithId(videoPlayerLayout(), "playerContainer")!!
+        val toolbar = viewWithId(container, "playerTopBar")!!
+        assertNotNull(viewWithId(toolbar, "backButton"))
+        assertNotNull(viewWithId(toolbar, "floatingWindowButton"))
+        assertEquals("@drawable/ic_more_vert", viewWithId(toolbar, "portraitPlayerMenuButton")!!.getAttribute("android:src"))
+        assertEquals(null, viewWithId(toolbar, "videoTitle"))
+        assertEquals(null, viewWithId(toolbar, "player_episode_total"))
     }
 
     @Test
@@ -32,40 +32,21 @@ class VideoPlayerLayoutTest {
     }
 
     @Test
-    fun `detail top bar is light and full screen title bar overlays the player`() {
+    fun `toolbars use edge fades while the full screen title remains legible`() {
         val document = videoPlayerLayout()
         val topBar = viewWithId(document, "playerTopBar")!!
-        val playerContainer = viewWithId(document, "playerContainer")!!
-
-        assertEquals("@color/page_bg", topBar.getAttribute("android:background"))
-        assertEquals("@drawable/ic_back", viewWithId(topBar, "backButton")!!.getAttribute("android:src"))
-        assertEquals("fullScreenTitleBar", viewWithId(playerContainer, "fullScreenTitleBar")!!.idName())
-    }
-
-    @Test
-    fun `normal and full screen title bars show a single ellipsized video title`() {
-        val document = videoPlayerLayout()
-        val normalTopBar = viewWithId(document, "playerTopBar")!!
-        val fullScreenTopBar = viewWithId(document, "fullScreenTitleBar")!!
-
-        assertEquals("1", viewWithId(normalTopBar, "videoTitle")!!.getAttribute("android:maxLines"))
-        assertEquals("end", viewWithId(normalTopBar, "videoTitle")!!.getAttribute("android:ellipsize"))
-        assertEquals("fullScreenBackButton", viewWithId(fullScreenTopBar, "fullScreenBackButton")!!.idName())
-        assertEquals("1", viewWithId(fullScreenTopBar, "fullScreenVideoTitle")!!.getAttribute("android:maxLines"))
-        assertEquals("end", viewWithId(fullScreenTopBar, "fullScreenVideoTitle")!!.getAttribute("android:ellipsize"))
-    }
-
-    @Test
-    fun `episode total sits below the title in the fixed normal top bar`() {
-        val document = videoPlayerLayout()
-        val toolbar = viewWithId(document, "playerTopBar")!!
-        val title = viewWithId(toolbar, "videoTitle")!!
-        val total = viewWithId(toolbar, "player_episode_total")!!
-
-        val titleColumn = title.parentNode as Element
-        assertEquals("vertical", titleColumn.getAttribute("android:orientation"))
-        assertEquals(titleColumn, total.parentNode)
-        assertEquals("gone", total.getAttribute("android:visibility"))
+        val fullscreenBar = viewWithId(document, "fullScreenTitleBar")!!
+        val controls = parseLayout("view_video_controls.xml")
+        assertEquals("@drawable/bg_player_top_fade", topBar.getAttribute("android:background"))
+        assertEquals("@drawable/bg_player_top_fade", fullscreenBar.getAttribute("android:background"))
+        assertEquals(null, viewWithId(controls, "exo_controls_background"))
+        val title = viewWithId(fullscreenBar, "fullScreenVideoTitle")!!
+        assertEquals("1", title.getAttribute("android:maxLines"))
+        assertEquals("end", title.getAttribute("android:ellipsize"))
+        val menu = viewWithId(fullscreenBar, "fullScreenMenuButton")!!
+        assertEquals(null, viewWithId(controls, "exo_settings"))
+        assertEquals("@android:color/white", viewWithId(controls, "exo_duration")!!.getAttribute("android:textColor"))
+        assertEquals("@drawable/ic_more_vert", menu.getAttribute("android:src"))
     }
 
     @Test
@@ -151,8 +132,6 @@ class VideoPlayerLayoutTest {
         File("app/src/main/res/layout/$name"),
     ).first(File::isFile)
 
-    private fun layoutFile(): File = resolveLayoutFile("activity_video_player.xml")
-
     private fun viewWithId(root: Element, id: String): Element? =
         (0 until root.getElementsByTagName("*").length).asSequence()
             .map(root.getElementsByTagName("*")::item)
@@ -163,6 +142,6 @@ class VideoPlayerLayoutTest {
         viewWithId(document.documentElement, id)
 
     private fun Element.idName(): String? =
-        getAttribute("android:id").substringAfter("@+id/", missingDelimiterValue = "")
+        getAttribute("android:id").substringAfter("/", missingDelimiterValue = "")
             .ifBlank { null }
 }

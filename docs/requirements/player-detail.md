@@ -21,6 +21,58 @@
 
 ## 用户澄清
 
+### 播放器布局与手势
+
+| 编号 | 已确认行为 | 状态 | 代码位置 | 验收证据 |
+| --- | --- | --- | --- | --- |
+| #26 | 竖屏选集从底部进出，遮罩淡入淡出 | 已修 | `EpisodePickerSheet` | `artifacts/detail-page/player-controls/android/phone/dark/playback-episodes-bottom-sheet.png` |
+| #27 | 横竖屏播放／暂停移至底栏，移除中央按钮与详情页快进快退 10 秒。下一集、倍速和多集的选集入口位于全屏底栏 | 已验收 | `view_video_controls.xml`、`VideoPlayerActivity` | `artifacts/detail-page/player-controls/android/phone/dark/playback-toolbar-fullscreen.png` |
+| #28 | 全屏工具栏隐藏后显示右侧抽屉，带标题选集单列，纯集号使用网格 | 已修 | `VideoPlayerActivity`、`EpisodePickerSheet` | `artifacts/detail-page/player-controls/android/phone/dark/playback-episodes-drawer.png` |
+| #29 | 全屏双击切换播放且隐藏工具栏，横竖屏两侧长按临时 2×，松手恢复 | 已验收 | `PlayerGesturePolicy`、`VideoPlayerActivity` | 设备用例 `fullscreenDrawerAndPlaybackGestures` |
+| #30 | 横竖屏跳过时间的分秒与标记同行，空输入用占位提示、按原逻辑标记 | 已验收 | `SeriesAutoSkipSheet`、`sheet_series_auto_skip.xml` | `artifacts/detail-page/player-controls/android/phone/dark/series-skip-markers-fullscreen.png` |
+
+#26 更新 #15 的面板动效。#29 更新详情页原来的长按拖动定位手势，进度条仍可定位。
+
+### 播放器工具栏与菜单
+
+| 编号 | 验收条件 | 状态 | 代码位置 | 验收证据 |
+| --- | --- | --- | --- | --- |
+| #37 | 横竖屏双击播放或暂停，保持工具栏当前显隐。单击同时切换两栏 | 已验收 | `VideoPlayerActivity` | `artifacts/detail-page/player-toolbar/phone-dark/playback-toolbar-fullscreen.png` |
+| #38 | 上下栏边缘渐隐，视频中央无全屏遮罩。播放和暂停采用独立图形 | 已验收 | `view_video_controls.xml`、`activity_video_player.xml` | `artifacts/detail-page/player-toolbar/phone-dark/toolbar-portrait.png` |
+| #39 | 竖屏移除重复标题、集数和空操作入口。菜单在右上，全屏在右下，定时暂停移入菜单 | 已验收 | `view_video_controls.xml`、`PlayerSettingsSheet` | `artifacts/detail-page/player-toolbar/phone-dark/toolbar-portrait.png` |
+| #40 | 竖屏菜单行内切换倍速，菜单提供即时生效的自动连播开关 | 已验收 | `PlayerSettingsSheet`、`VideoPlaybackController` | `artifacts/detail-page/player-toolbar/phone-dark/toolbar-portrait-menu.png` |
+| #41 | 长按 2× 提示出现在视频内偏上位置，使用专注于文字的半透明背景 | 已验收 | `VideoPlayerActivity`、`activity_video_player.xml` | `artifacts/detail-page/player-toolbar/phone-dark/toolbar-portrait-boost.png` |
+
+#37 更新 #29 与 #33 的双击显隐规则。
+
+### 播放器菜单与动效
+
+| 编号 | 验收条件 | 状态 | 代码位置 | 验收证据 |
+| --- | --- | --- | --- | --- |
+| #45 | 横竖屏 2× 提示紧贴顶栏下方，全屏菜单移到右上，总时长为白色 | 已验收 | `activity_video_player.xml`、`view_video_controls.xml` | `artifacts/detail-page/player-panel-motion/phone-dark/toolbar-fullscreen-boost.png`、`playback-toolbar-fullscreen.png` |
+| #46 | 全屏抽屉采用直角与黑色半透明遮罩，点画面关闭，菜单行距紧凑均匀 | 已验收 | `PlayerSidePanel`、`PlayerSettingsSheet` | `artifacts/detail-page/player-panel-motion/tablet-light/playback-fullscreen-menu.png` |
+| #47 | 竖屏菜单的自动跳过与本剧跳过时间相邻，各项间距均匀 | 已验收 | `PlayerSettingsSheet` | `artifacts/detail-page/player-panel-motion/phone-light/toolbar-portrait-menu.png` |
+| #48 | 竖屏选集遮罩原地淡入淡出，内容从底部进出，播放弹窗和工具栏动效协调 | 已验收 | `PlayerBottomSheet`、`PlayerSidePanel`、`VideoPlayerActivity` | `artifacts/detail-page/player-panel-motion/phone-dark/portrait-picker-motion.mp4` |
+
+#45–#48 更新 #26、#31、#41 和 #44 的显示与动效规格。
+
+### 播放器布局审查修复
+
+| 编号 | 验收条件 | 状态 | 代码位置 | 验收证据 |
+| --- | --- | --- | --- | --- |
+| #31 | 全屏定时暂停保留「返回」，抽屉关闭按钮使用对应的无障碍名称 | 已验收 | `SleepTimerDialog`、`PlayerSidePanel` | `artifacts/detail-page/player-controls/review/phone-dark/sleep-timer-fullscreen-dialog.png` |
+| #32 | 首次进入全屏后，详情加载完成即可选集 | 已验收 | `VideoPlayerActivity.renderDetail` | `artifacts/detail-page/player-controls/review/phone-dark/review-fullscreen-titled-before-play.png` |
+| #33 | 单集或末集播完后，全屏双击可重播且保持工具栏隐藏 | 已验收 | `VideoPlayerActivity.PlayerGestureTouchListener` | 设备用例 `fullscreenDrawerAndPlaybackGestures` |
+| #34 | 紧凑播放器底部可播放和暂停 | 已验收 | `view_video_controls.xml` | `artifacts/detail-page/player-controls/review/phone-dark/review-compact-playback-controls.png` |
+| #35 | 窄抽屉完整显示分秒输入、单位及同行标记 | 已验收 | `sheet_series_auto_skip.xml` | `artifacts/detail-page/player-controls/review/phone-dark-font150/review-narrow-skip-fields.png` |
+| #36 | 全屏纯集号布局按集号和状态图标的宽度决定列数 | 已验收 | `EpisodePickerSheet` | `artifacts/detail-page/player-controls/review/phone-dark-font150/review-narrow-episode-numbers.png` |
+| #42 | 从暂停开始长按 2×，越过片尾跳过点仍留在当前集，松手恢复暂停和原倍率 | 已验收 | `VideoPlayerActivity` | `artifacts/detail-page/player-review-fixes/phone-dark/review-boost-past-outro.png` |
+| #43 | 末集播完双击重播时应用当前片头跳过设置，保持工具栏显隐 | 已验收 | `VideoPlayerActivity`、`VideoPlaybackController` | `artifacts/detail-page/player-review-fixes/phone-dark/review-double-tap-replay.png` |
+| #44 | 多集全屏退回窄竖屏后，右下角保留全屏按钮，底栏无空箭头 | 已验收 | `view_video_controls.xml` | `artifacts/detail-page/player-review-fixes/phone-dark/review-after-fullscreen-exit.png` |
+| #49 | 双击在第二次抬手后确认，第二次触屏变成长按或滑动时由对应手势处理 | 已验收 | `VideoPlayerActivity.PlayerGestureTouchListener` | `artifacts/detail-page/player-review-followup/phone-dark/toolbar-fullscreen-boost.png` |
+| #50 | 横竖屏定时暂停弹窗每次开启只接受一次选择，退场期间的再次点击不改变选项 | 已验收 | `SleepTimerDialog` | `artifacts/detail-page/player-review-followup/phone-dark/sleep-timer-fullscreen-dialog.png` |
+| #51 | 全屏纯集号选集根据扣除安全区和网格内边距后的实际宽度决定列数 | 已验收 | `EpisodePickerSheet` | `artifacts/detail-page/player-review-followup/phone-dark/review-cutout-episode-numbers.png` |
+
 ### 2026-12-06 审查修复补充
 
 | 编号 | 用户确认的修复范围 | 状态 | 代码位置 | 验收证据 |

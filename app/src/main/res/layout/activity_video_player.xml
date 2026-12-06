@@ -3,37 +3,36 @@
 
     <LinearLayout android:id="@+id/pageContent" android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical">
 
-        <LinearLayout android:id="@+id/playerTopBar" android:layout_width="match_parent" android:layout_height="@dimen/dp_56" android:background="@color/page_bg" android:gravity="center_vertical" android:orientation="horizontal">
-
-            <ImageButton android:id="@+id/backButton" android:layout_width="@dimen/dp_56" android:layout_height="match_parent" android:background="@android:color/transparent" android:contentDescription="@string/hardcoded_text_001" android:gravity="center" android:padding="@dimen/dp_16" android:src="@drawable/ic_back" />
-
-            <LinearLayout android:layout_width="@dimen/dp_0" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
-
-                <TextView android:id="@+id/videoTitle" android:layout_width="match_parent" android:layout_height="wrap_content" android:ellipsize="end" android:maxLines="1" android:textColor="@color/text_primary" android:textSize="@dimen/sp_16" />
-
-                <TextView android:id="@+id/player_episode_total" android:layout_width="match_parent" android:layout_height="wrap_content" android:textColor="@color/text_secondary" android:textSize="@dimen/sp_12" android:visibility="gone" />
-            </LinearLayout>
-
-            <ImageButton android:id="@+id/floatingWindowButton" android:layout_width="@dimen/dp_48" android:layout_height="@dimen/dp_48" android:background="@android:color/transparent" android:contentDescription="@string/hardcoded_text_022" android:padding="@dimen/dp_12" android:src="@drawable/ic_picture_in_picture" app:tint="@color/text_primary" />
-
-            <ImageButton android:id="@+id/fullScreenButton" android:layout_width="@dimen/dp_48" android:layout_height="@dimen/dp_48" android:background="@android:color/transparent" android:contentDescription="@string/hardcoded_text_023" android:padding="@dimen/dp_12" android:src="@drawable/ic_fullscreen" app:tint="@color/text_primary" />
-        </LinearLayout>
-
         <FrameLayout android:id="@+id/playerContainer" android:layout_width="match_parent" android:layout_height="@dimen/dp_211" android:background="@drawable/bg_player">
 
-            <androidx.media3.ui.PlayerView android:id="@+id/playerView" android:layout_width="match_parent" android:layout_height="match_parent" app:show_buffering="when_playing" app:use_controller="true" app:controller_layout_id="@layout/view_video_controls" />
+            <androidx.media3.ui.PlayerView android:id="@+id/playerView" android:layout_width="match_parent" android:layout_height="match_parent" app:show_buffering="when_playing" app:use_controller="true" app:controller_layout_id="@layout/view_video_controls" app:play_icon="@drawable/ic_play" app:pause_icon="@drawable/ic_pause" />
 
             <FrameLayout android:id="@+id/fullScreenLockOverlay" android:layout_width="match_parent" android:layout_height="match_parent" android:background="@android:color/transparent" android:clickable="true" android:focusable="true" android:contentDescription="@string/player_locked_hint" android:visibility="gone">
                 <ImageButton android:id="@+id/fullScreenUnlockButton" android:layout_width="@dimen/dp_64" android:layout_height="@dimen/dp_64" android:layout_gravity="center" android:background="@drawable/bg_floating_control" android:contentDescription="@string/player_unlock_screen" android:padding="@dimen/dp_16" android:src="@drawable/ic_lock_open" android:visibility="gone" app:tint="@android:color/white" />
             </FrameLayout>
 
-            <LinearLayout android:id="@+id/fullScreenTitleBar" android:layout_width="match_parent" android:layout_height="@dimen/dp_48" android:layout_gravity="top" android:background="#99000000" android:gravity="center_vertical" android:orientation="horizontal" android:visibility="gone">
+            <LinearLayout android:id="@+id/playerTopBar" android:layout_width="match_parent" android:layout_height="@dimen/dp_48" android:layout_gravity="top" android:background="@drawable/bg_player_top_fade" android:visibility="gone" android:gravity="center_vertical" android:orientation="horizontal">
+
+                <ImageButton android:id="@+id/backButton" android:layout_width="@dimen/dp_48" android:layout_height="match_parent" android:background="@android:color/transparent" android:contentDescription="@string/hardcoded_text_001" android:gravity="center" android:padding="@dimen/dp_12" android:src="@drawable/ic_back" app:tint="@android:color/white" />
+
+                <Space android:layout_width="0dp" android:layout_height="1dp" android:layout_weight="1" />
+
+                <ImageButton android:id="@+id/floatingWindowButton" android:layout_width="@dimen/dp_48" android:layout_height="@dimen/dp_48" android:background="@android:color/transparent" android:contentDescription="@string/hardcoded_text_022" android:padding="@dimen/dp_12" android:src="@drawable/ic_picture_in_picture" app:tint="@android:color/white" />
+
+                <ImageButton android:id="@+id/portraitPlayerMenuButton"
+                    android:layout_width="@dimen/dp_48" android:layout_height="@dimen/dp_48"
+                    android:background="?attr/selectableItemBackgroundBorderless" android:contentDescription="@string/player_menu"
+                    android:padding="@dimen/dp_12" android:src="@drawable/ic_more_vert" app:tint="@android:color/white" />
+            </LinearLayout>
+
+            <LinearLayout android:id="@+id/fullScreenTitleBar" android:layout_width="match_parent" android:layout_height="@dimen/dp_48" android:layout_gravity="top" android:background="@drawable/bg_player_top_fade" android:gravity="center_vertical" android:orientation="horizontal" android:visibility="gone">
 
                 <ImageButton android:id="@+id/fullScreenBackButton" android:layout_width="@dimen/dp_48" android:layout_height="match_parent" android:background="@android:color/transparent" android:contentDescription="@string/hardcoded_text_001" android:padding="@dimen/dp_12" android:src="@drawable/ic_back" app:tint="@android:color/white" />
 
                 <TextView android:id="@+id/fullScreenVideoTitle" android:layout_width="@dimen/dp_0" android:layout_height="wrap_content" android:layout_marginEnd="@dimen/dp_16" android:layout_weight="1" android:ellipsize="end" android:maxLines="1" android:textColor="@android:color/white" android:textSize="@dimen/sp_16" />
 
                 <ImageButton android:id="@+id/fullScreenLockButton" android:layout_width="@dimen/dp_48" android:layout_height="match_parent" android:background="@android:color/transparent" android:contentDescription="@string/player_lock_screen" android:padding="@dimen/dp_12" android:src="@drawable/ic_lock" app:tint="@android:color/white" />
+                <ImageButton android:id="@+id/fullScreenMenuButton" android:layout_width="@dimen/dp_48" android:layout_height="match_parent" android:background="?attr/selectableItemBackgroundBorderless" android:contentDescription="@string/player_menu" android:padding="@dimen/dp_12" android:src="@drawable/ic_more_vert" app:tint="@android:color/white" />
             </LinearLayout>
 
 
@@ -49,10 +48,11 @@
             <TextView android:id="@+id/nextEpisodeHint"
                 android:layout_width="wrap_content" android:layout_height="wrap_content"
                 android:layout_gravity="top|center_horizontal" android:layout_marginTop="50dp"
-                android:accessibilityLiveRegion="polite" android:background="@drawable/bg_floating_control"
-                android:paddingHorizontal="8dp" android:paddingVertical="4dp"
+                android:accessibilityLiveRegion="polite" android:background="@drawable/bg_player_feedback"
+                android:paddingHorizontal="@dimen/dp_12" android:paddingVertical="4dp"
                 android:text="@string/player_next_episode_hint" android:textColor="@android:color/white"
                 android:textSize="12sp" android:visibility="gone" />
+            <TextView android:id="@+id/playerGestureFeedback" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_gravity="center_horizontal|top" android:layout_marginTop="@dimen/dp_52" android:importantForAccessibility="no" android:background="@drawable/bg_player_feedback" android:paddingHorizontal="@dimen/dp_12" android:paddingVertical="@dimen/dp_4" android:textColor="@android:color/white" android:textSize="@dimen/sp_12" android:visibility="gone" />
         </FrameLayout>
 
         <FrameLayout
@@ -252,5 +252,5 @@
             android:textSize="12sp" android:visibility="gone" />
     </com.aiyifan.app.feature.video.ResizablePlayerLayout>
 
-    <TextView android:id="@+id/playerGestureFeedback" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_gravity="center" android:background="@drawable/bg_floating_control" android:paddingHorizontal="@dimen/dp_16" android:paddingVertical="@dimen/dp_12" android:textColor="@android:color/white" android:textSize="@dimen/sp_16" android:visibility="gone" />
+
 </FrameLayout>

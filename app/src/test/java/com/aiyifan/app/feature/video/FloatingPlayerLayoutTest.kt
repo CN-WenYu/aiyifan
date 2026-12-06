@@ -47,14 +47,16 @@ class FloatingPlayerLayoutTest {
     }
 
     @Test
-    fun `normal player retains its previous and next episode controls`() {
+    fun `detail playback controls are in the bottom bar`() {
         val file = sequenceOf(
             File("src/main/res/layout/view_video_controls.xml"),
             File("app/src/main/res/layout/view_video_controls.xml"),
         ).first(File::isFile)
         val layout = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(file)
 
-        assertNotNull(viewWithId(layout, "playerPreviousEpisodeButton"))
+        assertNull(viewWithId(layout, "playerPreviousEpisodeButton"))
+        assertNull(viewWithId(layout, "exo_center_controls"))
+        assertNotNull(viewWithId(layout, "exo_play_pause"))
         assertNotNull(viewWithId(layout, "playerNextEpisodeButton"))
     }
 
@@ -77,6 +79,6 @@ class FloatingPlayerLayoutTest {
             .map(document.getElementsByTagName("*")::item)
             .map { it as Element }
             .firstOrNull { element ->
-                element.getAttribute("android:id") == "@+id/$id"
+                element.getAttribute("android:id").substringAfter("/") == id
             }
 }

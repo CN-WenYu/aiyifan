@@ -65,7 +65,46 @@
 - 设备用例位于 `PlayerExperienceDeviceTest.kt`，分别为 `animeSkipSettingsCanBeSavedBeforeFirstPlayback`、`seriesSkipSettingsPersistAndWarningFollowsThePlayer` 和 `episodeRailCentersSelectionFromEitherSideAndPreservesUserScroll`。截图位于 `artifacts/detail-page/review-followup/`。
 - `git diff --check`、`assembleDebug`、`assembleDebugAndroidTest` 和 `lintDebug` 通过。单测使用本地 SDK 依赖，Robolectric 的 API 35 与 API 28、34 分批运行均通过。混合运行时，画中画用例在 API 35 的 Robolectric 字体初始化阶段遇到 `FileSystemAlreadyExistsException`。
 
-## 复验最近三项
+## 播放控件、手势和抽屉（#26–#30）
+
+- `:app:assembleDebug`、`:app:assembleDebugAndroidTest`、`:app:lintDebug` 和 31 项相关单测通过。
+- API 35 手机 1080×2400 / 420 dpi、平板 1600×2560 / 320 dpi，以本地测试视频分别跑浅色、深色。每个组合通过 `fullscreenDrawerAndPlaybackGestures` 和 `seriesSkipMarkersSaveFromBothPlayerSizesWithoutKeyboard`。核对了竖屏底栏、全屏倍速与选集抽屉、纯集号列数、双击隐藏工具栏、横竖屏 2× 与松手恢复、分秒同行、零值占位、标记及保存。平板也通过 `nextBrightnessLockAndResume` 回归。
+- #26 已检查选集底部弹窗的最终布局，进出动效尚未逐帧录制。#28 的有标题单列规则已通过单测，设备用例使用纯集号。截图位于 `artifacts/detail-page/player-controls/android/`，按手机、平板及主题查阅。
+- 复验时运行上述两个 `PlayerExperienceDeviceTest` 方法，传入 instrumentation 参数 `playerTestTheme=light` 或 `dark`。首次使用全屏的模拟器需先确认 Android 的全屏说明。
+
+## 播放器布局审查复验（#31–#36）
+
+- Debug 应用包、测试包、Android Lint、30 项相关单测及 `git diff --check` 通过。
+- API 35 手机深色与平板浅色各通过 6 项设备用例。覆盖竖屏、全屏和应用内小窗的定时暂停状态、首次番剧详情回填后的全屏选集、有标题选集、全屏末集双击重播、88dp 紧凑播放器播放和暂停、跳过时间和窄抽屉。
+- 手机深色以 1.5 倍系统字体再次通过窄抽屉用例。272dp 宽的跳过设置可完整显示 `999` 分与 `59` 秒以及同行标记。选集同时核对了播放中和已下载两种状态下的三位集号。
+- 设备截图位于 `artifacts/detail-page/player-controls/review/`。复验使用 `PlayerExperienceDeviceTest` 中的 `animeSkipSettingsCanBeSavedBeforeFirstPlayback`、`compactControlsPlayAndPause`、`narrowDrawerKeepsTimeFieldsAndNumberedEpisodesReadable`、`fullscreenDrawerAndPlaybackGestures`、`seriesSkipMarkersSaveFromBothPlayerSizesWithoutKeyboard` 和 `sleepTimerDialogSharesCountdownAcrossPortraitFullscreenAndMini`。
+
+## 播放器工具栏、菜单和手势（#37–#41）
+
+- Debug 应用包、设备测试包、Android Lint、177 项播放模块单测及 `git diff --check` 通过。单测使用本地 Robolectric SDK 缓存。
+- API 35 手机深色和平板浅色各通过 6 项设备用例。覆盖单击显隐、隐藏与显示状态下双击、末集重播、全屏抽屉、竖屏菜单直接调速、关闭连播后的自然结束、跨播放形态定时暂停、紧凑播放和画中画。两侧长按时核对了 2× 提示所属视图、播放速率与松手恢复。
+- 手机浅色和平板深色各补测 2 项，横竖屏手势和竖屏菜单均通过。截图位于 `artifacts/detail-page/player-toolbar/`。复验可在 `PlayerExperienceDeviceTest` 中运行 `portraitGesturesAndPlaybackMenu`、`fullscreenDrawerAndPlaybackGestures`、`sleepTimerDialogSharesCountdownAcrossPortraitFullscreenAndMini`、`compactControlsPlayAndPause`、`pipLayoutFillsWindowAndRestoresAfterRepeatedCallbacks` 和 `animeSkipSettingsCanBeSavedBeforeFirstPlayback`。
+
+## 播放器代码审查复验（#42–#44）
+
+- 调试 APK、设备测试 APK、Android Lint、177 项播放模块单测及 `git diff --check` 通过。全屏锁交互在本地 Robolectric API 28 与 API 34 的独立运行中通过。
+- API 35 模拟器使用 840×1866 / 420 dpi 手机（320dp 宽）与 1600×2560 / 320 dpi 平板。浅色和深色各跑一次 `PlayerExperienceDeviceTest#playbackReviewRegressions`，四个组合均通过。手机深色和平板浅色各通过 `fullscreenDrawerAndPlaybackGestures`、`portraitGesturesAndPlaybackMenu` 和 `compactControlsPlayAndPause`。
+- 将首集暂停在片尾跳过点前 1 秒，长按越过阈值并确认未请求下一集，松手恢复 1.25× 和暂停。将末集播完后双击，核对从设定的 7 秒处继续及工具栏仍隐藏。再显示控件并退出全屏，核对全屏键仍在底栏右侧且空箭头消失。截图位于 `artifacts/detail-page/player-review-fixes/`，按设备与主题归档。
+
+## 播放器菜单与动效（#45–#48）
+
+- 调试 APK、设备测试 APK、Android Lint 和 177 项播放模块单测通过。
+- API 35 手机（1080×2400 / 420 dpi）和平板（1600×2560 / 320 dpi）在浅色和深色下通过 `fullscreenDrawerAndPlaybackGestures` 与 `portraitGesturesAndPlaybackMenu`。核对了两种方向的倍速提示高度、白色总时长、全屏菜单位置、点视频关闭抽屉，以及竖屏菜单中连续排列的三项操作。
+- 定时暂停、跳过时间标记、首次播放前选集及切换番剧线路也通过回归。截图按设备和主题存放在 `artifacts/detail-page/player-panel-motion/`。手机深色的 `portrait-picker-motion.mp4` 记录了选集进入和退出，逐帧可见视频顶部从原位变暗、恢复，选集面板沿竖直方向移动。
+- 手机关闭系统动画后，两个横竖屏菜单与手势用例仍通过。
+
+## 播放器手势、定时暂停和选集安全区（#49–#51）
+
+- 调试 APK、设备测试 APK、Android Lint、177 项播放模块单测及 `git diff --check` 通过。
+- API 35 手机和平板分别在浅色、深色下各通过 5 项设备用例。`fullscreenDrawerAndPlaybackGestures` 核对第二次触屏仍可长按进入 2×，以及第二次抬手才开始播放。`sleepTimerDialogSharesCountdownAcrossPortraitFullscreenAndMini` 在横竖屏的同一轮退场连点两个定时选项，核对最终采用首次选择。
+- `narrowDrawerKeepsTimeFieldsAndNumberedEpisodesReadable` 向抽屉派发 80dp 的模拟右侧挖孔内边距，核对列表重新布局、从两列改为一列。设备截图按主题与设备存放在 `artifacts/detail-page/player-review-followup/`。
+
+## 复验详情、跳过时间与选集回中
 
 启动 API 35 手机或平板模拟器，然后在仓库根目录运行以下命令。分别在浅色和深色重复设备检查。
 

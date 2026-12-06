@@ -120,8 +120,8 @@
         <item name="android:minWidth">0dp</item>
         <item name="android:minHeight">@dimen/dp_48</item>
         <item name="android:stateListAnimator">@null</item>
-        <item name="android:paddingStart">@dimen/dp_14</item>
-        <item name="android:paddingEnd">@dimen/dp_14</item>
+        <item name="android:paddingStart">@dimen/dp_8</item>
+        <item name="android:paddingEnd">@dimen/dp_8</item>
         <item name="backgroundTint">@android:color/transparent</item>
         <item name="strokeColor">@color/outline</item>
         <item name="strokeWidth">@dimen/dp_1</item>

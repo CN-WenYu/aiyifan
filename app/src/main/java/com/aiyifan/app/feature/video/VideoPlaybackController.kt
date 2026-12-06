@@ -116,6 +116,7 @@ class VideoPlaybackController internal constructor(
     private val repository: CatalogRepository,
     private val session: PlaybackSession,
     private val canPlay: () -> Boolean = { true },
+    private val autoAdvance: () -> Boolean = { true },
     private val skipIntro: () -> Boolean = { false },
     private val clock: () -> Long = System::currentTimeMillis,
     private val offlineCatalog: OfflinePlaybackCatalog? = null,
@@ -409,6 +410,16 @@ class VideoPlaybackController internal constructor(
         notifyState()
     }
 
+    internal fun replayCurrentEpisode(): Boolean {
+        if (!isPlaybackEnded || hasPlaybackError || isLoading) return false
+        val (detail, episode) = activeSession ?: return false
+        // Replay the loaded source at the configured intro boundary.
+        activeSkipTimes = seriesSkipTimes(detail.mediaKey)
+        seekTo(if (skipIntro()) episodeTimes(episode).introMs else 0L)
+        if (!playWhenReady) togglePlayPause()
+        return true
+    }
+
     fun seekTo(positionMs: Long) {
         if (isPrepared) {
             pendingInitialIntro = false
@@ -447,7 +458,7 @@ class VideoPlaybackController internal constructor(
     )
 
     private fun automaticTransition(): AutomaticTransition? {
-        if (released || replacingMedia || isLoading || stoppedForSleep || paused ||
+        if (released || replacingMedia || isLoading || stoppedForSleep || paused || !autoAdvance() ||
             sleepTimer.state.option == SleepTimerOption.END_OF_EPISODE
         ) return null
         val session = activeSession ?: return null
@@ -512,13 +523,9 @@ class VideoPlaybackController internal constructor(
         if (released || isLoading) return EpisodeSwitchResult.Unavailable
         if (requestedMediaKey != null && requestedMediaKey != detail.mediaKey) return EpisodeSwitchResult.Unavailable
         val current = activeSession
-        if (isPlaybackEnded && !hasPlaybackError && current?.detail?.mediaKey == detail.mediaKey &&
-            current.episode.episodeKey == episode.episodeKey
+        if (current?.detail?.mediaKey == detail.mediaKey && current.episode.episodeKey == episode.episodeKey &&
+            replayCurrentEpisode()
         ) {
-            // The loaded source can replay directly. Resolving the same anime episode would resume at its old position.
-            activeSkipTimes = seriesSkipTimes(detail.mediaKey)
-            seekTo(if (skipIntro()) episodeTimes(current.episode).introMs else 0L)
-            if (!playWhenReady) togglePlayPause()
             return EpisodeSwitchResult.Switched(current.episode)
         }
         if (detail.mediaKey.isAnimeKey() && animeSources != null && !isOffline) {
@@ -998,6 +1005,7 @@ class VideoPlaybackController internal constructor(
                 repository = repository,
                 session = Media3PlaybackSession(session),
                 canPlay = { ScreenOffPlaybackObserver.canPlay(applicationContext) },
+                autoAdvance = autoSkipPreferences::isAutoAdvanceEnabled,
                 skipIntro = autoSkipPreferences::isEnabled,
                 seriesSkipTimes = autoSkipPreferences::getSeriesTimes,
                 monotonicClock = android.os.SystemClock::elapsedRealtime,
