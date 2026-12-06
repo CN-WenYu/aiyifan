@@ -34,6 +34,7 @@ import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
@@ -54,7 +55,7 @@ import kotlinx.coroutines.withTimeout
 class OfflineDownloadRepository(
     context: Context,
     private val catalog: CatalogRepository,
-    private val beforeRemove: (String) -> Unit = {},
+    private val beforeRemove: suspend (String) -> Unit = {},
 ) {
     private val context = context.applicationContext
     private val runtime = DownloadRuntime.get(this.context)
@@ -68,6 +69,7 @@ class OfflineDownloadRepository(
     private val initialized = CompletableDeferred<Unit>()
     private val mutableTasks = MutableStateFlow<List<DownloadTask>>(emptyList())
     val tasks: StateFlow<List<DownloadTask>> = mutableTasks.asStateFlow()
+    internal val pendingCompletedRemovals = runtime.pendingCompletedRemovals
     val mobileDataAllowed get() = runtime.policy.always
     internal fun needsMobileConsent(ids: Collection<String>) =
         runtime.policy.needsConsent && ids.any { !runtime.policy.authorized(it) }
@@ -199,11 +201,15 @@ class OfflineDownloadRepository(
         }
     }
 
-    suspend fun remove(id: String) = mutation(id).withLock {
+    suspend fun remove(id: String) = remove(id, expected = null)
+
+    private suspend fun remove(id: String, expected: Download?) = mutation(id).withLock {
         // Once requested, removal continues to a persisted Media3 removal even if a screen closes.
         withContext(NonCancellable + Dispatchers.Main.immediate) {
             initialized.await()
             val previous = readDownload(id) ?: return@withContext
+            if (expected != null && (previous.state != Download.STATE_COMPLETED ||
+                    !previous.request.data.contentEquals(expected.request.data))) return@withContext
             val mediaKey = DownloadMetadata.decode(previous.request.data)?.detail?.mediaKey
             runtime.filmMutation(mediaKey ?: id).withLock {
                 startService()
@@ -217,9 +223,19 @@ class OfflineDownloadRepository(
         }
     }
 
+    internal fun removeCompleted(ids: Collection<String>): Deferred<Boolean> {
+        checkMainThread()
+        val targets = ids.toSet().mapNotNull(::playableDownload)
+        return runtime.removeCompleted(targets) { remove(it.id, it.download) }
+    }
+
     suspend fun awaitLoaded() = withContext(Dispatchers.Main.immediate) { refreshNow() }
 
     fun get(id: String): DownloadTask? = tasks.value.firstOrNull { it.id == id }
+
+    internal fun playableDownload(id: String): DownloadTask? = get(id)?.takeIf {
+        id !in pendingCompletedRemovals.value && it.download.state == Download.STATE_COMPLETED && it.metadata != null
+    }
 
     fun filmSnapshot(mediaKey: String): VideoDetail? = runtime.snapshots.cachedFilm(mediaKey)
     fun rememberFilm(detail: VideoDetail) {
@@ -237,8 +253,7 @@ class OfflineDownloadRepository(
     }
     fun posterFile(mediaKey: String): File? = runtime.snapshots.poster(mediaKey)
     fun offlineRequest(id: String): DownloadRequest {
-        val task = requireNotNull(get(id))
-        check(task.download.state == Download.STATE_COMPLETED)
+        val task = requireNotNull(playableDownload(id))
         if (!isDeferred(task.download.request)) return task.download.request
         val prepared = requireNotNull(runtime.snapshots.source(id)) { "Offline source snapshot is missing" }
         check(prepared.generation == DownloadMetadata.decode(task.download.request.data)?.generation)
@@ -246,7 +261,8 @@ class OfflineDownloadRepository(
     }
 
     fun completed(mediaKey: String): List<DownloadTask> = tasks.value.filter {
-        it.download.state == Download.STATE_COMPLETED && it.metadata?.detail?.mediaKey == mediaKey
+        it.download.state == Download.STATE_COMPLETED && it.metadata?.detail?.mediaKey == mediaKey &&
+            it.id !in pendingCompletedRemovals.value
     }.sortedBy { it.metadata?.episodeOrder }
 
     /** No upstream and no writer: missing cache data fails locally without any network fallback. */

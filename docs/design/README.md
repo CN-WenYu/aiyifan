@@ -7,6 +7,7 @@
 | 新增或修改横向滚动的标签栏、筛选条、卡片轨道、列表或表格 | [横向滚动与边缘渐隐](patterns/horizontal-scroll.md) |
 | 对齐无描边且无背景的按钮，或修改这些按钮的热区 | [无边框按钮的视觉对齐](patterns/button-alignment.md) |
 | 修改播放详情、选集轨、全部集数弹窗或跳过设置 | [播放详情设计基准](player-detail.md) |
+| 修改下载合集的剧集列表或离线管理操作 | [下载合集二级页](download-collection.md) |
 | 新增或修改 Android 内容区的加载骨架 | [加载骨架](patterns/loading-skeleton.md) |
 
 共享交互按主题放在 `patterns/`，页面规格放在 `design/` 下对应专题。主题、排版、间距等有需要独立维护的设计说明时放在 `foundations/`，共享控件的用法和适用边界放在 `components/`。新增有独立阅读场景的设计页时，在上表登记。

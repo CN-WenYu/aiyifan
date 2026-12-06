@@ -4,6 +4,7 @@ package com.aiyifan.app.core.download
 
 import android.content.Context
 import android.os.Looper
+import android.util.Log
 import androidx.media3.database.StandaloneDatabaseProvider
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.datasource.cache.CacheDataSource
@@ -17,6 +18,14 @@ import androidx.media3.exoplayer.offline.DownloadManager
 import androidx.media3.exoplayer.offline.DownloadRequest
 import java.io.File
 import java.util.concurrent.Executors
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
 
 /** Exactly one cache and manager per application process, also if a second repository is requested. */
@@ -27,6 +36,9 @@ internal class DownloadRuntime private constructor(context: Context) {
     val cache = SimpleCache(File(context.filesDir, "offline_downloads"), NoOpCacheEvictor(), database)
     val snapshots = DownloadSnapshotStore(File(context.filesDir, "offline_download_metadata"))
     val mutations = java.util.concurrent.ConcurrentHashMap<String, Mutex>()
+    private val removalScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val pendingRemovals = MutableStateFlow<Set<String>>(emptySet())
+    val pendingCompletedRemovals = pendingRemovals.asStateFlow()
     private val filmMutations = java.util.concurrent.ConcurrentHashMap<String, Mutex>()
     fun filmMutation(mediaKey: String) = filmMutations.getOrPut(mediaKey) { Mutex() }
     var defaultPreparer: (suspend (DownloadRequest) -> DownloadRequest)? = null
@@ -47,6 +59,32 @@ internal class DownloadRuntime private constructor(context: Context) {
         maxParallelDownloads = policy.prefs.getInt("parallel_downloads", 2).coerceIn(1, 3)
         minRetryCount = 2
         policy.attach(this)
+    }
+
+    fun removeCompleted(targets: List<DownloadTask>, remove: suspend (DownloadTask) -> Unit): Deferred<Boolean> {
+        val remaining = targets.mapTo(mutableSetOf(), DownloadTask::id)
+        pendingRemovals.value = pendingRemovals.value + remaining
+        return removalScope.async {
+            var succeeded = true
+            try {
+                for (task in targets) {
+                    try {
+                        remove(task)
+                    } catch (error: Exception) {
+                        // A timeout from one removal leaves this batch active.
+                        ensureActive()
+                        Log.w("OfflineDownloads", "Could not remove offline episode", error)
+                        succeeded = false
+                    } finally {
+                        remaining.remove(task.id)
+                        pendingRemovals.value = pendingRemovals.value - task.id
+                    }
+                }
+            } finally {
+                pendingRemovals.value = pendingRemovals.value - remaining
+            }
+            succeeded
+        }
     }
 
     companion object {

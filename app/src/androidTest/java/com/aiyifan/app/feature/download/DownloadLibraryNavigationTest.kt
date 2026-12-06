@@ -6,31 +6,37 @@ import android.graphics.Bitmap
 import android.net.Uri
 import android.view.View
 import android.widget.TextView
+import androidx.appcompat.app.AppCompatDelegate
 import androidx.media3.exoplayer.offline.Download
 import androidx.media3.exoplayer.offline.DownloadProgress
 import androidx.media3.exoplayer.offline.DownloadRequest
 import androidx.media3.exoplayer.offline.WritableDownloadIndex
-import androidx.recyclerview.widget.GridLayoutManager
+import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
-import androidx.test.platform.view.inspector.WindowInspectorCompat
+import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
+import androidx.test.runner.lifecycle.Stage
 import com.aiyifan.app.R
 import com.aiyifan.app.core.data.AppGraph
 import com.aiyifan.app.core.download.DownloadMetadata
 import com.aiyifan.app.core.download.DownloadRuntime
+import com.aiyifan.app.core.download.OfflineDownloadRepository
 import com.aiyifan.app.core.download.downloadId
 import com.aiyifan.app.core.model.Episode
 import com.aiyifan.app.core.model.VideoDetail
 import com.aiyifan.app.core.startup.AppMode
 import com.aiyifan.app.core.startup.StartupSession
 import com.aiyifan.app.feature.main.MainActivity
-import com.google.android.material.tabs.TabLayout
+import com.aiyifan.app.feature.video.RepositoryOfflinePlaybackCatalog
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import android.os.SystemClock
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -42,20 +48,30 @@ import java.io.File
 
 @RunWith(AndroidJUnit4::class)
 class DownloadLibraryNavigationTest {
-    @Test fun longPressAndBatchDeletionKeepEpisodesAtTheSameScrollPosition() = runBlocking<Unit> {
+    @Test fun collectionShowsCompletedEpisodesAndKeepsScrollWhenEditingAndDeleting() = runBlocking<Unit> {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
         val repo = withContext(Dispatchers.Main) { AppGraph.downloadRepository.also { it.awaitLoaded() } }
         val index = repo.manager.downloadIndex as WritableDownloadIndex
-        val episodes = (1..40).map { Episode("episode-$it", "第 $it 集", it, null) }
-        val film = VideoDetail("library-delete-fixture", "下载管理验证", "", 1, episodes = episodes)
-        val positions = 12..15
-        val ids = positions.map { downloadId(film.mediaKey, episodes[it].episodeKey) }
+        val episodes = (1..40).map {
+            val title = when (it) {
+                2 -> "第 2 集 · 转学生与失踪的社团申请书 / 放学后在空教室找到的东西"
+                6 -> "4.5 · 总集篇"
+                else -> "第 ${it} 集"
+            }
+            Episode("episode-$it", title, it, null)
+        }
+        val filmTitle = InstrumentationRegistry.getArguments().getString("collectionTitle")
+            ?: "放学后学生会的秘密活动记录：从失踪的社团申请书到空教室里的未解谜题"
+        val film = VideoDetail("library-delete-fixture", filmTitle, "", 1, episodes = episodes)
+        val positions = (1..31 step 2).toList()
+        val completedIds = positions.map { downloadId(film.mediaKey, episodes[it].episodeKey) }
+        val pausedId = downloadId(film.mediaKey, episodes.first().episodeKey)
         val previous = StartupSession.mode
-        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val previousNightMode = AppCompatDelegate.getDefaultNightMode()
         val snapshots = withContext(Dispatchers.Main) { DownloadRuntime.get(instrumentation.targetContext).snapshots }
-        fun <T : View> sheetView(id: Int): T? =
-            WindowInspectorCompat.getGlobalWindowViews().firstNotNullOfOrNull { it.findViewById<T>(id) }
+
         fun capture(name: String) {
-            // Wait for window transitions to finish before capturing the rendered state.
+            instrumentation.waitForIdleSync()
             SystemClock.sleep(400)
             val image = instrumentation.uiAutomation.takeScreenshot()
             try {
@@ -64,114 +80,187 @@ class DownloadLibraryNavigationTest {
                 }
             } finally { image.recycle() }
         }
+
+        fun collection() = ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED)
+            .filterIsInstance<DownloadCollectionActivity>().singleOrNull()
+        suspend fun awaitUi(stage: String, condition: () -> Boolean) {
+            val deadline = SystemClock.elapsedRealtime() + 12_000
+            while (SystemClock.elapsedRealtime() < deadline) {
+                if (withContext(Dispatchers.Main) { condition() }) return
+                delay(50)
+            }
+            throw AssertionError("Timed out waiting for $stage")
+        }
+
+        fun seed(position: Int, id: String, state: Int) {
+            val request = DownloadRequest.Builder(id, Uri.parse("file:///fixture.mp4"))
+                .setData(DownloadMetadata(film, episodes[position], position, generation = "fixture").encode())
+                .build()
+            val bytes = 128_000_000L
+            val complete = state == Download.STATE_COMPLETED
+            val progress = DownloadProgress().apply { bytesDownloaded = if (complete) bytes else 0 }
+            index.putDownload(Download(request, state, Long.MAX_VALUE, 2L, bytes,
+                if (complete) 0 else 1, Download.FAILURE_REASON_NONE, progress))
+        }
+
         try {
             snapshots.saveFilm(film)
-            positions.zip(ids).forEach { (position, id) ->
-                val request = DownloadRequest.Builder(id, Uri.parse("file:///fixture.mp4"))
-                    .setData(DownloadMetadata(film, episodes[position], position, generation = "fixture").encode())
-                    .build()
-                val bytes = 128_000_000L
-                val progress = DownloadProgress().apply { bytesDownloaded = bytes }
-                index.putDownload(Download(request, Download.STATE_COMPLETED, Long.MAX_VALUE, 2L, bytes,
-                    0, Download.FAILURE_REASON_NONE, progress))
-            }
+            positions.zip(completedIds).forEach { (position, id) -> seed(position, id, Download.STATE_COMPLETED) }
+            seed(0, pausedId, Download.STATE_STOPPED)
             repo.awaitLoaded()
             StartupSession.mode = AppMode.ONLINE
+            withContext(Dispatchers.Main) {
+                when (InstrumentationRegistry.getArguments().getString("collectionTheme")) {
+                    "light" -> AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_NO)
+                    "dark" -> AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_YES)
+                }
+                AppGraph.catalogRepository.saveHistory(film, episodes[1], 790, 1000)
+            }
             ActivityScenario.launch(MainActivity::class.java).use { scenario ->
-                suspend fun awaitUi(stage: String, condition: (MainActivity) -> Boolean) {
-                    val deadline = SystemClock.elapsedRealtime() + 8_000
-                    while (SystemClock.elapsedRealtime() < deadline) {
-                        var matches = false
-                        scenario.onActivity { matches = condition(it) }
-                        if (matches) return
-                        delay(50)
+                lateinit var main: MainActivity
+                scenario.onActivity {
+                    main = it
+                    it.selectDestination(MainActivity.Destination.DOWNLOADS)
+                }
+                fun filmRow() = main.findViewById<RecyclerView>(R.id.films).findViewHolderForAdapterPosition(0)?.itemView
+                awaitUi("film card") { filmRow()?.findViewById<TextView>(R.id.title)?.text == film.title }
+                withContext(Dispatchers.Main) { filmRow()!!.performClick() }
+                fun list() = collection()?.findViewById<RecyclerView>(R.id.episodes)
+                fun row(position: Int) = list()?.findViewHolderForAdapterPosition(position)?.itemView
+                fun button(id: Int) = collection()!!.findViewById<TextView>(id)
+                fun episodeTitle(view: View) = view.findViewById<TextView>(R.id.episodeTitle).text.toString()
+                awaitUi("collection episode list") { row(0) != null }
+                withContext(Dispatchers.Main) {
+                    assertEquals(film.title, button(R.id.collectionTitle).text)
+                    assertEquals(1, button(R.id.collectionTitle).lineCount)
+                    assertEquals(completedIds.size, list()!!.adapter!!.itemCount)
+                    assertEquals("第 2 集 · 转学生与失踪的社团申请书 / 放学后在空教室找到的东西", episodeTitle(row(0)!!))
+                    assertEquals("第 4 集", episodeTitle(row(1)!!))
+                    assertEquals("第 4.5 集 · 总集篇", episodeTitle(row(2)!!))
+                    assertTrue(row(0)!!.findViewById<TextView>(R.id.episodeMeta).text.startsWith("已观看 79%"))
+                    assertEquals(LinearLayoutManager::class.java, list()!!.layoutManager!!::class.java)
+                }
+                capture("download-collection-list.png")
+                capture("download-collection-title-next-frame.png")
+                withContext(Dispatchers.Main) {
+                    button(R.id.editButton).performClick()
+                    assertEquals(film.title, button(R.id.collectionTitle).text)
+                    assertFalse(button(R.id.removeSelected).isEnabled)
+                    button(R.id.selectAll).performClick()
+                    assertEquals(main.getString(R.string.download_library_delete_count, completedIds.size), button(R.id.removeSelected).text)
+                    button(R.id.selectAll).performClick()
+                    assertFalse(button(R.id.removeSelected).isEnabled)
+                    collection()!!.onBackPressedDispatcher.onBackPressed()
+                    assertEquals(main.getString(R.string.download_edit), button(R.id.editButton).text)
+                }
+                lateinit var layout: LinearLayoutManager
+                withContext(Dispatchers.Main) {
+                    layout = list()!!.layoutManager as LinearLayoutManager
+                    layout.scrollToPositionWithOffset(2, 0)
+                }
+                awaitUi("scrolled collection") { row(2) != null && row(3) != null }
+                withContext(Dispatchers.Main) {
+                    val anchor = layout.findFirstVisibleItemPosition()
+                    val offset = layout.findViewByPosition(anchor)!!.top
+                    assertTrue(row(3)!!.performLongClick())
+                    assertEquals(main.getString(R.string.download_library_delete_count, 1), button(R.id.removeSelected).text)
+                    row(2)!!.performClick()
+                    assertEquals(main.getString(R.string.download_library_delete_count, 2), button(R.id.removeSelected).text)
+                    assertEquals(anchor, layout.findFirstVisibleItemPosition())
+                    assertEquals(offset, layout.findViewByPosition(anchor)!!.top)
+                }
+                capture("download-collection-edit.png")
+                withContext(Dispatchers.Main) { button(R.id.removeSelected).performClick() }
+                clickDialogChoice("取消") { capture("download-collection-confirm.png") }
+                withContext(Dispatchers.Main) {
+                    assertEquals(main.getString(R.string.download_library_delete_count, 2), button(R.id.removeSelected).text)
+                    assertTrue(completedIds.all { repo.get(it)?.download?.state == Download.STATE_COMPLETED })
+                    button(R.id.removeSelected).performClick()
+                }
+                clickDialogChoice("删除")
+                awaitUi("selected episodes removed") {
+                    list()?.adapter?.itemCount == completedIds.size - 2 && repo.get(completedIds[2]) == null && repo.get(completedIds[3]) == null
+                }
+
+                val first = completedIds[0]
+                val second = completedIds[1]
+                val resumeRemoval = CompletableDeferred<Unit>()
+                val removal = withContext(Dispatchers.Main) {
+                    val controlledRepository = OfflineDownloadRepository(instrumentation.targetContext, AppGraph.catalogRepository) { id ->
+                        if (id == first) {
+                            resumeRemoval.await()
+                            withTimeout(20) { awaitCancellation() }
+                        }
                     }
-                    throw AssertionError("Timed out waiting for $stage")
+                    controlledRepository.awaitLoaded()
+                    controlledRepository.removeCompleted(listOf(first, second)).also {
+                        collection()!!.findViewById<View>(R.id.backButton).performClick()
+                    }
                 }
-                scenario.onActivity { it.selectDestination(MainActivity.Destination.DOWNLOADS) }
-                awaitUi("film card") { it.findViewById<RecyclerView>(R.id.films).findViewHolderForAdapterPosition(0) != null }
-                scenario.onActivity { it.findViewById<RecyclerView>(R.id.films).findViewHolderForAdapterPosition(0)!!.itemView.performClick() }
-                awaitUi("episode grid") { sheetView<RecyclerView>(R.id.episodes)?.childCount?.let { it > 0 } == true }
-                capture("download-library-manage-entry.png")
-                fun button(id: Int) = sheetView<TextView>(id)!!
-                scenario.onActivity {
-                    button(R.id.primaryButton).performClick()
-                    assertEquals(it.getString(R.string.download_library_manage_title), button(R.id.sheetTitle).text)
-                    assertFalse(button(R.id.primaryButton).isEnabled)
-                    button(R.id.manageDoneButton).performClick()
+                try {
+                    awaitUi("library excludes pending episodes") {
+                        val library = main.findViewById<RecyclerView>(R.id.films).adapter as DownloadFilmAdapter
+                        val current = library.currentList.firstOrNull { it.film.detail.mediaKey == film.mediaKey } ?: return@awaitUi false
+                        main in ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED) &&
+                            current.film.completed.none { it.id == first || it.id == second } && filmRow() != null
+                    }
+                    withContext(Dispatchers.Main) { filmRow()!!.performClick() }
+                    awaitUi("reopened collection keeps later episode disabled") {
+                        row(1)?.isEnabled == false && row(1)?.findViewById<TextView>(R.id.episodeMeta)?.text ==
+                            main.getString(R.string.download_removing)
+                    }
+                    withContext(Dispatchers.Main) {
+                        assertTrue(repo.pendingCompletedRemovals.value.containsAll(listOf(first, second)))
+                        assertFalse(row(0)!!.isEnabled)
+                        assertTrue(repo.get(second)?.download?.state == Download.STATE_COMPLETED)
+                        assertTrue(RepositoryOfflinePlaybackCatalog(repo).get(second) == null)
+                        button(R.id.editButton).performClick()
+                        button(R.id.selectAll).performClick()
+                        assertEquals(main.getString(R.string.download_library_delete_count, completedIds.size - 4),
+                            button(R.id.removeSelected).text)
+                        button(R.id.editButton).performClick()
+                    }
+                    capture("download-collection-pending.png")
+                } finally {
+                    resumeRemoval.complete(Unit)
+                    assertFalse(withTimeout(10_000) { removal.await() })
                 }
-                lateinit var grid: RecyclerView
-                lateinit var layout: GridLayoutManager
-                scenario.onActivity {
-                    grid = sheetView<RecyclerView>(R.id.episodes)!!
-                    layout = grid.layoutManager as GridLayoutManager
-                    layout.scrollToPositionWithOffset(12, 0)
+                awaitUi("timeout clears pending and the next episode still deletes") {
+                    repo.pendingCompletedRemovals.value.isEmpty() && repo.playableDownload(first) != null &&
+                        repo.get(second) == null && list()?.adapter?.itemCount == completedIds.size - 3 &&
+                        row(0)?.isEnabled == true
                 }
-                awaitUi("scrolled episode grid") { grid.findViewHolderForAdapterPosition(12) != null }
-                fun row(position: Int) = grid.findViewHolderForAdapterPosition(position)!!.itemView
-                var anchor = 0
-                var offset = 0
-                scenario.onActivity {
-                    anchor = layout.findFirstVisibleItemPosition()
-                    offset = layout.findViewByPosition(anchor)!!.top
-                    assertTrue("Long press must enter management", row(12).performLongClick())
-                    assertEquals(it.getString(R.string.download_library_delete_count, 1), button(R.id.primaryButton).text)
-                }
-                awaitUi("selectable neighboring episode") { grid.findViewHolderForAdapterPosition(13)?.itemView?.isClickable == true }
-                scenario.onActivity {
-                    row(13).performClick()
-                    assertEquals(it.getString(R.string.download_library_delete_count, 2), button(R.id.primaryButton).text)
-                    button(R.id.primaryButton).performClick()
-                }
-                clickDialogChoice("取消")
-                scenario.onActivity {
-                    assertEquals(it.getString(R.string.download_library_delete_count, 2), button(R.id.primaryButton).text)
-                    assertTrue(ids.all { repo.get(it)?.download?.state == Download.STATE_COMPLETED })
-                    row(13).performClick()
-                    button(R.id.primaryButton).performClick()
+                withContext(Dispatchers.Main) {
+                    button(R.id.editButton).performClick()
+                    button(R.id.selectAll).performClick()
+                    button(R.id.removeSelected).performClick()
                 }
                 clickDialogChoice("删除")
-                awaitUi("episode removed in place") {
-                    sheetView<RecyclerView>(R.id.episodes) === grid && repo.get(ids.first()) == null &&
-                        row(12).findViewById<TextView>(R.id.episodeState).text == it.getString(R.string.download_library_not_downloaded)
+                awaitUi("empty collection") {
+                    collection()?.findViewById<TextView>(R.id.emptyEpisodes)?.isShown == true &&
+                        completedIds.all { repo.get(it) == null }
                 }
-                scenario.onActivity {
-                    assertEquals(anchor, layout.findFirstVisibleItemPosition())
-                    assertEquals(offset, layout.findViewByPosition(anchor)!!.top)
-                    assertFalse(row(12).isEnabled)
-                    assertFalse(button(R.id.primaryButton).isEnabled)
+                capture("download-collection-empty.png")
+                withContext(Dispatchers.Main) {
+                    assertEquals(film.title, button(R.id.collectionTitle).text)
+                    assertTrue(repo.get(pausedId) != null)
+                    collection()!!.findViewById<View>(R.id.backButton).performClick()
                 }
-                capture("download-library-delete-disabled.png")
-                scenario.onActivity {
-                    val all = button(R.id.selectAllButton)
-                    all.performClick()
-                    assertEquals(it.getString(R.string.download_library_delete_count, 3), button(R.id.primaryButton).text)
-                    all.performClick()
-                    assertFalse(button(R.id.primaryButton).isEnabled)
-                    all.performClick()
+                awaitUi("back to downloads") {
+                    val films = main.findViewById<RecyclerView>(R.id.films).adapter as? DownloadFilmAdapter
+                    main in ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED) &&
+                        films?.currentList?.none { it.film.detail.mediaKey == film.mediaKey } == true &&
+                        main.findViewById<View>(R.id.queueEntry).isShown
                 }
-                capture("download-library-delete-selected.png")
-                scenario.onActivity { button(R.id.primaryButton).performClick() }
-                clickDialogChoice("删除")
-                awaitUi("last downloads removed") {
-                    ids.all { repo.get(it) == null } && it.findViewById<RecyclerView>(R.id.films).adapter?.itemCount == 0
-                }
-                scenario.onActivity {
-                    assertTrue(grid.isShown)
-                    assertEquals(40, grid.adapter?.itemCount)
-                    assertEquals(anchor, layout.findFirstVisibleItemPosition())
-                    assertEquals(offset, layout.findViewByPosition(anchor)!!.top)
-                    assertFalse(button(R.id.selectAllButton).isEnabled)
-                    button(R.id.manageDoneButton).performClick()
-                    assertEquals(it.getString(R.string.download_library_episodes), button(R.id.sheetTitle).text)
-                    assertFalse(button(R.id.primaryButton).isEnabled)
-                }
-                capture("download-library-manage-empty.png")
             }
         } finally {
-            ids.forEach(index::removeDownload)
+            (completedIds + pausedId).forEach(index::removeDownload)
             snapshots.removeFilm(film.mediaKey)
             repo.awaitLoaded()
+            withContext(Dispatchers.Main) {
+                AppGraph.catalogRepository.removeHistory(setOf(film.mediaKey))
+                AppCompatDelegate.setDefaultNightMode(previousNightMode)
+            }
             StartupSession.mode = previous
         }
     }

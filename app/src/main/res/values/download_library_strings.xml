@@ -10,19 +10,13 @@
     <string name="download_library_preparing">正在准备下载</string>
     <string name="download_library_summary">已下载 %1$d 集 · %2$s</string>
     <string name="download_library_downloaded">已下载</string>
-    <string name="download_library_not_downloaded">未下载</string>
     <string name="download_library_play">离线播放</string>
-    <string name="download_library_manage">删除下载</string>
     <string name="download_library_watched_percent">已观看 %1$d%%</string>
     <string name="download_library_manage_title">管理已下载剧集</string>
-    <string name="download_library_episodes">全部剧集</string>
-    <string name="download_library_close">关闭剧集列表</string>
     <string name="download_library_delete_count">删除 %1$d 集</string>
     <string name="download_library_delete_title">删除离线视频？</string>
     <string name="download_library_delete_confirmation">选中的 %1$d 集离线视频将从此设备移除。</string>
-    <string name="download_library_select_hint">选择要从设备移除的已下载剧集</string>
     <string name="download_library_no_downloaded_episodes">暂无已下载剧集</string>
-    <string name="download_library_play_hint">点按播放或下载，长按已下载剧集可管理</string>
     <!-- 详情页选集标题行：右侧状态 + 点击打开全部集数弹窗 -->
     <string name="episode_card_number">第 %1$s 集</string>
     <string name="episode_download_summary">已下载 %1$d/%2$d</string>

@@ -19,21 +19,16 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import com.aiyifan.app.R
 import com.aiyifan.app.core.data.AppGraph
 import com.aiyifan.app.core.download.DownloadTask
-import com.aiyifan.app.core.download.downloadId
-import com.aiyifan.app.core.model.Episode
-import com.aiyifan.app.core.model.VideoDetail
 import com.aiyifan.app.databinding.FragmentDownloadLibraryBinding
 import com.aiyifan.app.feature.main.MainActivity
 import com.aiyifan.app.feature.video.VideoPlayerActivity
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 
 class DownloadLibraryFragment : Fragment(R.layout.fragment_download_library) {
     private val repository get() = AppGraph.downloadRepository
     private var films = emptyList<DownloadFilm>()
-    private var sheet: DownloadLibrarySheet? = null
-    private val busy = mutableSetOf<String>()
-    private val removingCompleted = mutableSetOf<String>()
 
     private var views: FragmentDownloadLibraryBinding? = null
     private var editing = false
@@ -75,40 +70,25 @@ class DownloadLibraryFragment : Fragment(R.layout.fragment_download_library) {
                 } catch (_: Exception) {
                     showFailure()
                 }
-                repository.tasks.collect { tasks ->
-                    val keys = tasks.mapNotNull { it.metadata?.detail?.mediaKey }.distinct()
-                    episodeHistory = keys.flatMap { AppGraph.catalogRepository.episodeHistories(it) }
-                        .associateBy { it.mediaKey to it.episodeKey }
-                    renderDownloads(tasks)
-                }
+                combine(repository.tasks, repository.pendingCompletedRemovals) { tasks, _ -> tasks }
+                    .collect(::renderDownloads)
             }
         }
     }
 
-    private var episodeHistory = emptyMap<Pair<String, String>, com.aiyifan.app.core.model.WatchHistory>()
-
     private fun renderDownloads(tasks: List<DownloadTask>) {
-        val entries = tasks.mapNotNull { task ->
-            task.metadata?.let {
-                LibraryDownload(task.id, it.detail, it.episode, it.episodeOrder, task.bytesDownloaded, repository.episodeState(task))
-            }
-        }
-        val history = { mediaKey: String, episodeKey: String -> episodeHistory[mediaKey to episodeKey] }
-        films = downloadFilms(entries, repository::filmSnapshot, history)
+        val pending = repository.pendingCompletedRemovals.value
+        val entries = tasks.filterNot { it.id in pending }.mapNotNull(DownloadTask::completedLibraryDownload)
+        films = downloadFilms(entries, repository::filmSnapshot)
         selected.retainAll(films.map { it.detail.mediaKey }.toSet())
         if (films.isEmpty()) editing = false
         render()
-        sheet?.let { current ->
-            current.update(
-                entries.filter { it.detail.mediaKey == current.mediaKey },
-                repository.filmSnapshot(current.mediaKey), history, removingCompleted,
-            )
-        }
     }
 
     private fun render() {
         val binding = views ?: return
-        val queue = repository.tasks.value.filter { it.inQueue && it.id !in removingCompleted }
+        val pending = repository.pendingCompletedRemovals.value
+        val queue = repository.tasks.value.filter { it.inQueue && it.id !in pending }
         adapter.submitList(films.map {
             val key = it.detail.mediaKey
             DownloadFilmRow(it, repository.posterFile(key), editing, key in selected)
@@ -180,56 +160,26 @@ class DownloadLibraryFragment : Fragment(R.layout.fragment_download_library) {
         val film = films.firstOrNull { it.detail.mediaKey == mediaKey } ?: return
         viewLifecycleOwner.lifecycleScope.launch {
             val history = AppGraph.catalogRepository.latestHistory(setOf(mediaKey))[mediaKey]
-            if (isResumed) film.playId(history?.episodeKey)?.let(::play)
+            val available = film.completed.filter { repository.playableDownload(it.id) != null }
+            if (isResumed) film.copy(completed = available).playId(history?.episodeKey)?.let(::play)
         }
     }
 
     private fun play(id: String) {
-        val task = repository.get(id) ?: return
-        if (task.download.state == Download.STATE_COMPLETED) task.metadata?.let {
+        repository.playableDownload(id)?.metadata?.let {
             startActivity(VideoPlayerActivity.offlineIntent(requireContext(), id, it.detail.mediaKey))
         }
     }
 
     private fun showEpisodes(mediaKey: String) {
         val film = films.firstOrNull { it.detail.mediaKey == mediaKey } ?: return
-        sheet = DownloadLibrarySheet(requireActivity() as AppCompatActivity, mediaKey, ::play, ::enqueue, ::remove) { sheet = null }
-            .also { it.show(film) }
-    }
-
-    private fun enqueue(detail: VideoDetail, episode: Episode) {
-        val id = downloadId(detail.mediaKey, episode.episodeKey)
-        if (repository.get(id) == null) (requireActivity() as AppCompatActivity).confirmDownloadNetwork(setOf(id)) { once ->
-            operation(id) { repository.enqueue(detail, episode, once) }
-        }
+        startActivity(DownloadCollectionActivity.intent(requireContext(), film.detail))
     }
 
     private fun remove(ids: List<String>) {
-        val targets = ids.filter {
-            it !in busy && repository.get(it)?.download?.state == Download.STATE_COMPLETED
-        }
-        if (targets.isEmpty()) return
-        removingCompleted.addAll(targets)
-        renderDownloads(repository.tasks.value)
-        targets.forEach { id ->
-            operation(id) {
-                try {
-                    repository.remove(id)
-                } finally {
-                    removingCompleted.remove(id)
-                    renderDownloads(repository.tasks.value)
-                }
-            }
-        }
-    }
-
-    private fun operation(id: String, block: suspend () -> Unit) {
-        if (!busy.add(id)) return
+        val removal = repository.removeCompleted(ids)
         viewLifecycleOwner.lifecycleScope.launch {
-            try { block() }
-            catch (error: CancellationException) { throw error }
-            catch (_: Exception) { showFailure() }
-            finally { busy.remove(id) }
+            if (!removal.await()) showFailure()
         }
     }
 
@@ -238,7 +188,6 @@ class DownloadLibraryFragment : Fragment(R.layout.fragment_download_library) {
     }
 
     override fun onDestroyView() {
-        sheet?.dismiss()
         views?.films?.adapter = null
         views = null
         super.onDestroyView()

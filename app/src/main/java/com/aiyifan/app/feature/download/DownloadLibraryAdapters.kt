@@ -13,7 +13,6 @@ import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
 import com.aiyifan.app.R
 import com.aiyifan.app.databinding.ItemDownloadBinding
-import com.aiyifan.app.databinding.ItemDownloadEpisodeBinding
 import com.aiyifan.app.databinding.ItemDownloadFilmBinding
 import com.aiyifan.app.core.ui.clipToRoundedOutline
 import com.bumptech.glide.Glide
@@ -105,56 +104,8 @@ internal class DownloadFilmAdapter(
     }
 }
 
-internal fun bindLibraryEpisode(
-    binding: ItemDownloadEpisodeBinding,
-    episode: LibraryEpisode,
-    managing: Boolean,
-    selected: Boolean,
-    removing: Boolean,
-    click: () -> Unit,
-    longPress: () -> Boolean,
-) {
-    val context = binding.root.context
-    val available = episode.state == LibraryEpisodeState.DOWNLOADED
-    val clickable = !removing && (available || !managing && episode.state == LibraryEpisodeState.NOT_DOWNLOADED)
-    val longClickable = available && !removing && !managing
-    val state = if (removing) LibraryEpisodeState.DOWNLOADED else episode.state
-    val watchPercent = episode.watchPercent?.takeIf { state == LibraryEpisodeState.DOWNLOADED }
-    binding.episodeTitle.text = episode.episode.episodeTitle
-    val accessibleState = listOfNotNull(
-        episode.episode.episodeTitle,
-        watchPercent?.let { context.getString(R.string.download_library_watched_percent, it) },
-        context.getString(state.label()),
-    ).joinToString("，")
-    binding.episodeTitle.contentDescription = accessibleState
-    binding.episodeState.isVisible = true
-    binding.episodeState.text = watchPercent?.let { context.getString(R.string.download_library_watched_percent, it) }
-        ?: context.getString(state.label())
-    binding.episodeState.setTextColor(
-        context.getColor(if (state == LibraryEpisodeState.DOWNLOADED) R.color.accent else R.color.text_secondary),
-    )
-    // MaterialCardView ignores checked changes while disabled or not checkable.
-    binding.root.isEnabled = true
-    binding.root.isCheckable = true
-    binding.root.isChecked = selected
-    binding.root.isCheckable = managing && clickable
-    binding.root.strokeWidth = context.dp(if (selected) 2 else 1)
-    binding.root.setStrokeColor(context.getColor(if (selected) R.color.accent else R.color.outline))
-    binding.root.setCardBackgroundColor(context.getColor(if (selected) R.color.chip_selected else R.color.field_bg))
-    binding.root.contentDescription = accessibleState
-    binding.root.setOnClickListener { click() }
-    binding.root.setOnLongClickListener { longPress() }
-    binding.root.isEnabled = clickable
-    binding.root.isClickable = clickable
-    binding.root.isLongClickable = longClickable
-    binding.root.isFocusable = true
-    ViewCompat.replaceAccessibilityAction(binding.root, AccessibilityActionCompat.ACTION_LONG_CLICK,
-        if (longClickable) context.getString(R.string.download_library_manage_title) else null, null)
-}
-
 internal fun LibraryEpisodeState.label(): Int = when (this) {
     LibraryEpisodeState.DOWNLOADED -> R.string.download_library_downloaded
-    LibraryEpisodeState.NOT_DOWNLOADED -> R.string.download_library_not_downloaded
     LibraryEpisodeState.DOWNLOADING -> R.string.download_running
     LibraryEpisodeState.WAITING_WIFI -> R.string.download_waiting_wifi
     LibraryEpisodeState.WAITING_NETWORK -> R.string.download_waiting_network
