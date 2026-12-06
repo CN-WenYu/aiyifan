@@ -33,3 +33,9 @@
 - 调试 APK、设备测试 APK、下载模块单测、Android Lint 和 `git diff --check` 均通过。
 - 在 Android 15 手机和平板模拟器的深、浅色主题，从下载页打开含长标题的合集。设备用例确认标题只有一行，两帧截图对比确认标题横向移动且返回、编辑按钮位置固定。
 - 在手机模拟器用短标题重跑同一用例。两帧标题区域一致。各组截图在 `artifacts/download-collection-marquee/`，文件名为 `list.png` 和 `title-next-frame.png`。
+
+## 平板宽度复验
+
+- 调试 APK、设备测试 APK、12 项下载模块单测、Android Lint 和 `git diff --check` 均通过。
+- 在 Android 15 手机和平板模拟器的竖屏深浅色，以及平板深色横屏，从下载页进入合集并切换编辑。设备测试确认顶栏、列表和底部编辑栏的宽度等于窗口宽度扣除左右系统安全区，列表两侧各留 16dp。
+- 同一次测试返回下载页并打开「下载任务」作为对照。合集、编辑和下载任务截图位于 `artifacts/download-collection-width/`，分为 `phone-light`、`phone-dark`、`tablet-light`、`tablet-dark` 和 `tablet-landscape`。

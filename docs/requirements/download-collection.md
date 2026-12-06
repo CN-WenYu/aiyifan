@@ -11,3 +11,4 @@
 | #5 | 重新打开合集时，待删除剧集仍不可播放或重复删除。下载库快捷播放也跳过待删除剧集。 | 已验收 | `OfflineDownloadRepository.playableDownload`、`DownloadCollectionActivity`、`DownloadLibraryFragment` | `artifacts/download-collection-review/phone-dark/pending.png` |
 | #6 | 保留番剧的小数集号，例如第 12.5 集。 | 已验收 | `DownloadCollectionAdapter` | `artifacts/download-collection-review/phone-dark/list.png` |
 | #7 | 合集二级页顶部标题固定为单行，超出可用宽度时自动横向滚动。此条更新 #1 的标题排版。 | 已验收 | `activity_download_collection.xml`、`DownloadCollectionActivity` | `artifacts/download-collection-marquee/phone-dark/{list,title-next-frame}.png` |
+| #8 | 平板上的合集二级页沿用「下载任务」页的宽度和边距，使用系统安全区内的全部宽度。 | 已验收 | `activity_download_collection.xml` | `artifacts/download-collection-width/tablet-{light,landscape}/collection.png` |

@@ -7,6 +7,8 @@ import android.net.Uri
 import android.view.View
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatDelegate
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.media3.exoplayer.offline.Download
 import androidx.media3.exoplayer.offline.DownloadProgress
 import androidx.media3.exoplayer.offline.DownloadRequest
@@ -130,10 +132,25 @@ class DownloadLibraryNavigationTest {
                 fun row(position: Int) = list()?.findViewHolderForAdapterPosition(position)?.itemView
                 fun button(id: Int) = collection()!!.findViewById<TextView>(id)
                 fun episodeTitle(view: View) = view.findViewById<TextView>(R.id.episodeTitle).text.toString()
+                fun assertCollectionWidth(view: View) {
+                    val window = collection()!!.window.decorView
+                    val insets = requireNotNull(ViewCompat.getRootWindowInsets(window))
+                        .getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
+                    val location = IntArray(2)
+                    view.getLocationInWindow(location)
+                    assertEquals(insets.left, location[0])
+                    assertEquals(window.width - insets.left - insets.right, view.width)
+                }
                 awaitUi("collection episode list") { row(0) != null }
                 withContext(Dispatchers.Main) {
                     assertEquals(film.title, button(R.id.collectionTitle).text)
                     assertEquals(1, button(R.id.collectionTitle).lineCount)
+                    assertCollectionWidth(button(R.id.collectionTitle).parent as View)
+                    val episodeList = list()!!
+                    val pageInset = episodeList.resources.getDimensionPixelSize(R.dimen.dp_16)
+                    assertCollectionWidth(episodeList)
+                    assertEquals(pageInset, episodeList.paddingStart)
+                    assertEquals(pageInset, episodeList.paddingEnd)
                     assertEquals(completedIds.size, list()!!.adapter!!.itemCount)
                     assertEquals("第 2 集 · 转学生与失踪的社团申请书 / 放学后在空教室找到的东西", episodeTitle(row(0)!!))
                     assertEquals("第 4 集", episodeTitle(row(1)!!))
@@ -171,7 +188,10 @@ class DownloadLibraryNavigationTest {
                     assertEquals(offset, layout.findViewByPosition(anchor)!!.top)
                 }
                 capture("download-collection-edit.png")
-                withContext(Dispatchers.Main) { button(R.id.removeSelected).performClick() }
+                withContext(Dispatchers.Main) {
+                    assertCollectionWidth(collection()!!.findViewById(R.id.editActions))
+                    button(R.id.removeSelected).performClick()
+                }
                 clickDialogChoice("取消") { capture("download-collection-confirm.png") }
                 withContext(Dispatchers.Main) {
                     assertEquals(main.getString(R.string.download_library_delete_count, 2), button(R.id.removeSelected).text)
