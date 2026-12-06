@@ -5,6 +5,8 @@ import android.view.ViewGroup
 import androidx.core.view.isVisible
 import androidx.recyclerview.widget.RecyclerView
 import com.aiyifan.app.R
+import com.aiyifan.app.core.ui.ContentStatusKind
+import com.aiyifan.app.core.ui.renderContentStatus
 import com.aiyifan.app.databinding.ItemHomeStatusBinding
 
 enum class HomeStatus { CONTENT, LOADING, OFFLINE, EMPTY, ERROR }
@@ -36,17 +38,23 @@ class HomeStatusAdapter(private val onRetry: () -> Unit) : RecyclerView.Adapter<
             val loading = status == HomeStatus.LOADING
             binding.homeFeedSkeleton.isVisible = loading
             binding.statusContent.isVisible = !loading
-            binding.networkIcon.isVisible = status == HomeStatus.OFFLINE
-            binding.statusMessage.setText(when (status) {
+            val message = when (status) {
                 HomeStatus.OFFLINE -> R.string.home_status_offline
-                HomeStatus.LOADING -> R.string.home_status_loading
                 HomeStatus.EMPTY -> R.string.home_status_empty
-                else -> R.string.home_status_error
-            })
-            binding.retryButton.isVisible = status == HomeStatus.OFFLINE || status == HomeStatus.ERROR
-            binding.retryButton.setOnClickListener { onRetry() }
-            binding.statusMessage.setOnClickListener(if (status == HomeStatus.ERROR) android.view.View.OnClickListener { onRetry() } else null)
-            binding.statusMessage.isClickable = status == HomeStatus.ERROR
+                HomeStatus.ERROR -> R.string.content_load_failed
+                else -> null
+            }
+            binding.homeNotice.renderContentStatus(
+                message,
+                kind = when (status) {
+                    HomeStatus.OFFLINE -> ContentStatusKind.OFFLINE
+                    HomeStatus.ERROR -> ContentStatusKind.ERROR
+                    HomeStatus.EMPTY -> ContentStatusKind.EMPTY
+                    else -> null
+                },
+                detectOffline = false,
+                onAction = onRetry.takeIf { status == HomeStatus.OFFLINE || status == HomeStatus.ERROR },
+            )
         }
     }
 }

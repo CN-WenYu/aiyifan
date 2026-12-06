@@ -71,7 +71,7 @@ internal class AnimeExploreFragment : Fragment(R.layout.fragment_anime_explore) 
                         posters.submitList(state.items)
                         val loading = state.showInitialSkeleton()
                         skeleton.show(loading)
-                        footer.show(if (loading) null else state.notice(canAppend = true))
+                        footer.show(if (loading) null else state.notice(empty = R.string.anime_recommendations_empty, canAppend = true))
                     }
                 }
                 launch {

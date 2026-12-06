@@ -16,7 +16,7 @@ class ChannelNavigationRepository(
     private val clock: () -> Long = System::currentTimeMillis,
 ) {
     private data class ChannelCache(val channels: List<NavigationChannel>, val savedAt: Long)
-    private var channelCache: ChannelCache? = null
+    @Volatile private var channelCache: ChannelCache? = null
     private val channelLock = Mutex()
 
     private suspend fun request(path: String, body: JSONObject): JSONObject {
@@ -27,15 +27,21 @@ class ChannelNavigationRepository(
         return root.getJSONObject("data")
     }
 
-    /** Shared by navigation screens through AppGraph; successful data expires after five minutes. */
-    suspend fun loadChannels(): List<NavigationChannel> = channelLock.withLock {
+    /** The navigation page can open with the snapshot already loaded on Home. */
+    fun cachedChannels(): List<NavigationChannel> = channelCache?.channels.orEmpty()
+
+    /** Revalidates cached data after five minutes or if it lacks the requested channel. */
+    suspend fun loadChannels(requiredChannelId: String? = null): List<NavigationChannel> = channelLock.withLock {
         channelCache?.let { cached ->
-            if (clock() - cached.savedAt in 0 until 300_000L) return@withLock cached.channels
+            val fresh = clock() - cached.savedAt in 0 until 300_000L
+            if (fresh && (requiredChannelId == null || cached.channels.any { it.id == requiredChannelId })) {
+                return@withLock cached.channels
+            }
         }
         val channels = fetchChannels()
         currentCoroutineContext().ensureActive()
-        // Empty results must remain retryable from the navigation empty state.
-        channelCache = channels.takeIf { it.isNotEmpty() }?.let { ChannelCache(it, clock()) }
+        // Keep the snapshot behind an already visible Home shortcut. Empty results remain retryable.
+        if (channels.isNotEmpty()) channelCache = ChannelCache(channels, clock())
         channels
     }
 

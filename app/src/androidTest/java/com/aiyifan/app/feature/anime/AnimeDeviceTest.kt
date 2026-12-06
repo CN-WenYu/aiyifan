@@ -400,7 +400,7 @@ class AnimeDeviceTest {
                 } catch (error: IllegalStateException) {
                     var state = ""
                     instrumentation.runOnMainSync {
-                        val status = search.findViewById<TextView>(R.id.searchStatus)
+                        val status = search.findViewById<View>(R.id.searchStatus).findViewById<TextView>(R.id.statusMessage)
                         state = "results=${results.adapter?.itemCount}, status=${status.text}"
                     }
                     screenshot("$screenshotName-failure")

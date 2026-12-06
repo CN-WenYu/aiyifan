@@ -39,9 +39,11 @@
         </LinearLayout>
 
         <LinearLayout
+            android:id="@+id/homeCategoryRow"
             android:layout_width="match_parent"
             android:layout_height="@dimen/dp_48"
             android:orientation="horizontal"
+            android:visibility="gone"
             app:layout_scrollFlags="scroll|enterAlways|snap">
 
             <com.aiyifan.app.core.ui.FadingHorizontalScrollView android:id="@+id/categoryScroll" android:layout_width="0dp" android:layout_weight="1" android:layout_height="@dimen/dp_48" android:overScrollMode="never" android:scrollbars="none">
@@ -55,7 +57,7 @@
                 </FrameLayout>
             </com.aiyifan.app.core.ui.FadingHorizontalScrollView>
 
-            <ImageButton android:id="@+id/navigationButton" android:layout_width="@dimen/dp_48" android:layout_height="match_parent" android:background="@android:color/transparent" android:contentDescription="@string/navigation_open" android:padding="@dimen/dp_12" android:src="@drawable/ic_grid" />
+            <ImageButton android:id="@+id/navigationButton" android:layout_width="@dimen/dp_48" android:layout_height="match_parent" android:background="@android:color/transparent" android:contentDescription="@string/navigation_open" android:padding="@dimen/dp_12" android:src="@drawable/ic_grid" android:visibility="gone" />
         </LinearLayout>
     </com.google.android.material.appbar.AppBarLayout>
 

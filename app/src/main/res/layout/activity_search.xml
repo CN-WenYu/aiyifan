@@ -59,7 +59,8 @@
                 android:paddingEnd="@dimen/dp_16"
                 android:visibility="gone" />
 
-            <TextView android:id="@+id/searchStatus" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_gravity="center" android:gravity="center" android:padding="@dimen/dp_16" android:textColor="@color/text_secondary" android:textSize="@dimen/sp_13" />
+            <include android:id="@+id/searchStatus" layout="@layout/view_content_status"
+                android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_gravity="center" />
         </FrameLayout>
     </FrameLayout>
 </LinearLayout>

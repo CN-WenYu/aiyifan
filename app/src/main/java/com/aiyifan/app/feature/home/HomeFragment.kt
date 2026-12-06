@@ -7,6 +7,7 @@ import android.net.NetworkCapabilities
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.util.Log
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -26,9 +27,11 @@ import com.aiyifan.app.core.data.AppGraph
 import com.aiyifan.app.core.model.Category
 import com.aiyifan.app.core.model.VideoSummary
 import com.aiyifan.app.core.ui.ChipAppearanceResolver
+import com.aiyifan.app.core.ui.hasValidatedInternet
 import com.aiyifan.app.core.ui.resumedImageRequests
 import com.aiyifan.app.databinding.FragmentHomeBinding
 import com.aiyifan.app.feature.history.HistoryActivity
+import com.aiyifan.app.feature.navigation.NavigationActivity
 import com.aiyifan.app.feature.search.SearchActivity
 import com.aiyifan.app.feature.video.VideoPlayerActivity
 import com.bumptech.glide.RequestManager
@@ -40,6 +43,7 @@ class HomeFragment : Fragment() {
     private var _binding: FragmentHomeBinding? = null
     private val binding get() = _binding!!
     private val repository = AppGraph.catalogRepository
+    private val navigationRepository = AppGraph.channelNavigationRepository
     private lateinit var adapter: HomeVideoAdapter
     private lateinit var bannerAdapter: HomeBannerAdapter
     private lateinit var continueAdapter: ContinueWatchingAdapter
@@ -55,6 +59,8 @@ class HomeFragment : Fragment() {
     private var homeRequestVersion = 0L
     private var isInitialPageLoading = false
     private var homeJob: Job? = null
+    private var navigationJob: Job? = null
+    private var navigationRefreshPending = false
     private var pageJob: Job? = null
     private var connectivityCallback: ConnectivityManager.NetworkCallback? = null
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -124,7 +130,7 @@ class HomeFragment : Fragment() {
         binding.searchBox.setOnClickListener { startActivity(Intent(requireContext(), SearchActivity::class.java)) }
         binding.historyButton.setOnClickListener { startActivity(Intent(requireContext(), HistoryActivity::class.java)) }
         binding.navigationButton.setOnClickListener {
-            startActivity(Intent(requireContext(), com.aiyifan.app.feature.navigation.NavigationActivity::class.java))
+            startActivity(NavigationActivity.fromHome(requireContext()))
         }
         binding.homeRefresh.setOnRefreshListener { loadHome(forceRefresh = true) }
         // 顶部栏可随列表滚出屏幕：只有列表真正到顶时才允许下拉刷新，
@@ -150,11 +156,7 @@ class HomeFragment : Fragment() {
         updateConnectivity()
     }
 
-    private fun isNetworkAvailable(): Boolean {
-        val capabilities = connectivityManager.getNetworkCapabilities(connectivityManager.activeNetwork)
-        return capabilities?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true &&
-            capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
-    }
+    private fun isNetworkAvailable() = requireContext().hasValidatedInternet()
 
     private fun updateConnectivity() {
         val available = isNetworkAvailable()
@@ -244,9 +246,13 @@ class HomeFragment : Fragment() {
                 selectedCategory = category
                 renderCategories(categories)
                 if (category == null) {
+                    navigationJob?.cancel()
+                    navigationRefreshPending = false
+                    binding.navigationButton.isVisible = false
                     showStatus(HomeStatus.EMPTY)
                     return@launch
                 }
+                prepareNavigation(forceRefresh)
                 submitHomeFeed(category, requestVersion, forceRefresh)
             } catch (exception: Throwable) {
                 if (exception is CancellationException) throw exception
@@ -263,6 +269,29 @@ class HomeFragment : Fragment() {
                     _binding?.homeRefresh?.isRefreshing = false
                 }
             }
+        }
+    }
+
+    private fun prepareNavigation(refresh: Boolean) {
+        val button = binding.navigationButton
+        if (!refresh && button.isVisible) return
+        if (navigationJob?.isActive == true) {
+            if (refresh) navigationRefreshPending = true
+            return
+        }
+        button.isVisible = false
+        navigationJob = viewLifecycleOwner.lifecycleScope.launch {
+            do {
+                navigationRefreshPending = false
+                button.isVisible = try {
+                    navigationRepository.loadChannels().isNotEmpty()
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (error: Exception) {
+                    Log.w("HomeFragment", "Navigation categories failed to load: ${error.javaClass.simpleName}")
+                    false
+                }
+            } while (!button.isVisible && navigationRefreshPending)
         }
     }
 
@@ -289,8 +318,13 @@ class HomeFragment : Fragment() {
         binding.homeRefresh.isEnabled = !showSkeleton
         bannerAdapter.showSkeleton(showSkeleton)
         statusAdapter.submitStatus(status)
-        binding.homeCategorySkeleton.root.isVisible =
-            showSkeleton && binding.categoryContainer.childCount == 0
+        updateCategoryRow(showSkeleton)
+    }
+
+    private fun updateCategoryRow(loading: Boolean) {
+        val hasCategories = binding.categoryContainer.childCount > 0
+        binding.homeCategorySkeleton.root.isVisible = loading && !hasCategories
+        binding.homeCategoryRow.isVisible = loading || hasCategories
     }
 
     private fun renderCategories(categories: List<Category>) {
@@ -315,7 +349,7 @@ class HomeFragment : Fragment() {
             }
             binding.categoryContainer.addView(tab)
         }
-        binding.homeCategorySkeleton.root.isVisible = false
+        updateCategoryRow(loading = false)
     }
 
     private fun selectCategory(category: Category): Boolean {
@@ -397,6 +431,9 @@ class HomeFragment : Fragment() {
 
     override fun onDestroyView() {
         cancelRequests()
+        navigationJob?.cancel()
+        navigationJob = null
+        navigationRefreshPending = false
         binding.videoRecycler.adapter = null
         _binding = null
         super.onDestroyView()

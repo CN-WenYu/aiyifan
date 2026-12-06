@@ -88,7 +88,10 @@ class AnimeLoadingSkeletonDeviceTest {
                 }
                 trending.completeExceptionally(IOException("test connection failure"))
                 scenario.await("Trending retry") { it.shows(R.id.animeTrendingStatus) && !it.shows(R.id.animeTrendingSkeleton) }
-                scenario.onActivity { assertTrue(it.findViewById<View>(R.id.animeTrendingStatus).performClick()) }
+                scenario.onActivity {
+                    val notice = it.findViewById<View>(R.id.animeTrendingStatus)
+                    assertTrue(notice.findViewById<View>(R.id.retryButton).performClick())
+                }
                 scenario.await("Trending content") { it.shows(R.id.animeTrendingList) && !it.shows(R.id.animeTrendingStatus) }
                 scenario.onActivity { assertFalse(it.shows(R.id.animeRecommendationSkeletonGrid)) }
             }

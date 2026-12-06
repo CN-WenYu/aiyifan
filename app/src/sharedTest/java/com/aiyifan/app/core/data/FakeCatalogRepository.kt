@@ -93,7 +93,7 @@ class FakeCatalogRepository(
 
     override suspend fun getCategories(): List<Category> = categories
 
-    override suspend fun getShortDramaCategories(): List<ShortDramaCategory> = emptyList()
+    override suspend fun getShortDramaCategories(refresh: Boolean): List<ShortDramaCategory> = emptyList()
 
     override suspend fun getShortDramaPage(page: Int, size: Int): HomeVideoPage =
         HomeVideoPage(emptyList(), false)
@@ -123,7 +123,7 @@ class FakeCatalogRepository(
 
     override suspend fun refreshHome() = Unit
 
-    override suspend fun getHotVideos(): List<VideoSummary> =
+    override suspend fun getHotVideos(refresh: Boolean): List<VideoSummary> =
         summaries.sortedByDescending { it.playCount }
 
     override suspend fun searchVideos(keyword: String): List<VideoSummary> {

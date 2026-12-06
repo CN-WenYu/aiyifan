@@ -61,8 +61,8 @@ class RemoteCatalogRepository(
     override suspend fun refreshShortDramaPage(size: Int): HomeVideoPage =
         cachedShortDramaPage(1, size, refresh = true)
 
-    override suspend fun getShortDramaCategories(): List<ShortDramaCategory> =
-        channelNavigationRepository.loadChannels()
+    override suspend fun getShortDramaCategories(refresh: Boolean): List<ShortDramaCategory> =
+        channelNavigationRepository.loadChannels(requiredChannelId = SHORT_DRAMA_CHANNEL_ID.takeIf { refresh })
             .firstOrNull { it.id == SHORT_DRAMA_CHANNEL_ID }
             ?.tags
             .orEmpty()
@@ -208,7 +208,7 @@ class RemoteCatalogRepository(
         }
     }
 
-    override suspend fun getHotVideos(): List<VideoSummary> = ensureSections()
+    override suspend fun getHotVideos(refresh: Boolean): List<VideoSummary> = ensureSections(refresh)
         .flatMap { it.videos }
         .distinctBy { it.mediaKey }
         .sortedByDescending { it.playCount }
@@ -350,11 +350,12 @@ class RemoteCatalogRepository(
 
     override fun getFavorites(): List<FavoriteVideo> = favoriteStore.favorites()
 
-    private suspend fun ensureSections(): List<TripDataHomeSection> {
-        cachedSections?.let { return it }
+    private suspend fun ensureSections(refresh: Boolean = false): List<TripDataHomeSection> {
+        if (!refresh) cachedSections?.let { return it }
         return cacheLock.withLock {
-            cachedSections?.let { return@withLock it }
+            if (!refresh) cachedSections?.let { return@withLock it }
             fetchHomeSections().also { parsed ->
+                kotlinx.coroutines.currentCoroutineContext().ensureActive()
                 cachedSections = parsed
             }
         }

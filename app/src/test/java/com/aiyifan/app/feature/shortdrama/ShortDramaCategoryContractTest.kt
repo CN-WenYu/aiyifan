@@ -15,7 +15,7 @@ class ShortDramaCategoryContractTest {
     @Test
     fun `short drama fragment loads categories and guards current request`() {
         val source = File("src/main/java/com/aiyifan/app/feature/shortdrama/ShortDramaFragment.kt").readText()
-        assertTrue(source.contains("getShortDramaCategories()"))
+        assertTrue(source.contains("getShortDramaCategories(refresh ="))
         assertTrue(source.contains("getShortDramaPage(category"))
         assertTrue(source.contains("requestVersion"))
         assertTrue(source.contains("selectedCategory?.id == categoryId"))

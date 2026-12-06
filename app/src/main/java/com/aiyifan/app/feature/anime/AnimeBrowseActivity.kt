@@ -20,6 +20,7 @@ import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
 import com.aiyifan.app.BuildConfig
 import com.aiyifan.app.R
+import com.aiyifan.app.core.ui.ContentStatusKind
 import com.aiyifan.app.core.data.AppGraph
 import com.aiyifan.app.core.data.anime.AnimeExploreSubject
 import com.aiyifan.app.core.data.anime.AnimePage
@@ -173,13 +174,11 @@ internal class AnimeBrowseActivity : AppCompatActivity() {
             )
         }
         rows.submitList(items)
-        showStatus(if (items.isEmpty()) AnimeNotice(R.string.anime_airing_empty) else null)
+        showStatus(if (items.isEmpty()) AnimeNotice(R.string.anime_airing_empty, kind = ContentStatusKind.EMPTY) else null)
     }
 
     private fun showStatus(notice: AnimeNotice?) {
-        val status = binding.animeBrowseStatus.root
-        status.isVisible = notice != null
-        if (notice != null) status.renderNotice(notice, ::loadCurrentPage)
+        binding.animeBrowseStatus.renderNotice(notice, ::loadCurrentPage)
     }
 
     private fun loadCurrentPage() {

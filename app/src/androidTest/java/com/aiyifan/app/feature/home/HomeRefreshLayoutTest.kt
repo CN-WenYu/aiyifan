@@ -4,6 +4,8 @@ import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
 import android.view.View
 import android.widget.FrameLayout
 import android.widget.TextView
+import android.widget.ImageView
+import com.google.android.material.button.MaterialButton
 import androidx.recyclerview.widget.ConcatAdapter
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -54,7 +56,7 @@ class HomeRefreshLayoutTest {
                 val holder = status.onCreateViewHolder(FrameLayout(activity), 0)
                 status.onBindViewHolder(holder, 0)
                 assertEquals("暂无网络，请检查网络连接", holder.itemView.findViewById<TextView>(R.id.statusMessage).text.toString())
-                assertEquals(View.VISIBLE, holder.itemView.findViewById<View>(R.id.networkIcon).visibility)
+                assertEquals(View.VISIBLE, holder.itemView.findViewById<View>(R.id.statusIcon).visibility)
                 assertEquals(View.GONE, holder.itemView.findViewById<View>(R.id.homeFeedSkeleton).visibility)
                 holder.itemView.findViewById<View>(R.id.retryButton).performClick()
                 assertEquals(1, retries)
@@ -78,11 +80,17 @@ class HomeRefreshLayoutTest {
                 adapter.onBindViewHolder(holder, 0)
                 assertEquals("暂无内容", holder.itemView.findViewById<TextView>(R.id.statusMessage).text.toString())
                 assertFalse(holder.itemView.findViewById<View>(R.id.statusMessage).isClickable)
+                val icon = holder.itemView.findViewById<ImageView>(R.id.statusIcon)
+                assertEquals(View.VISIBLE, icon.visibility)
+                val emptyIcon = icon.drawable
                 adapter.submitStatus(HomeStatus.ERROR)
                 adapter.onBindViewHolder(holder, 0)
-                assertEquals("加载失败，点击重试", holder.itemView.findViewById<TextView>(R.id.statusMessage).text.toString())
-                assertTrue(holder.itemView.findViewById<View>(R.id.statusMessage).isClickable)
-                assertEquals(View.GONE, holder.itemView.findViewById<View>(R.id.networkIcon).visibility)
+                assertEquals("加载失败", holder.itemView.findViewById<TextView>(R.id.statusMessage).text.toString())
+                assertFalse(holder.itemView.findViewById<View>(R.id.statusMessage).isClickable)
+                assertEquals(View.VISIBLE, holder.itemView.findViewById<View>(R.id.retryButton).visibility)
+                assertEquals(View.VISIBLE, icon.visibility)
+                assertTrue(emptyIcon !== icon.drawable)
+                assertNotNull(holder.itemView.findViewById<MaterialButton>(R.id.retryButton).icon)
                 adapter.submitStatus(HomeStatus.CONTENT)
                 assertEquals(0, adapter.itemCount)
             }

@@ -43,7 +43,7 @@
 
     <include
         android:id="@+id/animeBrowseStatus"
-        layout="@layout/item_anime_load_state" />
+        layout="@layout/view_content_status" />
 
     <androidx.recyclerview.widget.RecyclerView
         android:id="@+id/animeBrowseList"

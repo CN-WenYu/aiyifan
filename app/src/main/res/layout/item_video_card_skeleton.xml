@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:layout_marginBottom="@dimen/dp_12"
+    android:background="@drawable/bg_surface"
+    android:importantForAccessibility="noHideDescendants"
+    android:orientation="horizontal"
+    android:padding="@dimen/dp_12">
+
+    <View android:layout_width="@dimen/dp_106" android:layout_height="@dimen/dp_142"
+        android:background="@drawable/bg_loading_block" />
+
+    <LinearLayout android:layout_width="0dp" android:layout_height="match_parent"
+        android:layout_weight="1" android:layout_marginStart="@dimen/dp_12" android:orientation="vertical">
+        <View android:layout_width="match_parent" android:layout_height="@dimen/dp_18"
+            android:background="@drawable/bg_loading_block" />
+        <View android:layout_width="@dimen/dp_56" android:layout_height="@dimen/dp_12"
+            android:layout_marginTop="@dimen/dp_8" android:background="@drawable/bg_loading_block" />
+        <Space android:layout_width="1dp" android:layout_height="0dp" android:layout_weight="1" />
+        <View android:layout_width="@dimen/dp_120" android:layout_height="@dimen/dp_44"
+            android:background="@drawable/bg_loading_block" />
+    </LinearLayout>
+</LinearLayout>

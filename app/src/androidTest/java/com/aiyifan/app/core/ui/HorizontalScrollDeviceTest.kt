@@ -52,7 +52,7 @@ class HorizontalScrollDeviceTest {
             override suspend fun getCategories() = (1..24).map { Category("qa$it", "分类第 ${it} 项", 1, 1) }
             override suspend fun getHomeVideoPage(category: Category, page: Int, size: Int) = HomeVideoPage(emptyList(), false)
             override suspend fun refreshHomeVideoPage(category: Category, size: Int) = HomeVideoPage(emptyList(), false)
-            override suspend fun getShortDramaCategories() =
+            override suspend fun getShortDramaCategories(refresh: Boolean) =
                 (1..24).map { ShortDramaCategory("qa$it", "短剧分类第 ${it} 项", 1, it) }
             override suspend fun getShortDramaPage(page: Int, size: Int) = HomeVideoPage(emptyList(), false)
             override suspend fun getShortDramaPage(category: ShortDramaCategory, page: Int, size: Int) =

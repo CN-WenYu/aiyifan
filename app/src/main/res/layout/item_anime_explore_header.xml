@@ -41,7 +41,7 @@
 
     <include
         android:id="@+id/animeTrendingStatus"
-        layout="@layout/item_anime_load_state" />
+        layout="@layout/view_content_status" />
 
     <com.aiyifan.app.core.ui.SkeletonLayout
         android:id="@+id/animeTrendingSkeleton"

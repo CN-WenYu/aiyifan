@@ -62,6 +62,21 @@ class ChannelNavigationTest {
         assertEquals(3, f.requests)
     }
 
+    @Test fun `expired empty short drama response retains the previous navigation snapshot`() = runBlocking {
+        val f = Fetcher()
+        var now = 0L
+        val navigation = ChannelNavigationRepository(f, RemoteConfigResolver(f), clock = { now })
+        val catalog = RemoteCatalogRepository(channelNavigationRepository = navigation)
+        val ready = navigation.loadChannels()
+        now = 300_001L
+        f.response = """{"ret":200,"data":{"list":[]}}"""
+        assertTrue(catalog.getShortDramaCategories().isEmpty())
+        assertEquals(ready, navigation.cachedChannels())
+        assertEquals(2, f.requests)
+        assertTrue(navigation.loadChannels().isEmpty())
+        assertEquals(3, f.requests)
+    }
+
     @Test fun `simultaneous channel loads share one network response`() = runBlocking {
         val release = CompletableDeferred<Unit>()
         val f = Fetcher().apply { beforeResponse = { release.await() } }
@@ -72,6 +87,23 @@ class ChannelNavigationTest {
         release.complete(Unit)
         assertEquals(first.await(), second.await())
         assertEquals(1, f.requests)
+    }
+
+    @Test fun `short drama refresh revalidates fresh cache missing its channel`() = runBlocking {
+        val f = Fetcher()
+        val navigation = ChannelNavigationRepository(f, RemoteConfigResolver(f), clock = { 0L })
+        val catalog = RemoteCatalogRepository(channelNavigationRepository = navigation)
+        val ready = navigation.loadChannels()
+        assertTrue(catalog.getShortDramaCategories().isEmpty())
+        assertEquals(1, f.requests)
+        f.response = """{"ret":200,"data":{"list":[]}}"""
+        assertTrue(catalog.getShortDramaCategories(refresh = true).isEmpty())
+        assertEquals(ready, navigation.cachedChannels())
+        f.response = """{"ret":200,"data":{"list":[{"categoryId":8,"name":"短剧","list":[{"classifyId":19,"classifyName":"喜剧","classType":1,"index":1}]}]}}"""
+        assertEquals("喜剧", catalog.getShortDramaCategories(refresh = true).single().name)
+        assertEquals(3, f.requests)
+        assertEquals("喜剧", catalog.getShortDramaCategories(refresh = true).single().name)
+        assertEquals(3, f.requests)
     }
 
     @Test fun `cancelled channel load releases lock and does not cache response`() = runBlocking {

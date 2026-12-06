@@ -14,7 +14,7 @@ interface CatalogRepository {
     suspend fun getShortDramaPage(page: Int, size: Int = 30): HomeVideoPage =
         throw UnsupportedOperationException("Short drama is unavailable")
 
-    suspend fun getShortDramaCategories(): List<ShortDramaCategory> = emptyList()
+    suspend fun getShortDramaCategories(refresh: Boolean = false): List<ShortDramaCategory> = emptyList()
 
     suspend fun getShortDramaPage(category: ShortDramaCategory, page: Int, size: Int = 30): HomeVideoPage =
         getShortDramaPage(page, size)
@@ -39,7 +39,7 @@ interface CatalogRepository {
 
     suspend fun refreshHome()
 
-    suspend fun getHotVideos(): List<VideoSummary>
+    suspend fun getHotVideos(refresh: Boolean = false): List<VideoSummary>
 
     suspend fun searchVideos(keyword: String): List<VideoSummary>
 

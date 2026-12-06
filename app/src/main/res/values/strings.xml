@@ -8,6 +8,7 @@
     <string name="navigation_title">导航</string>
     <string name="navigation_open">打开导航</string>
     <string name="navigation_empty">暂无可用分类</string>
+    <string name="navigation_loading">正在加载分类…</string>
     <string name="navigation_load_failed">分类加载失败，请重试</string>
     <string name="navigation_retry">重试</string>
     <string name="video_not_found">未找到视频</string>

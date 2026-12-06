@@ -11,10 +11,12 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
 import com.aiyifan.app.R
+import com.aiyifan.app.core.ui.renderContentStatus
+import com.aiyifan.app.core.ui.ContentStatusKind
 import com.aiyifan.app.core.data.anime.AnimeExploreSubject
 import com.aiyifan.app.core.model.WatchHistory
 import com.aiyifan.app.databinding.ItemAnimeExploreHeaderBinding
-import com.aiyifan.app.databinding.ItemAnimeLoadStateBinding
+import com.aiyifan.app.databinding.ViewContentStatusBinding
 import com.aiyifan.app.databinding.ItemAnimePosterBinding
 import com.aiyifan.app.databinding.ItemContinueCardBinding
 import com.aiyifan.app.feature.history.WatchProgressPresentation
@@ -106,9 +108,8 @@ internal class AnimeExploreHeaderAdapter(
             animeTrendingList.isVisible = trendingState.items.isNotEmpty()
             val loading = trendingState.showInitialSkeleton()
             animeTrendingSkeleton.isVisible = loading
-            val message = if (loading) null else trendingState.notice()
-            animeTrendingStatus.root.isVisible = message != null
-            if (message != null) animeTrendingStatus.root.renderNotice(message, onRetry)
+            val notice = if (loading) null else trendingState.notice(empty = R.string.anime_trending_empty)
+            animeTrendingStatus.renderNotice(notice, onRetry)
             animeContinueList.isVisible = hasHistory
             animeHistoryEmpty.isVisible = !hasHistory
         }
@@ -157,7 +158,7 @@ private class AnimeHistoryAdapter(
 }
 
 internal class AnimeLoadAdapter(private val onAction: () -> Unit) : RecyclerView.Adapter<AnimeLoadAdapter.Holder>() {
-    class Holder(val binding: ItemAnimeLoadStateBinding) : RecyclerView.ViewHolder(binding.root)
+    class Holder(val binding: ViewContentStatusBinding) : RecyclerView.ViewHolder(binding.root)
 
     private var notice: AnimeNotice? = null
 
@@ -175,33 +176,45 @@ internal class AnimeLoadAdapter(private val onAction: () -> Unit) : RecyclerView
     override fun getItemCount() = if (notice == null) 0 else 1
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int) =
-        Holder(ItemAnimeLoadStateBinding.inflate(LayoutInflater.from(parent.context), parent, false))
+        Holder(ViewContentStatusBinding.inflate(LayoutInflater.from(parent.context), parent, false))
 
     override fun onBindViewHolder(holder: Holder, position: Int) {
-        notice?.let { holder.binding.root.renderNotice(it, onAction) }
+        holder.binding.renderNotice(notice, onAction)
     }
 }
 
-internal data class AnimeNotice(@param:StringRes val text: Int, val actionable: Boolean = false)
+internal data class AnimeNotice(
+    @param:StringRes val text: Int?,
+    @param:StringRes val actionLabel: Int? = null,
+    val kind: ContentStatusKind? = null,
+    val compact: Boolean = false,
+)
 
 internal fun AnimePageState<*>.notice(
     @StringRes empty: Int = R.string.home_status_empty,
     canAppend: Boolean = false,
 ): AnimeNotice? = when {
-    status == AnimeLoadStatus.FAILED -> AnimeNotice(R.string.anime_explore_load_failed, actionable = true)
+    status == AnimeLoadStatus.FAILED -> AnimeNotice(
+        if (items.isEmpty()) R.string.content_load_failed else R.string.content_append_failed,
+        R.string.home_status_retry,
+        ContentStatusKind.ERROR,
+        compact = items.isNotEmpty(),
+    )
     status == AnimeLoadStatus.LOADING || (items.isEmpty() && nextOffset == 0) ->
         AnimeNotice(R.string.home_status_loading)
-    canAppend && nextOffset != null -> AnimeNotice(R.string.navigation_more, actionable = true)
-    items.isEmpty() -> AnimeNotice(empty)
+    canAppend && nextOffset != null -> AnimeNotice(null, R.string.navigation_more)
+    items.isEmpty() -> AnimeNotice(empty, kind = ContentStatusKind.EMPTY)
     else -> null
 }
 
-internal fun TextView.renderNotice(notice: AnimeNotice, onAction: () -> Unit) {
-    setText(notice.text)
-    setTextColor(context.getColor(if (notice.actionable) R.color.accent else R.color.text_secondary))
-    setOnClickListener(if (notice.actionable) { _ -> onAction() } else null)
-    isClickable = notice.actionable
-    isFocusable = notice.actionable
+internal fun ViewContentStatusBinding.renderNotice(notice: AnimeNotice?, onAction: () -> Unit) {
+    renderContentStatus(
+        notice?.text,
+        actionLabel = notice?.actionLabel ?: R.string.home_status_retry,
+        kind = notice?.kind,
+        compact = notice?.compact == true,
+        onAction = onAction.takeIf { notice?.actionLabel != null },
+    )
 }
 
 internal fun ImageView.loadAnimePoster(url: String?, glide: RequestManager = Glide.with(this)) {

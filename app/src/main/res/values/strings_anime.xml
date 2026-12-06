@@ -7,7 +7,8 @@
     <string name="anime_ranking">热度排行</string>
     <string name="anime_trending_more">更多</string>
     <string name="anime_recommended">推荐</string>
-    <string name="anime_explore_load_failed">加载失败，点击重试</string>
+    <string name="anime_trending_empty">暂无热门番剧</string>
+    <string name="anime_recommendations_empty">暂无推荐番剧</string>
     <string name="anime_airing_empty">当天暂无新番更新</string>
     <string name="anime_airing_today">今天 · %1$s</string>
     <string name="anime_airing_episode">第 %1$s 集</string>
