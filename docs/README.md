@@ -9,7 +9,7 @@
 | 构建 Android、查依赖、修改代码或验证交付 | [Android 开发指南](android-development.md) |
 | 构建 HarmonyOS 或了解已有功能 | [HarmonyOS 开发指南](../HarmonyOS/README.md) |
 | 整理 UI 需求或做视觉验收 | [界面工作流](conventions/ui-workflow.md) |
-| 查阅页面规格、共享设计和交互约定 | [UI 设计索引](design/README.md) |
+| 查阅主题、间距、共享组件或页面规格 | [设计规范](../DESIGN.md) · [UI 设计索引](design/README.md) |
 | 新增、移动或修改项目文档与团队规则 | [文档结构与规则维护](conventions/documentation.md) |
 
 ## 当前维护的专题
@@ -21,6 +21,7 @@
 | Android 加载骨架 | [编号清单](requirements/loading-skeleton.md) | [共享加载规格](design/patterns/loading-skeleton.md) | [设备记录与复验](validation/loading-skeleton.md) |
 | 底部标签切换与「我的」顶部图 | [编号清单](requirements/tab-performance.md) | [运行规格](validation/tab-performance.md#验收条件) | [设备记录与复验](validation/tab-performance.md) |
 | 横向滚动与边缘渐隐 | [编号清单](requirements/horizontal-scroll.md) | [共享交互规格](design/patterns/horizontal-scroll.md) | [设备记录与复验](validation/horizontal-scroll.md) |
+| 弹窗与操作栏统一 | [编号清单](requirements/ui-consistency.md) | [设计规范](../DESIGN.md) | [验收记录](validation/ui-consistency.md) |
 
 用需求清单核对范围与状态，用设计基准核对现行尺寸和交互。验收记录附检查条件、结果与复验入口。修改已有专题时更新对应文档，并在结果中注明受影响的需求编号。新增正式专题时补入上表。本地规划文件的用法见[界面工作流](conventions/ui-workflow.md#二目录与文件约定)。
 

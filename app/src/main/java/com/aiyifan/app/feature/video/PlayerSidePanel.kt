@@ -17,6 +17,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.doOnPreDraw
 import androidx.core.view.updatePadding
 import com.aiyifan.app.R
+import com.aiyifan.app.core.ui.PanelMotion
 import kotlin.math.roundToInt
 
 internal class PlayerSidePanel(
@@ -25,7 +26,7 @@ internal class PlayerSidePanel(
     private val wide: Boolean = false,
 ) : ComponentDialog(context, R.style.ThemeOverlay_Aiyifan_PlayerSidePanel) {
     private lateinit var panel: FrameLayout
-    private lateinit var motion: PlayerPanelMotion
+    private lateinit var motion: PanelMotion
     private var closing = false
     private var onClosed: (() -> Unit)? = null
     fun addOnClosed(callback: () -> Unit) {
@@ -66,7 +67,7 @@ internal class PlayerSidePanel(
             target.updatePadding(top = safe.top, right = safe.right, bottom = safe.bottom)
             insets
         }
-        motion = PlayerPanelMotion(panel, scrim, sideways = true, scrimOpacity = 0.32f)
+        motion = PanelMotion(panel, scrim, sideways = true, scrimOpacity = 0.32f)
         super.setContentView(root)
     }
 

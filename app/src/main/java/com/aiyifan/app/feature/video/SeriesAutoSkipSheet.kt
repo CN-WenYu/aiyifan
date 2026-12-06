@@ -13,9 +13,8 @@ import androidx.core.view.updateLayoutParams
 import androidx.core.widget.doAfterTextChanged
 import com.aiyifan.app.R
 import com.aiyifan.app.core.model.Episode
-import com.aiyifan.app.core.ui.setAppSheetContent
+import com.aiyifan.app.core.ui.AppBottomSheetDialog
 import com.aiyifan.app.databinding.SheetSeriesAutoSkipBinding
-import com.google.android.material.bottomsheet.BottomSheetDialog
 
 internal object SeriesAutoSkipSheet {
     fun show(
@@ -28,7 +27,7 @@ internal object SeriesAutoSkipSheet {
         present: (Dialog) -> Unit = Dialog::show,
         onSave: (SeriesSkipTimes) -> Unit,
     ): Dialog {
-        val sheet = sidePanel ?: PlayerBottomSheet(context)
+        val sheet = sidePanel ?: AppBottomSheetDialog(context)
         val binding = SheetSeriesAutoSkipBinding.inflate(LayoutInflater.from(sheet.context))
         ViewCompat.setAccessibilityHeading(binding.title, true)
         binding.skipTrack.clipToOutline = true
@@ -89,7 +88,7 @@ internal object SeriesAutoSkipSheet {
             bindTime(binding.introMinutes, binding.introSeconds, 0L)
             bindTime(binding.outroMinutes, binding.outroSeconds, 0L)
         }
-        if (sheet is BottomSheetDialog) sheet.setAppSheetContent(binding.root) else sheet.setContentView(binding.root)
+        if (sheet is AppBottomSheetDialog) sheet.setAppSheetContent(binding.root) else sheet.setContentView(binding.root)
         sheet.window?.setSoftInputMode(
             WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN or WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE,
         )

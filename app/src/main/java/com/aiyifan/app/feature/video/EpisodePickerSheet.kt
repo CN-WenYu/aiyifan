@@ -17,8 +17,7 @@ import com.aiyifan.app.core.data.anime.isAnimeKey
 import com.aiyifan.app.core.model.Episode
 import com.aiyifan.app.core.model.VideoDetail
 import com.aiyifan.app.core.ui.EpisodeAdapter
-import com.aiyifan.app.core.ui.setAppSheetContent
-import com.aiyifan.app.core.ui.setupPageSystemBars
+import com.aiyifan.app.core.ui.AppBottomSheetDialog
 import com.aiyifan.app.databinding.SheetEpisodePickerBinding
 import androidx.core.view.doOnLayout
 
@@ -41,7 +40,7 @@ internal object EpisodePickerSheet {
         present: (Dialog) -> Unit = Dialog::show,
         onSelect: (Episode) -> Boolean,
     ): Dialog {
-        val sheet = if (sidePanel == null) PlayerBottomSheet(context) else null
+        val sheet = if (sidePanel == null) AppBottomSheetDialog(context) else null
         val dialog = sidePanel ?: requireNotNull(sheet)
         val sideways = sidePanel != null
         val binding = SheetEpisodePickerBinding.inflate(LayoutInflater.from(dialog.context))
@@ -115,7 +114,6 @@ internal object EpisodePickerSheet {
             }
             sheet.setAppSheetContent(binding.root)
             present(sheet)
-            sheet.window?.setupPageSystemBars()
             binding.episodeGrid.post {
                 binding.episodeGrid.layoutParams = binding.episodeGrid.layoutParams.apply {
                     height = EpisodePickerLayout.gridHeight(

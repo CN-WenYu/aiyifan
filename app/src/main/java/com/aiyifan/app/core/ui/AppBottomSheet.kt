@@ -14,31 +14,6 @@ import androidx.core.view.updateLayoutParams
 import androidx.core.view.updatePadding
 import com.aiyifan.app.R
 import com.aiyifan.app.databinding.SheetOptionsBinding
-import com.google.android.material.bottomsheet.BottomSheetBehavior
-import com.google.android.material.bottomsheet.BottomSheetDialog
-import kotlin.math.roundToInt
-
-/** 底部弹层的最大宽度。平板上限宽居中，避免内容被拉成一整屏宽的行。 */
-internal const val APP_SHEET_MAX_WIDTH_DP = 640
-
-internal fun Context.createAppBottomSheet(
-    @androidx.annotation.StyleRes theme: Int = R.style.ThemeOverlay_Aiyifan_BottomSheet,
-): BottomSheetDialog =
-    BottomSheetDialog(this, theme).apply { configureAppSheet() }
-
-internal fun BottomSheetDialog.configureAppSheet() {
-    behavior.apply {
-        maxWidth = (APP_SHEET_MAX_WIDTH_DP * context.resources.displayMetrics.density).roundToInt()
-        skipCollapsed = true
-        setShouldRemoveExpandedCorners(false)
-        state = BottomSheetBehavior.STATE_EXPANDED
-    }
-    }
-
-internal fun BottomSheetDialog.setAppSheetContent(content: View) {
-    setContentView(content)
-    content.applySystemBarsPadding(left = true, right = true, bottom = true)
-}
 
 internal data class OptionsSheetToggle(
     @StringRes val label: Int,
@@ -53,8 +28,8 @@ internal fun Context.createOptionsSheet(
     @StringRes closeLabel: Int? = null,
     toggle: OptionsSheetToggle? = null,
     onSelected: (Int) -> Unit,
-): BottomSheetDialog =
-    createAppBottomSheet().apply { setOptionsContent(title, options, selectedIndex, closeLabel, toggle, onSelected = onSelected) }
+): AppBottomSheetDialog =
+    AppBottomSheetDialog(this).apply { setOptionsContent(title, options, selectedIndex, closeLabel, toggle, onSelected = onSelected) }
 
 internal fun Dialog.setOptionsContent(
     title: CharSequence,
@@ -103,14 +78,18 @@ internal fun Dialog.setOptionsContent(
         binding.choices.addView(row)
         if (row is RadioButton && index == selectedIndex) binding.choices.check(row.id)
         row.setOnClickListener {
-            if (onChoose == null) {
+            if (onChoose != null) {
+                onChoose { onSelected(index) }
+            } else if (this is AppBottomSheetDialog) {
+                dismissAfter { onSelected(index) }
+            } else {
                 dismiss()
                 onSelected(index)
-            } else onChoose { onSelected(index) }
+            }
         }
     }
     binding.closeButton.isVisible = closeLabel != null
     closeLabel?.let(binding.closeButton::setText)
     binding.closeButton.setOnClickListener { dismiss() }
-    if (this is BottomSheetDialog) setAppSheetContent(binding.root) else setContentView(binding.root)
+    if (this is AppBottomSheetDialog) setAppSheetContent(binding.root) else setContentView(binding.root)
 }

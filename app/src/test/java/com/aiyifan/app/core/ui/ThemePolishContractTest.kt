@@ -39,11 +39,12 @@ class ThemePolishContractTest {
     }
 
     @Test
-    fun `critical text buttons reserve forty four dp height`() {
+    fun `player detail actions reserve forty eight dp touch targets`() {
         assertEquals("@dimen/dp_44", view(root(layout("item_video_card")), "playButton").getAttribute("android:layout_height"))
         val player = root(layout("activity_video_player"))
-        assertEquals("@dimen/dp_44", view(player, "favoriteButton").getAttribute("android:layout_height"))
-        assertEquals("@dimen/dp_44", view(player, "shareButton").getAttribute("android:layout_height"))
+        for (id in listOf("favoriteButton", "shareButton", "downloadButton")) {
+            assertEquals("@dimen/dp_48", view(player, id).getAttribute("android:layout_height"))
+        }
     }
 
     @Test

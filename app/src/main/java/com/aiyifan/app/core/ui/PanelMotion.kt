@@ -1,23 +1,23 @@
-package com.aiyifan.app.feature.video
+package com.aiyifan.app.core.ui
 
 import android.animation.ValueAnimator
 import android.os.Build
 import android.view.View
 import android.view.animation.PathInterpolator
 
-internal fun playerMotionEnabled() =
+internal fun panelMotionEnabled() =
     Build.VERSION.SDK_INT < Build.VERSION_CODES.O || ValueAnimator.areAnimatorsEnabled()
 
-internal val playerPanelEasing = PathInterpolator(0.23f, 1f, 0.32f, 1f)
+internal val panelEasing = PathInterpolator(0.23f, 1f, 0.32f, 1f)
 
-internal class PlayerPanelMotion(
+internal class PanelMotion(
     private val surface: View,
     private val scrim: View,
     private val sideways: Boolean,
     private val scrimOpacity: Float,
 ) {
     fun enter() {
-        if (!playerMotionEnabled()) {
+        if (!panelMotionEnabled()) {
             scrim.alpha = scrimOpacity
             return
         }
@@ -27,7 +27,7 @@ internal class PlayerPanelMotion(
     }
 
     fun exit(onEnd: () -> Unit) {
-        if (!playerMotionEnabled() || !surface.isLaidOut) {
+        if (!panelMotionEnabled() || !surface.isLaidOut) {
             onEnd()
             return
         }
@@ -43,7 +43,7 @@ internal class PlayerPanelMotion(
     private fun animate(offset: Float, opacity: Float, duration: Long, onEnd: (() -> Unit)? = null) {
         cancel()
         val movement = if (sideways) surface.animate().translationX(offset) else surface.animate().translationY(offset)
-        scrim.animate().alpha(opacity).setDuration(duration).setInterpolator(playerPanelEasing).start()
-        movement.setDuration(duration).setInterpolator(playerPanelEasing).withEndAction(onEnd).start()
+        scrim.animate().alpha(opacity).setDuration(duration).setInterpolator(panelEasing).start()
+        movement.setDuration(duration).setInterpolator(panelEasing).withEndAction(onEnd).start()
     }
 }

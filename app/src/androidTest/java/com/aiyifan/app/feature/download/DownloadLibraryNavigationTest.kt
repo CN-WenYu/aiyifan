@@ -124,6 +124,7 @@ class DownloadLibraryNavigationTest {
                 }
                 fun filmRow() = main.findViewById<RecyclerView>(R.id.films).findViewHolderForAdapterPosition(0)?.itemView
                 awaitUi("film card") { filmRow()?.findViewById<TextView>(R.id.title)?.text == film.title }
+                capture("download-library-toolbar.png")
                 withContext(Dispatchers.Main) { filmRow()!!.performClick() }
                 fun list() = collection()?.findViewById<RecyclerView>(R.id.episodes)
                 fun row(position: Int) = list()?.findViewHolderForAdapterPosition(position)?.itemView
@@ -251,6 +252,20 @@ class DownloadLibraryNavigationTest {
                     main in ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED) &&
                         films?.currentList?.none { it.film.detail.mediaKey == film.mediaKey } == true &&
                         main.findViewById<View>(R.id.queueEntry).isShown
+                }
+                withContext(Dispatchers.Main) { main.findViewById<View>(R.id.queueEntry).performClick() }
+                fun queue() = ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED)
+                    .filterIsInstance<DownloadsActivity>().singleOrNull()
+                awaitUi("download task actions") { queue()?.findViewById<View>(R.id.editButton)?.isEnabled == true }
+                capture("download-queue-toolbar.png")
+                withContext(Dispatchers.Main) { queue()!!.findViewById<View>(R.id.editButton).performClick() }
+                capture("download-queue-edit.png")
+                withContext(Dispatchers.Main) {
+                    val action = queue()!!.findViewById<TextView>(R.id.editButton)
+                    assertEquals(main.getString(R.string.download_done), action.text)
+                    action.performClick()
+                    assertEquals(main.getString(R.string.download_edit), action.text)
+                    queue()!!.finish()
                 }
             }
         } finally {

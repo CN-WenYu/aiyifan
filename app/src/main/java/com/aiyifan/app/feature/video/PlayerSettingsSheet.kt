@@ -18,8 +18,8 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.DefaultTrackNameProvider
 import androidx.media3.ui.PlayerView
 import com.aiyifan.app.R
+import com.aiyifan.app.core.ui.AppBottomSheetDialog
 import com.aiyifan.app.core.ui.OptionsSheetToggle
-import com.aiyifan.app.core.ui.createAppBottomSheet
 import com.aiyifan.app.databinding.ViewPlayerMenuOptionsBinding
 import com.aiyifan.app.core.ui.setOptionsContent
 import androidx.media3.ui.R as MediaR
@@ -52,7 +52,7 @@ internal class PlayerSettingsSheet(
     override fun onStop(owner: LifecycleOwner) {
         when (val current = dialog) {
             is PlayerSidePanel -> current.dismissImmediately()
-            is PlayerBottomSheet -> current.dismissImmediately()
+            is AppBottomSheetDialog -> current.dismissImmediately()
             else -> current?.dismiss()
         }
         dialog = null
@@ -192,17 +192,13 @@ internal class PlayerSettingsSheet(
         header: ((ViewGroup) -> View)? = null,
         onSelected: (Int) -> Unit,
     ) {
-        val sheet = panel ?: if (portraitTimer != null) PlayerBottomSheet(activity) else activity.createAppBottomSheet()
+        val sheet = panel ?: AppBottomSheetDialog(activity)
         sheet.setOptionsContent(
             title,
             labels,
             selectedIndex,
             toggle = toggle,
-            onChoose = when (sheet) {
-                is PlayerSidePanel -> sheet::dismissAfter
-                is PlayerBottomSheet -> sheet::dismissAfter
-                else -> null
-            },
+            onChoose = panel?.let { it::dismissAfter },
             header = header,
             compact = portraitTimer != null || panel != null,
             onSelected = onSelected,

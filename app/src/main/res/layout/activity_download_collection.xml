@@ -19,9 +19,10 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:gravity="center_vertical"
+            android:clipToPadding="false"
             android:minHeight="56dp"
             android:paddingStart="4dp"
-            android:paddingEnd="12dp">
+            android:paddingEnd="@dimen/dp_16">
 
             <ImageButton
                 android:id="@+id/backButton"
@@ -49,12 +50,11 @@
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/editButton"
-                style="@style/Widget.MaterialComponents.Button.TextButton"
+                style="@style/Widget.Aiyifan.TopBarAction"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:minHeight="48dp"
+                android:layout_marginEnd="@dimen/action_bar_label_edge_compensation"
                 android:text="@string/download_edit"
-                android:textColor="@color/download_queue_action_text"
                 android:visibility="gone" />
         </LinearLayout>
 

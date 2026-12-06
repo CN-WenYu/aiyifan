@@ -5,6 +5,7 @@ import android.content.Context
 import android.view.ContextThemeWrapper
 import android.widget.TextView
 import com.aiyifan.app.R
+import com.aiyifan.app.core.ui.AppBottomSheetDialog
 import com.aiyifan.app.core.ui.createOptionsSheet
 import com.aiyifan.app.core.ui.setOptionsContent
 import com.google.android.material.bottomsheet.BottomSheetDialog
@@ -43,10 +44,10 @@ object SleepTimerDialog {
             panel != null -> panel.apply {
                 setOptionsContent(title, choices, selected, compact = true, onChoose = ::dismissAfter, onSelected = select)
             }
-            inPlayer -> PlayerBottomSheet(themedContext).apply {
+            inPlayer -> AppBottomSheetDialog(themedContext).apply {
                 setOptionsContent(
                     title, choices, selected, R.string.sleep_timer_close,
-                    compact = true, onChoose = ::dismissAfter, onSelected = select,
+                    compact = true, onSelected = select,
                 )
             }
             else -> themedContext.createOptionsSheet(title, choices, selected, R.string.sleep_timer_close, onSelected = select)

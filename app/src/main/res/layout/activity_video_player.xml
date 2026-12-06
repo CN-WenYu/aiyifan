@@ -21,6 +21,7 @@
 
                 <ImageButton android:id="@+id/portraitPlayerMenuButton"
                     android:layout_width="@dimen/dp_48" android:layout_height="@dimen/dp_48"
+                    android:layout_marginStart="@dimen/dp_8"
                     android:background="?attr/selectableItemBackgroundBorderless" android:contentDescription="@string/player_menu"
                     android:padding="@dimen/dp_12" android:src="@drawable/ic_more_vert" app:tint="@android:color/white" />
             </LinearLayout>
@@ -32,7 +33,7 @@
                 <TextView android:id="@+id/fullScreenVideoTitle" android:layout_width="@dimen/dp_0" android:layout_height="wrap_content" android:layout_marginEnd="@dimen/dp_16" android:layout_weight="1" android:ellipsize="end" android:maxLines="1" android:textColor="@android:color/white" android:textSize="@dimen/sp_16" />
 
                 <ImageButton android:id="@+id/fullScreenLockButton" android:layout_width="@dimen/dp_48" android:layout_height="match_parent" android:background="@android:color/transparent" android:contentDescription="@string/player_lock_screen" android:padding="@dimen/dp_12" android:src="@drawable/ic_lock" app:tint="@android:color/white" />
-                <ImageButton android:id="@+id/fullScreenMenuButton" android:layout_width="@dimen/dp_48" android:layout_height="match_parent" android:background="?attr/selectableItemBackgroundBorderless" android:contentDescription="@string/player_menu" android:padding="@dimen/dp_12" android:src="@drawable/ic_more_vert" app:tint="@android:color/white" />
+                <ImageButton android:id="@+id/fullScreenMenuButton" android:layout_width="@dimen/dp_48" android:layout_height="match_parent" android:layout_marginStart="@dimen/dp_8" android:background="?attr/selectableItemBackgroundBorderless" android:contentDescription="@string/player_menu" android:padding="@dimen/dp_12" android:src="@drawable/ic_more_vert" app:tint="@android:color/white" />
             </LinearLayout>
 
 
@@ -144,7 +145,7 @@
                         <com.google.android.material.button.MaterialButton
                             android:id="@+id/favoriteButton"
                             style="@style/EpisodeActionButton"
-                            android:layout_width="@dimen/dp_0" android:layout_height="@dimen/dp_44"
+                            android:layout_width="@dimen/dp_0" android:layout_height="@dimen/dp_48"
                             android:layout_weight="1" android:text="@string/hardcoded_text_025"
                             android:textColor="@color/text_primary" app:icon="@drawable/ic_heart"
                             app:iconTint="@color/text_primary" />
@@ -152,7 +153,7 @@
                         <com.google.android.material.button.MaterialButton
                             android:id="@+id/shareButton"
                             style="@style/EpisodeActionButton"
-                            android:layout_width="@dimen/dp_0" android:layout_height="@dimen/dp_44"
+                            android:layout_width="@dimen/dp_0" android:layout_height="@dimen/dp_48"
                             android:layout_marginStart="@dimen/dp_8" android:layout_weight="1"
                             android:text="@string/hardcoded_text_026" android:textColor="@color/text_primary"
                             app:icon="@drawable/ic_share" app:iconTint="@color/text_primary" />
@@ -160,7 +161,7 @@
                         <com.google.android.material.button.MaterialButton
                             android:id="@+id/downloadButton"
                             style="@style/EpisodeActionButton.Primary"
-                            android:layout_width="@dimen/dp_0" android:layout_height="@dimen/dp_44"
+                            android:layout_width="@dimen/dp_0" android:layout_height="@dimen/dp_48"
                             android:layout_marginStart="@dimen/dp_8" android:layout_weight="1"
                             android:text="@string/download_action" android:textColor="@color/download_primary_label"
                             app:icon="@drawable/ic_download" app:iconTint="@color/download_primary_label" />

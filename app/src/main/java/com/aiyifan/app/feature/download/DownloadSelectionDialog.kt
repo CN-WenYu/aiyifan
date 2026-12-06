@@ -20,14 +20,11 @@ import com.aiyifan.app.R
 import com.aiyifan.app.core.data.AppGraph
 import com.aiyifan.app.core.model.VideoDetail
 import com.aiyifan.app.core.model.Episode
-import com.aiyifan.app.core.ui.APP_SHEET_MAX_WIDTH_DP
+import com.aiyifan.app.core.ui.AppBottomSheetDialog
 import com.aiyifan.app.core.ui.ChipAppearanceResolver
 import com.aiyifan.app.core.ui.EpisodeAdapter
 import com.aiyifan.app.core.ui.gridSpansFor
-import com.aiyifan.app.core.ui.createAppBottomSheet
 import com.aiyifan.app.core.ui.fitGridSpansToWidth
-import com.aiyifan.app.core.ui.setAppSheetContent
-import com.aiyifan.app.core.ui.setupPageSystemBars
 import com.aiyifan.app.databinding.SheetDownloadSelectionBinding
 import com.aiyifan.app.databinding.ItemDownloadEpisodeBinding
 import com.aiyifan.app.databinding.ItemDownloadEpisodeRowBinding
@@ -51,7 +48,7 @@ object DownloadSelectionDialog {
 
     private class SelectionSheet(private val activity: AppCompatActivity, private val detail: VideoDetail) {
         val repository = AppGraph.downloadRepository
-        private val dialog = activity.createAppBottomSheet()
+        private val dialog = AppBottomSheetDialog(activity)
         private val binding = SheetDownloadSelectionBinding.inflate(LayoutInflater.from(dialog.context))
         private val selected = linkedSetOf<String>()
         private var existing = emptyMap<String, Int>()
@@ -65,7 +62,7 @@ object DownloadSelectionDialog {
             renderSelection()
         }
         private val observer = object : DefaultLifecycleObserver {
-            override fun onStop(owner: LifecycleOwner) { dialog.dismiss() }
+            override fun onStop(owner: LifecycleOwner) { dialog.dismissImmediately() }
         }
 
         @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
@@ -115,8 +112,9 @@ object DownloadSelectionDialog {
                     Stage.SELECT -> if (selected.isNotEmpty()) prepare()
                     Stage.PREPARING -> preparation?.cancel()
                     Stage.RESULT -> {
-                        dialog.dismiss()
-                        if (waitingIds.isEmpty()) activity.startActivity(Intent(activity, DownloadsActivity::class.java))
+                        dialog.dismissAfter {
+                            if (waitingIds.isEmpty()) activity.startActivity(Intent(activity, DownloadsActivity::class.java))
+                        }
                     }
                 }
             }
@@ -136,7 +134,6 @@ object DownloadSelectionDialog {
             activity.lifecycle.addObserver(observer)
             renderSelection()
             dialog.show()
-            dialog.window?.setupPageSystemBars()
             observation = activity.lifecycleScope.launch {
                 try {
                     repository.awaitLoaded()
@@ -311,7 +308,7 @@ object DownloadSelectionDialog {
             val fontScale = activity.resources.configuration.fontScale.coerceIn(1f, 1.5f)
             val sheetWidth = minOf(
                 activity.resources.displayMetrics.widthPixels,
-                (APP_SHEET_MAX_WIDTH_DP * activity.resources.displayMetrics.density).toInt(),
+                dialog.behavior.maxWidth,
             )
             val minWidth = (activity.resources.getDimensionPixelSize(R.dimen.episode_cell_min_width) * fontScale).toInt()
             return gridSpansFor(sheetWidth - dpToPx(40), minWidth, minSpans = 2, maxSpans = 6)

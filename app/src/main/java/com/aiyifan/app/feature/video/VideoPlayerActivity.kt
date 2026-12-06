@@ -63,6 +63,8 @@ import com.aiyifan.app.core.ui.FullscreenLockState
 import com.aiyifan.app.core.ui.OptionsSheetToggle
 import com.aiyifan.app.core.ui.VideoListAdapter
 import com.aiyifan.app.core.ui.applySystemBarsPadding
+import com.aiyifan.app.core.ui.panelEasing
+import com.aiyifan.app.core.ui.panelMotionEnabled
 import com.aiyifan.app.core.ui.gridSpansFor
 import com.aiyifan.app.core.ui.setupEdgeToEdge
 import com.aiyifan.app.core.ui.ScreenOffPlaybackObserver
@@ -923,10 +925,10 @@ class VideoPlayerActivity : AppCompatActivity() {
                 dialog.show()
             }
         }
-        if (previous != null || controllerVisibility != View.VISIBLE || !playerMotionEnabled()) open()
+        if (previous != null || controllerVisibility != View.VISIBLE || !panelMotionEnabled()) open()
         else {
-            title.animate().alpha(0f).setDuration(125L).setInterpolator(playerPanelEasing).start()
-            controller.animate().alpha(0f).setDuration(125L).setInterpolator(playerPanelEasing).withEndAction(open).start()
+            title.animate().alpha(0f).setDuration(125L).setInterpolator(panelEasing).start()
+            controller.animate().alpha(0f).setDuration(125L).setInterpolator(panelEasing).withEndAction(open).start()
         }
     }
 

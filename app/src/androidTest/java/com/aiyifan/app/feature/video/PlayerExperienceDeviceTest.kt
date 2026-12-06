@@ -939,7 +939,16 @@ class PlayerExperienceDeviceTest {
         screenshot("playback-toolbar-portrait.png")
         mainValue { (player.context as VideoPlayerActivity).findViewById<View>(R.id.episodeAllButton).performClick() }
         screenshot("playback-episodes-bottom-sheet.png")
+        val screen = automation.takeScreenshot() ?: error("Screenshot unavailable")
+        try {
+            assertEquals("Episode sheet surface reaches the window bottom",
+                mainValue { player.context.getColor(R.color.surface) },
+                screen.getPixel(screen.width / 2, screen.height - 2))
+        } finally {
+            screen.recycle()
+        }
         shell("input keyevent KEYCODE_BACK")
+        await { node("episodeGrid") == null }
         fun touch(action: Int, start: Long, fraction: Float) = mainValue {
             MotionEvent.obtain(start, SystemClock.uptimeMillis(), action, player.width * fraction, player.height * 0.4f, 0)
                 .also { player.dispatchTouchEvent(it); it.recycle() }

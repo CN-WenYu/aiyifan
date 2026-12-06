@@ -127,8 +127,14 @@ class DownloadSelectionSheetTest {
                     val primary = sheet!!.findViewById<MaterialButton>(R.id.primaryButton)!!
                     assertTrue(primary.getGlobalVisibleRect(android.graphics.Rect()))
                     sheet!!.findViewById<View>(R.id.closeButton)!!.performClick()
-                    assertFalse(sheet!!.isShowing)
                 }
+                val closeDeadline = android.os.SystemClock.elapsedRealtime() + 5_000
+                var open = true
+                while (open && android.os.SystemClock.elapsedRealtime() < closeDeadline) {
+                    scenario.onActivity { open = sheet!!.isShowing }
+                    if (open) Thread.sleep(50)
+                }
+                assertFalse("Close should dismiss the sheet after the exit animation", open)
             } finally {
                 scenario.onActivity { sheet?.dismiss() }
             }

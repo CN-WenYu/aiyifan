@@ -67,6 +67,8 @@
 
     <dimen name="dialog_panel_radius">24dp</dimen>
     <dimen name="dialog_action_radius">14dp</dimen>
+    <dimen name="action_bar_label_padding">12dp</dimen>
+    <dimen name="action_bar_label_edge_compensation">-12dp</dimen>
 
     <dimen name="mine_header_height">280dp</dimen>
 

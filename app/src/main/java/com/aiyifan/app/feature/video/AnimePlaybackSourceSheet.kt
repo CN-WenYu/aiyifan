@@ -18,7 +18,7 @@ import com.aiyifan.app.core.data.anime.AnimePlaybackLine
 import com.aiyifan.app.core.data.anime.AnimePlaybackSources
 import com.aiyifan.app.core.model.Episode
 import com.aiyifan.app.core.model.VideoDetail
-import com.aiyifan.app.core.ui.setAppSheetContent
+import com.aiyifan.app.core.ui.AppBottomSheetDialog
 import com.aiyifan.app.databinding.ItemAnimePlaybackSourceBinding
 import com.aiyifan.app.databinding.SheetAnimePlaybackSourcesBinding
 import com.aiyifan.app.feature.anime.confirmAnimeSourceUpdate
@@ -41,7 +41,7 @@ internal class AnimePlaybackSourceSheet(
     private val sidePanel: PlayerSidePanel? = null,
     private val present: (Dialog) -> Unit = Dialog::show,
 ) {
-    private val dialog = sidePanel ?: PlayerBottomSheet(activity)
+    private val dialog = sidePanel ?: AppBottomSheetDialog(activity)
     private val inflater = LayoutInflater.from(dialog.context)
     private val binding = SheetAnimePlaybackSourcesBinding.inflate(inflater)
     private var loadJob: Job? = null
@@ -54,7 +54,7 @@ internal class AnimePlaybackSourceSheet(
             loadJob?.cancel()
             onDismissed()
         }
-        if (dialog is PlayerBottomSheet) {
+        if (dialog is AppBottomSheetDialog) {
             dialog.setAppSheetContent(binding.root)
             dialog.setOnDismissListener { closed() }
         } else {
@@ -81,7 +81,7 @@ internal class AnimePlaybackSourceSheet(
 
     fun dismiss() {
         if (sidePanel != null) sidePanel.dismissImmediately()
-        else (dialog as PlayerBottomSheet).dismissImmediately()
+        else (dialog as AppBottomSheetDialog).dismissImmediately()
     }
 
     fun highlight(line: AnimeLineKey?) {
