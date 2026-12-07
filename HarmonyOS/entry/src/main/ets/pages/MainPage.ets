@@ -16,9 +16,10 @@ struct MainPage {
   @State favorites: PersonalRecord[] = [];
   @State history: PersonalRecord[] = [];
   onPageShow() { this.reloadPersonal(); }
-  private reloadPersonal(): void {
-    this.favorites = PersonalStore.read('favorites');
-    this.history = PersonalStore.read('history');
+  private async reloadPersonal(): Promise<void> {
+    const records = await PersonalStore.readPersonal();
+    this.favorites = records.favorites;
+    this.history = records.history;
   }
   private openVideo(key: string): void {
     router.pushUrl({url:'pages/VideoPage',params:{mediaKey:key}}).catch(() => { this.status = '打开详情失败'; });

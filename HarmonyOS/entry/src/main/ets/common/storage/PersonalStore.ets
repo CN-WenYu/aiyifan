@@ -8,6 +8,11 @@ import { PersonalRecord, upsertRecord, toggleFavorite } from './RecordPolicy';
 
 type PersonalRecordKey = 'history' | 'favorites';
 
+export interface PersonalRecords {
+  favorites: PersonalRecord[];
+  history: PersonalRecord[];
+}
+
 export class PersonalStore {
   private static filesDir: string = '';
   private static legacy: preferences.Preferences | undefined = undefined;
@@ -25,6 +30,11 @@ export class PersonalStore {
       hilog.warn(0x0000, 'PersonalStore', 'Unable to read %{public}s', key);
       return [];
     }
+  }
+
+  static async readPersonal(): Promise<PersonalRecords> {
+    await PersonalStore.pending;
+    return { favorites: PersonalStore.read('favorites'), history: PersonalStore.read('history') };
   }
 
   private static path(key: PersonalRecordKey): string {

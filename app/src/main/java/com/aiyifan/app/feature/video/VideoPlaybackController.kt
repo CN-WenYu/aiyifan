@@ -5,6 +5,7 @@ import android.os.Handler
 import android.os.Looper
 import androidx.annotation.OptIn as AndroidxOptIn
 import androidx.media3.datasource.DefaultDataSource
+import androidx.media3.datasource.HttpDataSource
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.common.MediaItem
 import com.aiyifan.app.core.download.OfflineDownloadRepository
@@ -57,6 +58,7 @@ interface PlaybackEngine {
     val duration: Long
 
     val hasPlaybackError: Boolean get() = false
+    val playbackHttpStatus: Int? get() = null
     val hasRenderedFirstFrame: Boolean get() = false
     val isBuffering: Boolean get() = false
 
@@ -555,7 +557,11 @@ class VideoPlaybackController internal constructor(
             val entry = offlineCatalog?.completed(detail.mediaKey)?.firstOrNull { it.episode.episodeKey == episode.episodeKey }
             if (entry != null) return loadOfflineDownload(entry.id, resumePositionMs)
         }
-        val forceRefresh = sameEpisode && engine.hasPlaybackError
+        val retrying = current?.takeIf { sameEpisode && engine.hasPlaybackError }
+        val forceRefresh = retrying != null && when (engine.playbackHttpStatus) {
+            401, 403, 404, 410 -> true
+            else -> false
+        }
         sleepTimer.onSelection(detail.mediaKey, episode.episodeKey)
         val version = ++requestVersion
         isLoading = true
@@ -564,7 +570,8 @@ class VideoPlaybackController internal constructor(
         notifyState()
         try {
             // A stream variant must not replace the identity used by the catalog and history.
-            val resolved = repository.resolvePlayback(detail, episode, forceRefresh)
+            val resolved = if (retrying != null && !forceRefresh) retrying.episode
+            else repository.resolvePlayback(detail, episode, forceRefresh)
             val playable = resolved.copy(
                 episodeKey = episode.episodeKey,
                 uniqueId = episode.uniqueId,
@@ -1150,6 +1157,12 @@ internal class Media3PlaybackEngine(
         get() = player.playbackState == Player.STATE_READY || player.playbackState == Player.STATE_ENDED
     override val hasEnded: Boolean get() = player.playbackState == Player.STATE_ENDED
     override val hasPlaybackError: Boolean get() = player.playerError != null
+    @get:AndroidxOptIn(markerClass = [UnstableApi::class])
+    override val playbackHttpStatus: Int?
+        get() = generateSequence<Throwable>(player.playerError) { it.cause }
+            .take(16)
+            .filterIsInstance<HttpDataSource.InvalidResponseCodeException>()
+            .firstOrNull()?.responseCode
     override val isBuffering: Boolean get() = player.playbackState == Player.STATE_BUFFERING
 
     override fun addSeekListener(listener: () -> Unit): () -> Unit {

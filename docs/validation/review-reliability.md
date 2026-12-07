@@ -14,3 +14,8 @@
 - 模拟系统网络和文件 API，首次配置请求失败后下一次成功使用远端配置。强制刷新获得新播放地址。旧 Preferences 数据可读，原子替换失败后原收藏完整，重试和并行提交均保留记录。
 - 本机缺少 DevEco Studio 和 HarmonyOS SDK。HAP 构建、ArkUI 播放器后台与拖动事件、真实文件迁移，以及手机和平板的浅深色界面待在 HarmonyOS 上复验。
 - #8 在临时目录用仓库源图运行 `python3 tools/prepare_mine_header_images.py`，结果只包含 001、095、188 三张内置头图。旧生成副本被清理，其他文件保留。模拟下载响应连续返回 HTTP 503，脚本保存进度与失败清单并退出 1。
+
+## 审查回归复验
+
+- #4 在 `VideoPlaybackControllerTest` 中模拟播放返回 HTTP 403，重选时请求新地址。模拟无 HTTP 状态、HTTP 429 和 503，重选使用播放器已解析的地址，片源解析服务未收到额外请求。
+- #7 用 `node --test HarmonyOS/tests/personal-store.test.cjs` 延迟文件替换。读取等待已排队的两笔写入，完成后同时看到新收藏和 0 秒进度。写入失败后读取上次提交成功的收藏。HarmonyOS 实机复验可在新增收藏或拖回 0 秒后立即返回「我的」，检查列表随提交结果更新。

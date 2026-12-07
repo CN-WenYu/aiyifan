@@ -29,7 +29,7 @@ import org.junit.Test
 class VideoPlaybackControllerTest {
 
     @Test
-    fun `retrying a failed ordinary stream forces a fresh url`() = runBlocking {
+    fun `retrying an unavailable ordinary stream forces a fresh url`() = runBlocking {
         val episode = sampleEpisode(key = "first")
         val detail = sampleDetail(listOf(episode))
         val refreshes = mutableListOf<Boolean>()
@@ -44,11 +44,40 @@ class VideoPlaybackControllerTest {
         controller.openVideo(detail.mediaKey)
         assertTrue(controller.loadEpisode(detail, episode) is EpisodeSwitchResult.Switched)
         engine.hasPlaybackError = true
+        engine.playbackHttpStatus = 403
 
         val retry = controller.loadEpisode(detail, episode) as EpisodeSwitchResult.Switched
 
         assertEquals(listOf(false, true), refreshes)
         assertEquals("https://example.com/fresh.m3u8", retry.episode.mediaUrl)
+    }
+
+    @Test
+    fun `transient failures retry the active resolved url without requesting another source`() = runBlocking {
+        val episode = sampleEpisode(key = "first")
+        val detail = sampleDetail(listOf(episode))
+        val resolved = episode.copy(mediaUrl = "https://example.com/resolved.m3u8")
+        var requests = 0
+        val repository = object : CatalogRepository by FakeCatalogRepository() {
+            override suspend fun resolvePlayback(detail: VideoDetail, episode: Episode, forceRefresh: Boolean): Episode {
+                requests++
+                return if (requests == 1) resolved else episode.copy(mediaUrl = null)
+            }
+        }
+        val engine = FakePlaybackEngine()
+        val controller = VideoPlaybackController(engine, repository, FakePlaybackSession())
+        controller.openVideo(detail.mediaKey)
+        assertTrue(controller.loadEpisode(detail, episode) is EpisodeSwitchResult.Switched)
+
+        for (status in listOf(null, 429, 503)) {
+            engine.hasPlaybackError = true
+            engine.playbackHttpStatus = status
+
+            val retry = controller.loadEpisode(detail, episode) as EpisodeSwitchResult.Switched
+
+            assertEquals(resolved.mediaUrl, retry.episode.mediaUrl)
+        }
+        assertEquals(1, requests)
     }
 
     @Test
@@ -1458,6 +1487,7 @@ class VideoPlaybackControllerTest {
         override var duration: Long = 0L,
     ) : PlaybackEngine {
         override var hasPlaybackError = false
+        override var playbackHttpStatus: Int? = null
         override var isReady = true
         override var hasEnded = false
         override var isPlaying = false
@@ -1475,6 +1505,7 @@ class VideoPlaybackControllerTest {
             setMediaCalls++
             hasEnded = false
             hasPlaybackError = false
+            playbackHttpStatus = null
             hasRenderedFirstFrame = false
         }
 
