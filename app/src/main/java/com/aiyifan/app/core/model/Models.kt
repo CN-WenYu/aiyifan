@@ -86,7 +86,6 @@ data class VideoDetail(
     val commentEnabled: Boolean = true,
     val episodes: List<Episode> = emptyList(),
     val languages: List<PlaybackLanguage> = emptyList(),
-    val related: List<VideoSummary> = emptyList(),
     val sourceOriginalTitle: String? = null,
 ) {
     val defaultEpisode: Episode?

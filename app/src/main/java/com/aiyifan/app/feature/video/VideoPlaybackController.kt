@@ -951,7 +951,7 @@ class VideoPlaybackController internal constructor(
         if (entry.detail.mediaKey != requestedMediaKey) return offlineFailure()
         val completed = catalog.completed(entry.detail.mediaKey).sortedBy { it.episodeOrder }
         if (completed.none { it.id == downloadId }) return offlineFailure()
-        val snapshot = (catalog.snapshot(entry.detail.mediaKey) ?: entry.detail).copy(related = emptyList())
+        val snapshot = catalog.snapshot(entry.detail.mediaKey) ?: entry.detail
         return try {
             if (prepareEpisode(snapshot, entry.episode, resumePositionMs, offlineDownloadId = downloadId)) {
                 EpisodeSwitchResult.Switched(entry.episode)
