@@ -195,36 +195,73 @@ class PlayerExperienceDeviceTest {
 
     @Test
     @androidx.test.filters.SdkSuppress(minSdkVersion = 26)
-    fun systemPipContainsOnlyVideoAndReturnsToDetail() = withPlayback { scenario, controller ->
+    fun systemPipContainsOnlyVideoAndReturnsToDetail() = verifySystemPip(fullscreen = false)
+
+    @Test
+    @androidx.test.filters.SdkSuppress(minSdkVersion = 26)
+    fun systemPipFromFullscreenContainsOnlyVideo() = verifySystemPip(fullscreen = true)
+
+    private fun verifySystemPip(fullscreen: Boolean) = withPlayback(startIndex = 1) { scenario, controller ->
         org.junit.Assume.assumeTrue(context.packageManager.hasSystemFeature(
             android.content.pm.PackageManager.FEATURE_PICTURE_IN_PICTURE,
         ))
-        lateinit var activity: VideoPlayerActivity
+        val lifecycleMonitor = ActivityLifecycleMonitorRegistry.getInstance()
+        fun activities(stage: Stage) =
+            lifecycleMonitor.getActivitiesInStage(stage).filterIsInstance<VideoPlayerActivity>()
+        fun pinnedActivity() = (activities(Stage.PAUSED) + activities(Stage.RESUMED))
+            .firstOrNull { it.isInPictureInPictureMode && it.window.decorView.isAttachedToWindow }
+
+        lateinit var original: VideoPlayerActivity
         scenario.onActivity {
-            activity = it
-            val entered = VideoPlayerActivity::class.java.getDeclaredMethod("enterSystemPictureInPicture")
-                .apply { isAccessible = true }.invoke(it) as Boolean
-            assertTrue(entered)
+            original = it
+            if (fullscreen) it.findViewById<View>(R.id.fullScreenButton).performClick()
+            controller.seekTo(2_000L)
+            controller.togglePlayPause()
         }
-        await { activity.isInPictureInPictureMode }
-        instrumentation.waitForIdleSync()
-        mainValue {
-            val root = activity.findViewById<View>(R.id.root)
-            val player = activity.findViewById<View>(R.id.playerContainer)
-            assertEquals(root.height, player.height)
-            assertEquals(root.width, player.width)
-            assertEquals(View.GONE, activity.findViewById<View>(R.id.contentScroll).visibility)
+        await {
+            controller.isPlaying && (!fullscreen ||
+                original.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE)
         }
-        screenshot("system-pip.png")
+        shell("input keyevent KEYCODE_HOME")
         val originalFlags = automation.serviceInfo.flags
         try {
             automation.serviceInfo = automation.serviceInfo.apply {
                 flags = flags or AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS or
                     AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
             }
-            val pipBounds = Rect()
-            automation.windows.first { it.isInPictureInPictureMode }.getBoundsInScreen(pipBounds)
+            await { pinnedActivity() != null && automation.windows.any { it.isInPictureInPictureMode } }
+            await { controller.currentPositionMs >= 3_000L }
+            if (!fullscreen) {
+                val previous = mainValue { requireNotNull(pinnedActivity()).also { it.recreate() } }
+                await { pinnedActivity()?.let { it !== previous } == true }
+            }
+            screenshot(if (fullscreen) "system-pip-fullscreen.png" else "system-pip.png")
+            mainValue {
+                val activity = requireNotNull(pinnedActivity())
+                val root = activity.findViewById<View>(R.id.root)
+                val player = activity.findViewById<androidx.media3.ui.PlayerView>(R.id.playerView)
+                assertTrue(root.height > 0 && root.width > 0)
+                assertFalse("Details visible in PiP", activity.findViewById<View>(R.id.detailBody).isShown)
+                assertEquals("Player height in PiP", root.height, player.height)
+                assertEquals("Player width in PiP", root.width, player.width)
+                assertFalse(player.useController)
+                assertEquals("qa-second", controller.activeSession?.episode?.episodeKey)
+                assertTrue(controller.currentPositionMs >= 2_000L)
+            }
+            val pipBounds = Rect().also { bounds ->
+                automation.windows.first { it.isInPictureInPictureMode }.getBoundsInScreen(bounds)
+            }
             shell("input tap ${pipBounds.centerX()} ${pipBounds.centerY()}")
+            tapSystemPipAction("pip_pause")
+            await { !controller.playWhenReady }
+            if (node("expand_button", "com.android.systemui") == null) {
+                shell("input tap ${pipBounds.centerX()} ${pipBounds.centerY()}")
+            }
+            tapSystemPipAction("pip_play")
+            await { controller.isPlaying }
+            if (node("expand_button", "com.android.systemui") == null) {
+                shell("input tap ${pipBounds.centerX()} ${pipBounds.centerY()}")
+            }
             val expand = waitForNode("expand_button", "com.android.systemui")
             assertTrue(expand.performAction(AccessibilityNodeInfo.ACTION_CLICK))
         } finally {
@@ -232,15 +269,38 @@ class PlayerExperienceDeviceTest {
         }
         // Android can recreate the player Activity when leaving the pinned window.
         await {
-            ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED)
-                .filterIsInstance<VideoPlayerActivity>().any { !it.isInPictureInPictureMode && it.hasWindowFocus() }
+            activities(Stage.RESUMED).any { !it.isInPictureInPictureMode && it.hasWindowFocus() }
         }
         instrumentation.waitForIdleSync()
-        scenario.onActivity {
-            assertEquals(View.VISIBLE, it.findViewById<View>(R.id.contentScroll).visibility)
-            assertEquals(View.VISIBLE, it.findViewById<View>(R.id.playerTopBar).visibility)
+        mainValue {
+            val activity = activities(Stage.RESUMED).single { !it.isInPictureInPictureMode && it.hasWindowFocus() }
+            val player = activity.findViewById<androidx.media3.ui.PlayerView>(R.id.playerView)
+            assertTrue(player.isShown)
+            assertTrue(player.useController)
+            if (fullscreen) {
+                assertEquals(Configuration.ORIENTATION_LANDSCAPE, activity.resources.configuration.orientation)
+            } else {
+                assertTrue(activity.findViewById<View>(R.id.contentScroll).isShown)
+            }
             assertFalse(controller.isReleased)
+            assertEquals("qa-second", controller.activeSession?.episode?.episodeKey)
+            assertTrue(controller.currentPositionMs >= 2_000L)
         }
+    }
+
+    @Suppress("DiscouragedApi")
+    private fun tapSystemPipAction(resourceName: String) {
+        val systemUi = "com.android.systemui"
+        val resources = context.packageManager.getResourcesForApplication(systemUi)
+        val description = resources.getString(resources.getIdentifier(resourceName, "string", systemUi))
+        val deadline = SystemClock.elapsedRealtime() + 4_000L
+        while (SystemClock.elapsedRealtime() < deadline) {
+            val action = node("actions_group", systemUi)?.findAccessibilityNodeInfosByText(description)
+                ?.firstOrNull { it.isVisibleToUser && it.isClickable && it.contentDescription?.toString() == description }
+            if (action != null && action.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return
+            SystemClock.sleep(100L)
+        }
+        error("Missing system PiP action: $resourceName")
     }
 
     @Test

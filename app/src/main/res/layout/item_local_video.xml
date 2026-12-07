@@ -56,15 +56,13 @@
             android:layout_height="@dimen/dp_0"
             android:layout_weight="1" />
 
-        <Button
-            android:id="@+id/localPlayButton"
+        <com.google.android.material.button.MaterialButton
+            style="@style/Widget.Aiyifan.BrandActionButton" android:id="@+id/localPlayButton"
             android:layout_width="@dimen/dp_120"
-            android:layout_height="@dimen/dp_44"
-            android:background="@drawable/bg_button_primary"
+            android:layout_height="@dimen/dp_48"
             android:gravity="center"
             android:includeFontPadding="false"
             android:text="@string/local_media_play"
-            android:textColor="@color/text_on_accent"
-            app:backgroundTint="@null" />
+            android:textColor="@color/download_primary_label" />
     </LinearLayout>
 </LinearLayout>

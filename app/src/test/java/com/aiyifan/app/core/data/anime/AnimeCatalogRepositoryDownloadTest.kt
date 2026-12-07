@@ -92,6 +92,7 @@ class AnimeCatalogRepositoryDownloadTest {
     private fun catalog(streamUrl: String?): AnimeCatalog {
         val transport = AnimeTransport { url, _, _ ->
             when {
+                url == "https://api.animeko.org/v2/subjects/14" -> throw AnimeHttpException(404)
                 url.endsWith("/v0/subjects/14") ->
                     """{"id":14,"type":2,"name":"Test","name_cn":"测试","date":"2024-01-01"}"""
                 url.contains("/v0/episodes?") ->

@@ -89,19 +89,17 @@
                 android:textColor="@color/text_secondary"
                 android:textSize="@dimen/sp_15" />
 
-            <Button
-                android:id="@+id/localPermissionButton"
+            <com.google.android.material.button.MaterialButton
+                style="@style/Widget.Aiyifan.BrandActionButton" android:id="@+id/localPermissionButton"
                 android:layout_width="wrap_content"
-                android:layout_height="@dimen/dp_44"
+                android:layout_height="@dimen/dp_48"
                 android:layout_marginTop="@dimen/dp_16"
-                android:background="@drawable/bg_button_primary"
                 android:gravity="center"
                 android:includeFontPadding="false"
                 android:paddingStart="@dimen/dp_24"
                 android:paddingEnd="@dimen/dp_24"
                 android:text="@string/local_media_grant_permission"
-                android:textColor="@color/text_on_accent"
-                app:backgroundTint="@null" />
+                android:textColor="@color/download_primary_label" />
         </LinearLayout>
 
         <LinearLayout

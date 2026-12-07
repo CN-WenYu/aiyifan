@@ -11,5 +11,5 @@
 
     <CheckBox android:id="@+id/agreementCheck" android:layout_width="match_parent" android:layout_height="@dimen/dp_48" android:layout_marginTop="@dimen/dp_12" android:text="@string/hardcoded_text_005" android:textColor="@color/text_secondary" />
 
-    <Button android:id="@+id/loginButton" android:layout_width="match_parent" android:layout_height="@dimen/dp_48" android:layout_marginTop="@dimen/dp_20" android:background="@drawable/bg_button_primary" android:text="@string/hardcoded_text_006" android:textColor="@color/text_on_accent" />
+    <com.google.android.material.button.MaterialButton style="@style/Widget.Aiyifan.BrandActionButton" android:id="@+id/loginButton" android:layout_width="match_parent" android:layout_height="@dimen/dp_48" android:layout_marginTop="@dimen/dp_20" android:text="@string/hardcoded_text_006" android:textColor="@color/download_primary_label" />
 </LinearLayout>

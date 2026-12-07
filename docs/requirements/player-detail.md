@@ -21,10 +21,19 @@
 
 ## 用户澄清
 
+### Android 番剧自动选源
+
+| 编号 | 验收条件 | 状态 | 代码位置 | 验收证据 |
+| --- | --- | --- | --- | --- |
+| #52 | 按 Animeko v6.4.1 并行查站和分阶段选源，手选可抢占，失败时复用本集候补并保留进度 | 已验收 | `AnimeSourceQuery`、`VideoPlaybackController`、`AnimePlaybackSourceSheet` | `artifacts/detail-page/anime-source-selection/pixel-7a/` |
+| #53 | 首播、切集和手动切源时，播放器显示圆形进度及当前加载阶段 | 已验收 | `VideoPlayerActivity`、`VideoPlaybackController` | `artifacts/detail-page/rounded-actions-and-replay/` |
+| #54 | 已出首帧的同一集复播优先直解成功线路，失效时重新匹配 | 已验收 | `VideoPlaybackController`、`AnimeOnlineSources` | `artifacts/detail-page/rounded-actions-and-replay/replay-page.png`、`artifacts/detail-page/rounded-actions-and-replay/replay-process.png` |
+
 ### 播放器布局与手势
 
 | 编号 | 已确认行为 | 状态 | 代码位置 | 验收证据 |
 | --- | --- | --- | --- | --- |
+| #55 | 从竖屏详情或横屏全屏进入系统画中画时，即使播放页被重建，小窗也只显示视频。展开时保留剧集和播放进度 | 已验收 | `VideoPlayerActivity` | `artifacts/detail-page/system-pip/emulator-api37/` |
 | #26 | 竖屏选集从底部进出，遮罩淡入淡出 | 已修 | `EpisodePickerSheet` | `artifacts/detail-page/player-controls/android/phone/dark/playback-episodes-bottom-sheet.png` |
 | #27 | 横竖屏播放／暂停移至底栏，移除中央按钮与详情页快进快退 10 秒。下一集、倍速和多集的选集入口位于全屏底栏 | 已验收 | `view_video_controls.xml`、`VideoPlayerActivity` | `artifacts/detail-page/player-controls/android/phone/dark/playback-toolbar-fullscreen.png` |
 | #28 | 全屏工具栏隐藏后显示右侧抽屉，带标题选集单列，纯集号使用网格 | 已修 | `VideoPlayerActivity`、`EpisodePickerSheet` | `artifacts/detail-page/player-controls/android/phone/dark/playback-episodes-drawer.png` |

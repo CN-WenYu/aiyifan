@@ -34,6 +34,8 @@
     <string name="anime_playback_sources">数据源</string>
     <string name="anime_source_auto_match">自动匹配</string>
     <string name="anime_source_matching">正在匹配片源…</string>
+    <string name="anime_source_resolving">正在解析播放地址…</string>
+    <string name="anime_source_buffering">正在缓冲…</string>
     <string name="anime_source_switching">正在切换线路…</string>
     <string name="anime_source_default_line">默认线路</string>
     <string name="anime_source_active_line">%1$s · %2$s</string>

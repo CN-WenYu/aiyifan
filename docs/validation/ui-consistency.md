@@ -2,6 +2,11 @@
 
 [编号清单](../requirements/ui-consistency.md) · [弹窗容器](../design/components/dialogs.md) · [操作栏与分组](../design/patterns/action-bars.md)
 
+## Android 操作按钮圆角（#4）
+
+- 在 Android Studio `salt_x86`（API 36）核对 1080×2340 手机和 1600×2560 平板窗口。两种窗口均查看浅色与深色，另以 1.5 倍字号核对布局。详情页三个按钮完整显示 24dp 圆角，收藏和分享无描边，下载为橙色。截图位于 `artifacts/detail-page/rounded-actions-and-replay/`。
+- 登录、搜索、本地媒体、下载和确认弹窗的有背景操作迁移到共享按钮样式。构建和 Android Lint 通过。模拟器截图覆盖影片详情、片源面板及其操作，其他页面通过资源检查。
+
 ## 排查范围
 
 | 范围 | 发现与处理 |

@@ -6,7 +6,7 @@ omitted:
   - section: typography
     reason: 原生字号用 sp 和 fp，具体用法见排版说明。
   - section: rounded
-    reason: 原生圆角值由平台组件和尺寸资源维护。
+    reason: 原生圆角使用下方 Shapes 规范及平台尺寸资源。
   - section: components
     reason: 组件的适用范围、实现和验收见专题文档。
 spacing:
@@ -56,6 +56,8 @@ Android 使用 Kotlin、Views 和 Material Components。HarmonyOS 使用 ArkUI�
 底部弹层和居中对话框使用 `surface` 和 32% 黑色遮罩。播放全屏抽屉按播放器规格显示。页面的分组优先通过留白和主题表面区分。 [弹窗容器](docs/design/components/dialogs.md) · [播放器设计](docs/design/player-detail.md)
 
 ## Shapes
+
+Android 有背景的操作按钮统一使用 24dp 圆角。紧凑按钮的可见高度若低于 48dp，圆角取可见高度的一半。按钮的填充、描边和按压反馈使用同一轮廓，常规操作的触控区域至少为 48dp × 48dp。详情页收藏和分享使用无描边的主题次级底色，下载使用品牌强调色。卡片、标签和图标控件按各自的组件规范实现。 [共享按钮样式](app/src/main/res/values/styles.xml)
 
 Android 底部弹层上缘与居中弹窗使用共享的 24dp 圆角。底部弹层下缘保持直角并与窗口底边相接。 [主题样式](app/src/main/res/values/bottom_sheet_styles.xml)
 

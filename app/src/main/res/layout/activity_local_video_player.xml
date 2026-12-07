@@ -64,15 +64,14 @@
             android:textSize="@dimen/sp_16"
             android:textStyle="bold" />
 
-        <Button
+        <com.google.android.material.button.MaterialButton
+            style="@style/Widget.Aiyifan.OutlinedActionButton"
             android:id="@+id/localSpeedButton"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:minHeight="@dimen/dp_48"
             android:layout_marginStart="@dimen/dp_16"
             android:layout_marginEnd="@dimen/dp_8"
-            android:background="@drawable/bg_button_outline"
-            android:minWidth="0dp"
             android:text="@string/local_media_speed"
             android:textColor="@color/text_primary"
             android:textSize="@dimen/sp_13" />

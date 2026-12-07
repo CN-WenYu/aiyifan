@@ -2,7 +2,28 @@
 
 [需求编号与原证据路径](../requirements/player-detail.md) · [设计基准](../design/player-detail.md)
 
-以下汇总 2026-12-05 至 12-06 的验收。设备产物路径指向执行验收时的本地工作区。复验使用仓库中的 [PlayerExperienceDeviceTest](../../app/src/androidTest/java/com/aiyifan/app/feature/video/PlayerExperienceDeviceTest.kt) 和项目的[设备测试流程](../android-development.md#构建与验证)。
+以下汇总 2026-12-05 至 12-07 的验收。设备产物路径指向执行验收时的本地工作区。播放控件复验使用仓库中的 [PlayerExperienceDeviceTest](../../app/src/androidTest/java/com/aiyifan/app/feature/video/PlayerExperienceDeviceTest.kt) 和项目的[设备测试流程](../android-development.md#构建与验证)。
+
+## 番剧加载与复播（#53、#54）
+
+- Android Studio `salt_x86`（API 36）在线验证《FX战士久留美》第 1 集和第 2 集。首播查询和第 2 集缓冲时均有中央圆形指示。回到列表再进详情及停止进程后重开，第 1 集恢复播放。播放器在已存线路失效时仍可退回自动匹配。
+- `artifacts/detail-page/rounded-actions-and-replay/episode-2-load.png` 记录切集缓冲，`artifacts/detail-page/rounded-actions-and-replay/phone-light.png` 记录匹配，`artifacts/detail-page/rounded-actions-and-replay/replay-page.png` 和 `artifacts/detail-page/rounded-actions-and-replay/replay-process.png` 记录复播。另在同一模拟器运行 `AnimePlaybackUiDeviceTest`，覆盖两种主题、暂停手选、连播和失败回退，1 项通过。
+- 构建、Android Lint 和 120 项相关单测通过。用例检查首播和切集的状态顺序、手选取消旧请求、同一集成功后跳过站点查询、首帧前的缓存状态及线路失效回退。
+
+## 2026-12-07 番剧自动选源（#52）
+
+- Pixel 7a（Android 17，API 37）使用受控片源和 Media3 播放本地测试视频，浅色和深色各走一遍首播、暂停时手选、自然播完连播、手选线路解析失败后的回退。片源弹窗与播放共用三次站点查询，回退和手选均保留 1.2 秒进度。截图位于 `artifacts/detail-page/anime-source-selection/pixel-7a/`。
+- 首个站点延迟 1.8 秒后返回 403，最高优先级站点延迟 50 毫秒返回。下表记录两种主题的实测范围，单位为毫秒。回退的选源时间含首次解析失败及 1 秒等待。线上片源延迟待实测。
+
+| 场景 | 等到候选开始解析 | 成功候选解析 | 解析完成至首帧 | 首帧总耗时 |
+| --- | ---: | ---: | ---: | ---: |
+| 首播 | 53–56 | 25–26 | 82–94 | 161–175 |
+| 手选线路 | 6–7 | 24 | 112 | 142–143 |
+| 连播下一集 | 53–55 | 25–26 | 57–85 | 138–163 |
+| 失败后换源 | 1033–1043 | 26–28 | 142–162 | 1201–1233 |
+
+- `:app:assembleDebug`、`:app:assembleDebugAndroidTest` 和 `:app:lintDebug` 通过。全量单测 579 项通过 578 项，唯一失败为既有的 `ResponsiveGridContractTest`，该测试仍检查导航页调用 `fitGridSpansToWidth`。选源定时、记忆站点、订阅更新取消及线路回退用例均通过。
+- 真机复验运行 [AnimePlaybackUiDeviceTest](../../app/src/androidTest/java/com/aiyifan/app/feature/video/AnimePlaybackUiDeviceTest.kt)，耗时见 `adb logcat -d -s AnimePlaybackFixture:I`。
 
 ## 2026-12-05 初版修复
 
@@ -103,6 +124,12 @@
 - 调试 APK、设备测试 APK、Android Lint、177 项播放模块单测及 `git diff --check` 通过。
 - API 35 手机和平板分别在浅色、深色下各通过 5 项设备用例。`fullscreenDrawerAndPlaybackGestures` 核对第二次触屏仍可长按进入 2×，以及第二次抬手才开始播放。`sleepTimerDialogSharesCountdownAcrossPortraitFullscreenAndMini` 在横竖屏的同一轮退场连点两个定时选项，核对最终采用首次选择。
 - `narrowDrawerKeepsTimeFieldsAndNumberedEpisodesReadable` 向抽屉派发 80dp 的模拟右侧挖孔内边距，核对列表重新布局、从两列改为一列。设备截图按主题与设备存放在 `artifacts/detail-page/player-review-followup/`。
+
+## 系统画中画（#55）
+
+- Android Studio API 37 模拟器使用 1080×2400 / 420 dpi 手机和 1600×2560 / 320 dpi 平板配置。平板横屏通过设备旋转触发。两种配置的浅色和深色均从竖屏详情与横屏全屏回到桌面，确认小窗显示完整视频，详情标题隐藏。截图位于 `artifacts/detail-page/system-pip/emulator-api37/`。
+- `systemPipContainsOnlyVideoAndReturnsToDetail` 在小窗中主动重建播放页，核对新页面的详情区隐藏且播放器铺满窗口。`systemPipFromFullscreenContainsOnlyVideo` 核对展开后回到横屏。两项都通过系统菜单暂停、继续并展开，检查剧集和进度。
+- 手机的重复布局回调与关闭系统画中画权限回归通过。调试包、设备测试包、Android Lint 和 12 项播放器布局及生命周期单测通过。
 
 ## 复验详情、跳过时间与选集回中
 

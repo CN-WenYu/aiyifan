@@ -55,10 +55,10 @@
         <item name="cornerSizeBottomLeft">0dp</item>
         <item name="cornerSizeBottomRight">0dp</item>
     </style>
-    <style name="Widget.Aiyifan.QueueButton" parent="Widget.MaterialComponents.Button">
+    <style name="Widget.Aiyifan.QueueButton" parent="Widget.Aiyifan.ActionButton">
         <item name="backgroundTint">@color/field_bg</item>
         <item name="android:textColor">@color/download_queue_action_text</item>
-        <item name="cornerRadius">12dp</item>
+        <item name="shapeAppearanceOverlay">@style/ShapeAppearanceOverlay.Aiyifan.CompactActionButton</item>
         <item name="android:minWidth">88dp</item>
         <item name="android:minHeight">48dp</item>
         <item name="android:insetTop">4dp</item>

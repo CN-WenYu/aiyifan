@@ -26,14 +26,14 @@ import com.bumptech.glide.Glide
 import com.google.android.material.button.MaterialButton
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Semaphore
-import kotlinx.coroutines.sync.withPermit
 import org.jsoup.HttpStatusException
 
 internal class AnimePlaybackSourceSheet(
     private val activity: AppCompatActivity,
     private val sources: AnimePlaybackSources,
+    private val queryFor: suspend (VideoDetail, Episode) -> AnimeSourceQuery?,
     private val onAutomatic: () -> Unit,
     private val onLine: (Episode, AnimePlaybackLine) -> Unit,
     private val onUpdated: () -> Unit,
@@ -98,8 +98,9 @@ internal class AnimePlaybackSourceSheet(
         binding.sourceStatus.isVisible = true
         binding.sourceStatus.setText(R.string.anime_source_loading_lines)
         loadJob = activity.lifecycleScope.launch {
+            val query = if (detail != null && episode != null) queryFor(detail, episode) else null
             val sites = try {
-                sources.sites()
+                if (query == null) sources.sites() else query.sites.await()
             } catch (error: CancellationException) {
                 throw error
             } catch (_: Exception) {
@@ -107,7 +108,6 @@ internal class AnimePlaybackSourceSheet(
                 return@launch
             }
             binding.sourceStatus.isVisible = false
-            val slots = Semaphore(3)
             sites.forEach { site ->
                 val row = ItemAnimePlaybackSourceBinding.inflate(inflater, binding.sourceRows, true)
                 row.siteName.text = site.name
@@ -117,14 +117,16 @@ internal class AnimePlaybackSourceSheet(
                         .error(R.drawable.ic_anime_playback_site)
                         .into(row.siteIcon)
                 }
-                if (detail == null || episode == null) {
+                if (query == null || episode == null) {
                     showStatus(row.sourceLines, R.string.anime_source_waiting_for_episode)
                     return@forEach
                 }
                 showStatus(row.sourceLines, R.string.anime_source_loading_lines)
                 launch {
                     val lines = try {
-                        slots.withPermit { sources.lines(detail, episode, site.id) }
+                        val results = query.siteResults.first { it == null || site.id in it }
+                            ?: return@launch
+                        results.getValue(site.id).getOrThrow()
                     } catch (error: CancellationException) {
                         throw error
                     } catch (error: Exception) {

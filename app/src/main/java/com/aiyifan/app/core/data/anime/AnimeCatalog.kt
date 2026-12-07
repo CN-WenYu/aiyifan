@@ -4,7 +4,12 @@ import com.aiyifan.app.core.data.SearchResultCache
 import com.aiyifan.app.core.model.Episode
 import com.aiyifan.app.core.model.VideoDetail
 import com.aiyifan.app.core.model.VideoSummary
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import org.json.JSONArray
+import org.json.JSONException
 import org.json.JSONObject
 import java.io.IOException
 import java.math.BigDecimal
@@ -19,14 +24,17 @@ internal class AnimeSourceUnavailable : IOException("No matching anime stream")
 internal class AnimeCatalog(
     private val bangumi: BangumiClient,
     private val source: XifanSource,
-    clock: () -> Long = System::currentTimeMillis,
+    private val clock: () -> Long = System::currentTimeMillis,
     private val online: AnimeOnlineSources? = null,
 ) : AnimePlaybackSources {
     private val searchCache = SearchResultCache(clock)
-    private val titles = object : LinkedHashMap<String, BangumiTitle>(32, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, BangumiTitle>?): Boolean =
-            size > 32
+    private data class CachedTitle(val title: BangumiTitle, val savedAt: Long)
+
+    private val titles = object : LinkedHashMap<Int, CachedTitle>(MAX_TITLES, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Int, CachedTitle>?): Boolean =
+            size > MAX_TITLES
     }
+    private val titleRequests = mutableMapOf<Int, CompletableDeferred<BangumiTitle>>()
 
     suspend fun search(keyword: String, sourceId: String = BANGUMI_SOURCE_ID): List<VideoSummary> {
         val query = keyword.trim()
@@ -42,10 +50,10 @@ internal class AnimeCatalog(
 
     suspend fun resolvePlayback(detail: VideoDetail, episode: Episode, sourceId: String? = null): Episode {
         if (online != null) {
-            val metadata = if (detail.mediaKey.startsWith(ANIME_KEY_PREFIX)) title(detail.mediaKey) else null
+            val metadata = if (detail.mediaKey.startsWith(ANIME_KEY_PREFIX)) title(detail.mediaKey, requireFresh = false) else null
             return online.resolve(detail, episode, metadata, sourceId)
         }
-        val title = title(detail.mediaKey)
+        val title = title(detail.mediaKey, requireFresh = false)
         val number = title.episodeNumbers[episode.episodeKey] ?: throw AnimeSourceUnavailable()
         val url = source.play(title.names, number) ?: throw AnimeSourceUnavailable()
         return episode.copy(mediaUrl = url)
@@ -60,9 +68,11 @@ internal class AnimeCatalog(
     override suspend fun sites(): List<AnimePlaybackSite> =
         (online ?: throw AnimeConfigMissing()).playbackSites()
 
+    override val revision get() = online?.revision
+
     override suspend fun lines(detail: VideoDetail, episode: Episode, siteId: String): List<AnimePlaybackLine> {
-        val metadata = if (detail.mediaKey.startsWith(ANIME_KEY_PREFIX)) title(detail.mediaKey) else null
-        return (online ?: throw AnimeConfigMissing()).lines(detail, episode, metadata, siteId)
+        val metadata = if (detail.mediaKey.startsWith(ANIME_KEY_PREFIX)) title(detail.mediaKey, requireFresh = false) else null
+        return (online ?: throw AnimeConfigMissing()).lines(detail, episode, metadata, siteId, allowFuzzy = true)
     }
 
     override suspend fun stream(line: AnimePlaybackLine): AnimeStream? =
@@ -74,13 +84,60 @@ internal class AnimeCatalog(
         online?.rememberLine(mediaKey, key)
     }
 
-    private suspend fun title(key: String, refresh: Boolean = false): BangumiTitle {
-        if (!refresh) synchronized(titles) { titles[key] }?.let { return it }
+    override fun playedLine(mediaKey: String, episodeKey: String) = online?.playedLine(mediaKey, episodeKey)
+
+    override fun savePlayedLine(mediaKey: String, episodeKey: String, line: AnimePlaybackLine) {
+        online?.savePlayedLine(mediaKey, episodeKey, line)
+    }
+
+    override fun forgetPlayedLine(mediaKey: String, episodeKey: String, line: AnimePlaybackLine) {
+        online?.forgetPlayedLine(mediaKey, episodeKey, line)
+    }
+
+    private suspend fun title(key: String, refresh: Boolean = false, requireFresh: Boolean = true): BangumiTitle {
         val id = key.takeIf { it.startsWith(ANIME_KEY_PREFIX) }?.removePrefix(ANIME_KEY_PREFIX)
             ?.toIntOrNull()?.takeIf { it > 0 } ?: throw AnimeHttpException(404)
-        return bangumi.title(id).also { title ->
-            synchronized(titles) { titles[key] = title }
+        val context = currentCoroutineContext()
+        while (true) {
+            context.ensureActive()
+            var ownsRequest = false
+            val request = synchronized(titles) {
+                if (!refresh) {
+                    val cached = titles[id]
+                    if (cached != null && (!requireFresh || clock() - cached.savedAt in 0 until TITLE_TTL_MS)) {
+                        return cached.title
+                    }
+                }
+                titleRequests.getOrPut(id) {
+                    ownsRequest = true
+                    CompletableDeferred()
+                }
+            }
+            if (!ownsRequest) {
+                try {
+                    return request.await()
+                } catch (error: CancellationException) {
+                    // A caller still on screen can take over when the request owner leaves.
+                    context.ensureActive()
+                    continue
+                }
+            }
+
+            val result = runCatching {
+                bangumi.title(id).also { context.ensureActive() }
+            }
+            synchronized(titles) {
+                result.getOrNull()?.let { titles[id] = CachedTitle(it, clock()) }
+                titleRequests.remove(id)
+            }
+            result.fold(request::complete, request::completeExceptionally)
+            return result.getOrThrow()
         }
+    }
+
+    private companion object {
+        const val MAX_TITLES = 32
+        const val TITLE_TTL_MS = 5 * 60_000L
     }
 }
 
@@ -107,7 +164,7 @@ internal fun matchSourceTitle(subject: AnimeSubjectNames, candidates: List<Sourc
 }
 
 private val wordSpace = Regex("[\\p{Z}\\s]+")
-private fun String.normalizedTitle(): String =
+internal fun String.normalizedTitle(): String =
     Normalizer.normalize(this, Normalizer.Form.NFKC).replace(wordSpace, " ").trim().lowercase(Locale.ROOT)
 
 private fun String?.episodeNumber(): BigDecimal? = this?.toBigDecimalOrNull()
@@ -151,27 +208,70 @@ internal class BangumiClient(private val transport: AnimeTransport) {
             }.distinctBy(VideoSummary::mediaKey)
     }
 
-    suspend fun title(id: Int): BangumiTitle {
+    suspend fun title(id: Int): BangumiTitle = try {
+        animekoTitle(id)
+    } catch (error: Exception) {
+        if (error !is IOException && error !is JSONException) throw error
+        currentCoroutineContext().ensureActive()
+        bangumiTitle(id)
+    }
+
+    private suspend fun animekoTitle(id: Int): BangumiTitle {
+        val subject = JSONObject(transport.request("https://api.animeko.org/v2/subjects/$id", null, headers))
+        if (subject.text("id")?.toIntOrNull() != id || subject.text("type") != "ANIME") {
+            throw JSONException("Unexpected Animeko subject")
+        }
+        val date = subject.text("airDate")
+        val chinese = (subject.opt("nameCn") as? String)?.trim()?.takeIf(String::isNotEmpty)
+        val original = (subject.opt("name") as? String)?.trim()?.takeIf(String::isNotEmpty)
+        val names = AnimeSubjectNames(chinese, original, year(date))
+        val rows = subject.getJSONArray("episodes")
+        val episodes = (0 until rows.length()).mapNotNull { index ->
+            val row = rows.getJSONObject(index)
+            if (row.text("type") != "MAIN") return@mapNotNull null
+            val episodeId = row.text("episodeId")?.toIntOrNull()?.takeIf { it > 0 } ?: return@mapNotNull null
+            val number = (row.text("ep") ?: row.text("sort")).episodeNumber() ?: return@mapNotNull null
+            episode(episodeId, number, row.text("nameCn") ?: row.text("name"))
+        }
+        return buildTitle(id, names, subject.text("imageLarge").orEmpty(), subject.text("summary"), date, episodes)
+    }
+
+    private suspend fun bangumiTitle(id: Int): BangumiTitle {
         val subject = request("/subjects/$id")
         if (subject.optInt("type") != ANIMATION_TYPE || subject.optInt("id") != id) throw AnimeHttpException(404)
-        val names = AnimeSubjectNames(subject.text("name_cn"), subject.text("name"), year(subject.text("date")))
+        val date = subject.text("date")
+        val names = AnimeSubjectNames(subject.text("name_cn"), subject.text("name"), year(date))
         val episodes = episodes(id).mapNotNull { row ->
             val episodeId = row.optInt("id").takeIf { it > 0 } ?: return@mapNotNull null
             val number = row.text("ep").episodeNumber() ?: return@mapNotNull null
-            val label = number.toPlainString()
-            val name = row.text("name_cn") ?: row.text("name")
-            Episode(key(episodeId), listOfNotNull(label, name).joinToString(" · "), episodeId, null) to label
-        }.distinctBy { it.first.episodeKey }.sortedBy { it.second.toBigDecimal() }
+            episode(episodeId, number, row.text("name_cn") ?: row.text("name"))
+        }
+        return buildTitle(id, names, cover(subject), subject.text("summary"), date, episodes)
+    }
 
+    private fun episode(id: Int, number: BigDecimal, name: String?): Pair<Episode, String> {
+        val label = number.toPlainString()
+        return Episode(key(id), listOfNotNull(label, name).joinToString(" · "), id, null) to label
+    }
+
+    private fun buildTitle(
+        id: Int,
+        names: AnimeSubjectNames,
+        coverUrl: String,
+        summary: String?,
+        date: String?,
+        rows: List<Pair<Episode, String>>,
+    ): BangumiTitle {
+        val episodes = rows.distinctBy { it.first.episodeKey }.sortedBy { it.second.toBigDecimal() }
         return BangumiTitle(
             names,
             VideoDetail(
                 mediaKey = key(id),
                 title = names.chinese ?: names.original ?: throw IOException("Missing Bangumi title"),
-                coverUrl = cover(subject),
+                coverUrl = coverUrl,
                 videoType = ANIMATION_TYPE,
-                introduce = subject.text("summary"),
-                publishTime = subject.text("date"),
+                introduce = summary,
+                publishTime = date,
                 commentEnabled = false,
                 episodes = episodes.map { it.first },
             ),

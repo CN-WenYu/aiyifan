@@ -68,7 +68,7 @@ internal fun AppCompatActivity.bindDownloadConsent(
         }
         button.insetTop = binding.primaryButton.insetTop
         button.insetBottom = binding.primaryButton.insetBottom
-        button.cornerRadius = binding.primaryButton.cornerRadius
+        button.shapeAppearanceModel = binding.primaryButton.shapeAppearanceModel
     }
     binding.wifiOnlyButton.strokeWidth = resources.getDimensionPixelSize(R.dimen.dp_1)
     binding.wifiOnlyButton.strokeColor = getColorStateList(R.color.outline)

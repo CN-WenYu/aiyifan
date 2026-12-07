@@ -23,3 +23,7 @@
 | 新增或修改横向滚动标签、筛选条、列表及表格 | [横向滚动与边缘渐隐](docs/design/patterns/horizontal-scroll.md) |
 | 对齐无描边且无背景的按钮，或修改其热区 | [按钮视觉对齐](docs/design/patterns/button-alignment.md) |
 | 修改或构建 HarmonyOS | [HarmonyOS 开发指南](HarmonyOS/README.md) |
+
+
+## 模拟器
+- 可选的 android studio模拟器如果有 Aiyifan PiP API37  则不需要新建 直接使用

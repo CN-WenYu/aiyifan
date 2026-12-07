@@ -5,8 +5,10 @@ import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Rect
 import android.os.SystemClock
+import android.util.Log
 import android.view.accessibility.AccessibilityNodeInfo
 import androidx.lifecycle.lifecycleScope
+import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
@@ -28,6 +30,7 @@ import com.aiyifan.app.core.startup.StartupSession
 import com.aiyifan.app.core.ui.ThemeMode
 import com.aiyifan.app.core.ui.ThemePreferenceStore
 import java.io.File
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -63,16 +66,27 @@ class AnimePlaybackUiDeviceTest {
 
     private fun verifySourceSheetAndSwitch(clip: File, mode: ThemeMode) {
         val episode = Episode("bangumi:900001", "第 1 集", 1, clip.toURI().toString())
-        val detail = VideoDetail("bangumi:900001", "动漫片源切换验证", "", 2, episodes = listOf(episode))
+        val next = episode.copy(episodeKey = "bangumi:900002", episodeTitle = "第 2 集", uniqueId = 2)
+        val detail = VideoDetail("bangumi:900001", "动漫片源切换验证", "", 2, episodes = listOf(episode, next))
         val fixture = PlaybackFixture(clip)
         lateinit var controller: VideoPlaybackController
+        lateinit var player: ExoPlayer
+        var firstFrameAt = 0L
         onMain {
             AppGraph.videoPlaybackController.release()
             AppGraph.videoPlaybackController.apply {
                 openVideo(detail.mediaKey)
                 prepare(detail, episode)
+                pause()
             }
-            val engine = Media3PlaybackEngine(ExoPlayer.Builder(context).build(), null, context)
+            player = ExoPlayer.Builder(context).build().apply {
+                addListener(object : Player.Listener {
+                    override fun onRenderedFirstFrame() {
+                        firstFrameAt = SystemClock.elapsedRealtime()
+                    }
+                })
+            }
+            val engine = Media3PlaybackEngine(player, null, context)
             controller = VideoPlaybackController(engine, FakeCatalogRepository(), object : PlaybackSession {
                 override fun release() = Unit
             }, animeSources = fixture)
@@ -86,15 +100,18 @@ class AnimePlaybackUiDeviceTest {
                     val expected = if (mode == ThemeMode.DARK) Configuration.UI_MODE_NIGHT_YES else Configuration.UI_MODE_NIGHT_NO
                     assertEquals(expected, it.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK)
                     assertTrue(it.findViewById<android.view.View>(R.id.anime_playback_source).isShown)
-                    it.lifecycleScope.launch { controller.loadEpisode(detail, episode) }
+                    controller.attach(it.findViewById(R.id.playerView))
+                    fixture.startTiming()
+                    it.lifecycleScope.launch { controller.loadEpisode(detail, episode, startPlaying = true) }
                 }
-                await { onMain { controller.isPlaying && controller.activeAnimeLine == fixture.main.key } }
+                await { onMain { firstFrameAt >= fixture.startedAt && controller.activeAnimeLine == fixture.main.key } }
+                onMain { fixture.record("startup-" + mode.storageValue, firstFrameAt) }
                 screenshot("anime-player-${mode.storageValue}")
                 scenario.onActivity {
                     controller.pause()
                     controller.seekTo(1_200L)
                     AnimePlaybackSourceSheet(
-                        activity, fixture, onAutomatic = {}, onUpdated = {}, onDismissed = {},
+                        activity, fixture, controller::animeSourceQuery, onAutomatic = {}, onUpdated = {}, onDismissed = {},
                         onLine = { target, line -> activity.lifecycleScope.launch {
                             controller.switchAnimeLine(detail, target, line)
                         } },
@@ -115,11 +132,45 @@ class AnimePlaybackUiDeviceTest {
                 val thirdBounds = bounds(third)
                 assertTrue(thirdBounds.top >= backupBounds.bottom ||
                     thirdBounds.top == backupBounds.top && thirdBounds.left >= backupBounds.right)
+                onMain { fixture.startTiming() }
                 assertTrue(backup.performAction(AccessibilityNodeInfo.ACTION_CLICK))
-                await { onMain { controller.activeAnimeLine == fixture.backup.key } }
+                await { onMain { firstFrameAt >= fixture.startedAt && controller.activeAnimeLine == fixture.backup.key } }
                 onMain {
                     assertFalse(controller.playWhenReady)
                     assertEquals(1_200L, controller.currentPositionMs)
+                    assertEquals(3, fixture.lookups)
+                    fixture.record("manual-" + mode.storageValue, firstFrameAt)
+                }
+                scenario.onActivity {
+                    controller.togglePlayPause()
+                    player.seekTo(player.duration - 100L)
+                    player.addListener(object : Player.Listener {
+                        override fun onPlaybackStateChanged(playbackState: Int) {
+                            if (playbackState != Player.STATE_ENDED) return
+                            player.removeListener(this)
+                            fixture.startTiming()
+                            it.lifecycleScope.launch { controller.advanceToNextEpisodeIfEnded() }
+                        }
+                    })
+                }
+                await { onMain {
+                    firstFrameAt >= fixture.startedAt && controller.activeSession?.episode?.episodeKey == next.episodeKey
+                } }
+                onMain {
+                    assertEquals(fixture.backup.key, controller.activeAnimeLine)
+                    fixture.record("next-" + mode.storageValue, firstFrameAt)
+                }
+                scenario.onActivity {
+                    controller.pause()
+                    controller.seekTo(1_200L)
+                    fixture.startTiming()
+                    it.lifecycleScope.launch { controller.switchAnimeLine(detail, next, fixture.broken, 1_200L) }
+                }
+                await { onMain { firstFrameAt >= fixture.startedAt && controller.activeAnimeLine == fixture.main.key } }
+                onMain {
+                    assertEquals(1_200L, controller.currentPositionMs)
+                    assertFalse(controller.playWhenReady)
+                    fixture.record("recovery-" + mode.storageValue, firstFrameAt)
                 }
             }
         } finally {
@@ -166,23 +217,51 @@ class AnimePlaybackUiDeviceTest {
     private class PlaybackFixture(private val clip: File) : AnimePlaybackSources {
         val main = AnimePlaybackLine(AnimeLineKey("fixture", "高清主线路一"), "main")
         val backup = AnimePlaybackLine(AnimeLineKey("fixture", "高清备用线路二"), "backup")
-        private val lines = listOf(main, backup,
-            AnimePlaybackLine(AnimeLineKey("fixture", "普通线路三"), "third"))
+        val broken = AnimePlaybackLine(AnimeLineKey("fixture", "普通线路三"), "third")
+        private val lines = listOf(main, backup, broken)
+        private var preference: AnimeLineKey? = null
+        var lookups = 0
+            private set
+        var startedAt = 0L
+            private set
+        private var resolveStartedAt = 0L
+        private var resolveFinishedAt = 0L
 
-        override suspend fun sites() = listOf(
-            AnimePlaybackSite("fixture", "测试片源"),
-            AnimePlaybackSite("empty", "暂无剧集的站点"),
-            AnimePlaybackSite("restricted", "访问受限的站点"),
-        )
-
-        override suspend fun lines(detail: VideoDetail, episode: Episode, siteId: String) = when (siteId) {
-            "fixture" -> lines
-            "restricted" -> throw AnimeHttpException(403)
-            else -> emptyList()
+        fun startTiming() {
+            startedAt = SystemClock.elapsedRealtime()
+            resolveStartedAt = 0L
+            resolveFinishedAt = 0L
         }
 
-        override suspend fun stream(line: AnimePlaybackLine) = AnimeStream(clip.toURI().toString())
-        override fun rememberedLine(mediaKey: String): AnimeLineKey? = null
-        override fun rememberLine(mediaKey: String, key: AnimeLineKey) = Unit
+        fun record(label: String, firstFrameAt: Long) {
+            Log.i("AnimePlaybackFixture", "$label selectionMs=" + (resolveStartedAt - startedAt) +
+                " resolveMs=" + (resolveFinishedAt - resolveStartedAt) +
+                " renderMs=" + (firstFrameAt - resolveFinishedAt) +
+                " firstFrameMs=" + (firstFrameAt - startedAt))
+        }
+
+        override suspend fun sites() = listOf(
+            AnimePlaybackSite("restricted", "访问受限的站点"),
+            AnimePlaybackSite("fixture", "测试片源", tier = 0),
+            AnimePlaybackSite("empty", "暂无剧集的站点"),
+        )
+
+        override suspend fun lines(detail: VideoDetail, episode: Episode, siteId: String): List<AnimePlaybackLine> {
+            lookups++
+            return when (siteId) {
+                "fixture" -> { delay(50L); lines }
+                "restricted" -> { delay(1_800L); throw AnimeHttpException(403) }
+                else -> emptyList()
+            }
+        }
+
+        override suspend fun stream(line: AnimePlaybackLine): AnimeStream? {
+            resolveStartedAt = SystemClock.elapsedRealtime()
+            delay(25L)
+            resolveFinishedAt = SystemClock.elapsedRealtime()
+            return if (line == broken) null else AnimeStream(clip.toURI().toString())
+        }
+        override fun rememberedLine(mediaKey: String): AnimeLineKey? = preference
+        override fun rememberLine(mediaKey: String, key: AnimeLineKey) { preference = key }
     }
 }

@@ -14,5 +14,5 @@
     android:textColor="@color/text_primary"
     android:textSize="@dimen/sp_14"
     app:backgroundTint="@color/anime_source_line_fill"
-    app:cornerRadius="9dp"
+    app:shapeAppearanceOverlay="@style/ShapeAppearanceOverlay.Aiyifan.CompactActionButton"
     app:strokeColor="@color/anime_source_line_stroke" />

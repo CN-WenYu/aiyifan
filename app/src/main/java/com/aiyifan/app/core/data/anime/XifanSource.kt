@@ -8,23 +8,27 @@ import org.json.JSONException
 import org.json.JSONObject
 import java.net.URI
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicLong
 
 internal class XifanSource(
     private val transport: AnimeTransport,
     private val apiKey: suspend () -> String?,
     private val requestIntervalMs: Long = 1_000,
 ) {
-    private data class MatchedTitle(val lines: List<JSONObject>, val matchedAt: Long)
+    private data class MatchedTitle(val lines: List<JSONObject>, val matchedAt: Long, val revision: Long)
 
     private val requestLock = Mutex()
     private val matchLock = Mutex()
+    private val matchRevision = AtomicLong()
     private val matchedTitles = object : LinkedHashMap<AnimeSubjectNames, MatchedTitle>(16, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<AnimeSubjectNames, MatchedTitle>?) =
             size > MAX_MATCHED_TITLES
     }
     private var lastRequest: Long? = null
 
-    suspend fun invalidateMatches() = matchLock.withLock { matchedTitles.clear() }
+    fun invalidateMatches() {
+        matchRevision.incrementAndGet()
+    }
 
     suspend fun titles(query: String): List<ProviderHit> =
         search(query, exhaustive = false).orEmpty().mapNotNull { row ->
@@ -78,11 +82,14 @@ internal class XifanSource(
     suspend fun matchEpisodes(subject: AnimeSubjectNames, number: String): List<ProviderEpisode> {
         if (subject.year == null || subject.queries.isEmpty()) return emptyList()
         val lines = matchLock.withLock {
+            val revision = matchRevision.get()
             val cached = matchedTitles[subject]
-            if (cached != null && elapsedMs(cached.matchedAt, System.nanoTime()) < MATCH_TTL_MS) {
+            if (cached != null && cached.revision == revision &&
+                elapsedMs(cached.matchedAt, System.nanoTime()) < MATCH_TTL_MS
+            ) {
                 cached.lines
             } else {
-                matchLines(subject)?.also { matchedTitles[subject] = MatchedTitle(it, System.nanoTime()) }
+                matchLines(subject)?.also { matchedTitles[subject] = MatchedTitle(it, System.nanoTime(), revision) }
             }
         }.orEmpty()
         return lines.mapNotNull { line ->

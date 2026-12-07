@@ -2,5 +2,5 @@
 <!-- 填充主按钮：品牌橙底 + 圆角，与 bg_button_outline 同一圆角阶梯。 -->
 <shape xmlns:android="http://schemas.android.com/apk/res/android">
     <solid android:color="@color/accent" />
-    <corners android:radius="@dimen/dp_12" />
+    <corners android:radius="@dimen/action_button_radius" />
 </shape>

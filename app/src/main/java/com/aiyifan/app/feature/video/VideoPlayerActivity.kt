@@ -267,11 +267,14 @@ class VideoPlayerActivity : AppCompatActivity() {
                 binding.inAppMiniPlayer.post { resizeInAppMiniPlayer(binding.inAppMiniPlayer.layoutParams.width) }
             }
             // 普通播放态高度跟随宽度，旋转或分屏改变尺寸后需要重算
-            if (sizeChanged && !isFullScreen && !isInAppMiniPlayerVisible &&
+            if (sizeChanged && restorePipLayout == null && !isInPictureInPictureMode &&
+                !isFullScreen && !isInAppMiniPlayerVisible &&
                 binding.playerContainer.layoutParams.height > 0
             ) {
                 binding.playerContainer.post {
-                    if (isFullScreen || binding.playerContainer.layoutParams.height <= 0) return@post
+                    if (restorePipLayout != null || isInPictureInPictureMode || isFullScreen ||
+                        isInAppMiniPlayerVisible || binding.playerContainer.layoutParams.height <= 0
+                    ) return@post
                     (binding.playerContainer.layoutParams as LinearLayout.LayoutParams).apply {
                         height = normalPlayerHeight()
                         binding.playerContainer.layoutParams = this
@@ -285,6 +288,8 @@ class VideoPlayerActivity : AppCompatActivity() {
             }
         })
         setupStaticLists()
+        // A recreated Activity can start in PiP without receiving another mode-change callback.
+        if (isInPictureInPictureMode) preparePictureInPictureLayout()
     }
 
     override fun onStart() {
@@ -682,6 +687,7 @@ class VideoPlayerActivity : AppCompatActivity() {
             if (replacePending) {
                 previousJob?.cancelAndJoin()
                 previousAdvance?.cancelAndJoin()
+                playbackController.cancelAnimeRecovery()
             }
             if (!ownsPlaybackSelection() || detail.mediaKey != playbackController.requestedMediaKey) return@launch
             val result = if (line == null) {
@@ -726,8 +732,21 @@ class VideoPlayerActivity : AppCompatActivity() {
         updateEpisodeButtons()
     }
 
+    @androidx.annotation.OptIn(UnstableApi::class)
     private fun renderAnimePlaybackRetry() {
         val mediaKey = intent.getStringExtra(EXTRA_MEDIA_KEY).orEmpty()
+        val anime = mediaKey.isAnimeKey() && offlineDownloadId == null
+        binding.playerView.setShowBuffering(if (anime) PlayerView.SHOW_BUFFERING_NEVER else PlayerView.SHOW_BUFFERING_WHEN_PLAYING)
+        val stage = playbackController.animePlaybackStage
+            .takeIf { anime && ownsPlaybackSelection() && restorePipLayout == null && !isInAppMiniPlayerVisible }
+        val progressText = when (stage) {
+            AnimePlaybackStage.Matching -> R.string.anime_source_matching
+            AnimePlaybackStage.Resolving -> R.string.anime_source_resolving
+            AnimePlaybackStage.Buffering -> R.string.anime_source_buffering
+            null -> null
+        }
+        binding.animePlaybackProgress.isVisible = progressText != null
+        if (progressText != null) binding.animePlaybackProgressText.setText(progressText)
         val failure = playbackController.animePlaybackFailure
         val activeError = playbackController.activeSession?.detail?.mediaKey == mediaKey &&
             playbackController.hasPlaybackError
@@ -747,9 +766,8 @@ class VideoPlayerActivity : AppCompatActivity() {
                 }
             }
             binding.animePlaybackSource.text = when {
-                playbackController.isLoading -> getString(if (playbackController.isManualAnimeSwitch) {
-                    R.string.anime_source_switching
-                } else R.string.anime_source_matching)
+                playbackController.isManualAnimeSwitch -> getString(R.string.anime_source_switching)
+                progressText != null -> getString(progressText)
                 else -> shownAnimeLineText ?: getString(R.string.anime_source_picker)
             }
             sourceSheet?.highlight(line)
@@ -761,7 +779,7 @@ class VideoPlayerActivity : AppCompatActivity() {
         }
         val message = when {
             detailState != DetailState.Content || !mediaKey.isAnimeKey() || !ownsPlaybackSelection() ||
-                playbackController.isLoading || restorePipLayout != null -> null
+                progressText != null || playbackController.isLoading || restorePipLayout != null -> null
             failure?.configMissing == true -> R.string.anime_source_missing
             failure?.noSource == true && failure.sourceId == null -> R.string.anime_no_playable_sources
             failure?.sourceId != null && !activeError && playbackController.activeSession?.episode?.episodeKey ==
@@ -800,6 +818,7 @@ class VideoPlayerActivity : AppCompatActivity() {
         sourceSheet = AnimePlaybackSourceSheet(
             activity = this,
             sources = AppGraph.animeCatalog,
+            queryFor = playbackController::animeSourceQuery,
             onAutomatic = ::selectAutomaticAnimeSource,
             onLine = { target, line ->
                 val currentDetail = detail
@@ -843,7 +862,6 @@ class VideoPlayerActivity : AppCompatActivity() {
 
     private fun selectAutomaticAnimeSource() {
         if (!ownsPlaybackSelection()) return
-        playbackController.clearManualAnimeLine()
         val currentDetail = detail ?: return
         val episode = sourceSelectionEpisode() ?: return
         val healthy = playbackController.activeSession?.episode?.episodeKey == episode.episodeKey &&

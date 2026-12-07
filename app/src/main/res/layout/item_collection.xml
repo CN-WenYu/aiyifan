@@ -5,7 +5,7 @@
         <TextView android:id="@+id/title" android:layout_width="match_parent" android:layout_height="wrap_content" android:textColor="@color/text_primary" android:textStyle="bold" android:textSize="16sp" />
         <TextView android:id="@+id/updateBadge" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/collection_new_episodes" android:textColor="@color/text_primary" android:textStyle="bold" />
         <TextView android:id="@+id/meta" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:textColor="@color/text_secondary" android:textSize="12sp" />
-        <TextView android:id="@+id/removeButton" android:layout_width="wrap_content" android:layout_height="48dp" android:layout_marginTop="8dp" android:paddingHorizontal="16dp" android:gravity="center" android:background="@drawable/bg_chip" android:textColor="@color/accent" android:text="@string/collection_remove" />
+        <com.google.android.material.button.MaterialButton style="@style/Widget.Aiyifan.OutlinedActionButton" android:id="@+id/removeButton" android:layout_width="wrap_content" android:layout_height="48dp" android:layout_marginTop="8dp" android:paddingHorizontal="16dp" android:gravity="center" android:textColor="@color/accent" android:text="@string/collection_remove" />
     </LinearLayout>
 </LinearLayout>
 

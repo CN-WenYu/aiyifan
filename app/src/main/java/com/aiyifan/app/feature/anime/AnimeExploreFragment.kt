@@ -22,6 +22,7 @@ import com.aiyifan.app.databinding.FragmentAnimeExploreBinding
 import com.aiyifan.app.feature.search.SearchActivity
 import com.aiyifan.app.feature.video.VideoPlayerActivity
 import com.bumptech.glide.RequestManager
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 
 internal class AnimeExploreFragment : Fragment(R.layout.fragment_anime_explore) {
@@ -75,6 +76,17 @@ internal class AnimeExploreFragment : Fragment(R.layout.fragment_anime_explore) 
                     }
                 }
                 launch {
+                    try {
+                        combine(model.trending, model.recommended) { trending, recommended ->
+                            trending.items to recommended.items
+                        }.collect { (trending, recommended) ->
+                            model.detailPrefetcher.update(trending, recommended)
+                        }
+                    } finally {
+                        model.detailPrefetcher.pause()
+                    }
+                }
+                launch {
                     val history = AppGraph.catalogRepository.getHistory()
                         .filter { it.mediaKey.isAnimeKey() }
                         .sortedByDescending { it.updatedAt }
@@ -104,6 +116,9 @@ internal class AnimeExploreViewModel : ViewModel() {
     private val recommendationsLoader = AnimePageLoader(AnimeExploreSubject::mediaKey, repository::recommendations)
     val trending = trendingLoader.state
     val recommended = recommendationsLoader.state
+    val detailPrefetcher = AnimeDetailPrefetcher(viewModelScope) { mediaKey ->
+        AppGraph.animeCatalog.detail(mediaKey)
+    }
 
     init {
         loadTrending()

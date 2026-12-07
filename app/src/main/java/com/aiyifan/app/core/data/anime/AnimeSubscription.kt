@@ -17,6 +17,8 @@ internal data class AnimeSourceConfig(
     val factory: String,
     val search: JSONObject,
     val iconUrl: String? = null,
+    val tier: Long = 2,
+    val channelTiers: Map<String, Long> = emptyMap(),
 ) {
     val isWeb get() = factory == "web-selector"
 }
@@ -68,7 +70,14 @@ internal class AnimeSubscription(
             if (factory == "web-selector") WebAnimeRules.validate(search)
             else require(search.xifanApiKey() != null) { "Missing Xifan API configuration" }
             val iconUrl = args.text("iconUrl")?.let { webUrl(it, null) }
-            AnimeSourceConfig(id, args.getString("name").trim().also { require(it.isNotEmpty()) }, factory, search, iconUrl)
+            val channels = args.optJSONObject("channelTiers")
+            val channelTiers = channels?.keys()?.asSequence()?.mapNotNull { channel ->
+                channels.sourceTier(channel)?.let { channel to it }
+            }?.toMap().orEmpty()
+            AnimeSourceConfig(
+                id, args.getString("name").trim().also { require(it.isNotEmpty()) }, factory, search, iconUrl,
+                args.sourceTier("tier") ?: 2, channelTiers,
+            )
         }
         require(sources.isNotEmpty() && sources.distinctBy { it.id }.size == sources.size)
         return AnimeSourceSnapshot(sources)
@@ -80,6 +89,9 @@ internal class AnimeSubscription(
         const val URL = "https://sub.creamycake.org/v1/css1.json"
     }
 }
+
+private fun JSONObject.sourceTier(key: String): Long? =
+    text(key)?.toLongOrNull()?.takeIf { it in 0..0xFFFFFFFFL }
 
 internal fun JSONObject.xifanApiKey(): String? = text("headers")?.lineSequence()?.firstNotNullOfOrNull { line ->
     val parts = line.split(':', limit = 2)

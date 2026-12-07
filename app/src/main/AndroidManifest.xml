@@ -64,7 +64,7 @@
             android:exported="false" />
         <activity
             android:name=".feature.video.VideoPlayerActivity"
-            android:configChanges="keyboardHidden|orientation|screenSize|smallestScreenSize"
+            android:configChanges="keyboardHidden|orientation|screenLayout|screenSize|smallestScreenSize"
             android:exported="false"
             android:supportsPictureInPicture="true" />
         <service

@@ -37,8 +37,42 @@
             </LinearLayout>
 
 
-            <Button
+            <LinearLayout
+                android:id="@+id/animePlaybackProgress"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="center"
+                android:gravity="center"
+                android:orientation="vertical"
+                android:paddingHorizontal="@dimen/dp_16"
+                android:visibility="gone">
+
+                <com.google.android.material.progressindicator.CircularProgressIndicator
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:importantForAccessibility="no"
+                    android:indeterminate="true"
+                    app:indicatorColor="@android:color/white"
+                    app:indicatorSize="32dp"
+                    app:trackThickness="3dp" />
+
+                <TextView
+                    android:id="@+id/animePlaybackProgressText"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="@dimen/dp_8"
+                    android:accessibilityLiveRegion="polite"
+                    android:background="@drawable/bg_player_feedback"
+                    android:gravity="center"
+                    android:paddingHorizontal="@dimen/dp_12"
+                    android:paddingVertical="@dimen/dp_4"
+                    android:textColor="@android:color/white"
+                    android:textSize="@dimen/sp_14" />
+            </LinearLayout>
+
+            <com.google.android.material.button.MaterialButton
                 android:id="@+id/animePlaybackRetry"
+                style="@style/Widget.Aiyifan.ActionButton"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_gravity="center"
@@ -93,6 +127,7 @@
                     android:minHeight="@dimen/dp_48"
                     android:text="@string/navigation_retry"
                     android:textColor="@color/accent_text"
+                    app:shapeAppearanceOverlay="@style/ShapeAppearanceOverlay.Aiyifan.ActionButton"
                     app:strokeColor="@color/outline" />
             </LinearLayout>
 
@@ -117,7 +152,9 @@
                         android:textColor="@color/text_primary"
                         android:visibility="gone"
                         app:backgroundTint="@color/field_bg"
-                        app:cornerRadius="12dp"
+                        app:shapeAppearanceOverlay="@style/ShapeAppearanceOverlay.Aiyifan.ActionButton"
+                        android:insetTop="0dp"
+                        android:insetBottom="0dp"
                         app:icon="@drawable/ic_swap_horiz"
                         app:iconGravity="end"
                         app:iconTint="@color/text_primary" />
@@ -134,13 +171,13 @@
                     <!-- 资料表：地区 / 语言 / 评分 / 集数 / 播放 / 更新 等，缺字段不渲染 -->
                     <LinearLayout android:id="@+id/detailFacts" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="@dimen/dp_12" android:orientation="vertical" android:visibility="gone" />
 
-                    <LinearLayout android:layout_width="match_parent" android:layout_height="@dimen/dp_44" android:layout_marginTop="@dimen/dp_16" android:gravity="center_vertical" android:orientation="horizontal">
+                    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="@dimen/dp_16" android:gravity="center_vertical" android:orientation="horizontal">
 
                         <!--
                           三个动作按钮：图标 + 文字。样式统一走 EpisodeActionButton：
                           MaterialButton 的 TextButton 家族会把 iconSize 归零，图标就渲染不出来，
                           所以从 Button 基底重开一条只有我们需要的属性的 style（见 styles.xml）。
-                          收藏 / 分享：chip 底 + outline 描边；下载：品牌橙填充，唯一的强调动作。
+                          收藏和分享使用次级底色，下载使用品牌橙。
                         -->
                         <com.google.android.material.button.MaterialButton
                             android:id="@+id/favoriteButton"

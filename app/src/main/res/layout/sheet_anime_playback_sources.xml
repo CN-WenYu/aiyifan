@@ -40,7 +40,7 @@
             android:minHeight="48dp"
             android:text="@string/anime_source_auto_match"
             android:textColor="@color/text_primary"
-            app:cornerRadius="10dp"
+            app:shapeAppearanceOverlay="@style/ShapeAppearanceOverlay.Aiyifan.CompactActionButton"
             app:icon="@drawable/ic_swap_horiz"
             app:iconGravity="end"
             app:iconSize="18dp"

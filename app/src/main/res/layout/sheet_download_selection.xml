@@ -87,10 +87,11 @@
         <TextView android:id="@+id/networkHint" android:layout_width="match_parent" android:layout_height="wrap_content"
             android:layout_marginTop="4dp" android:textColor="@color/text_secondary" android:textSize="@dimen/sp_12" />
         <com.google.android.material.button.MaterialButton android:id="@+id/primaryButton"
+            style="@style/Widget.Aiyifan.ActionButton"
             android:layout_width="match_parent" android:layout_height="56dp" android:layout_marginTop="10dp"
             android:insetTop="2dp" android:insetBottom="2dp" android:text="@string/download_start"
             android:textSize="@dimen/sp_15" android:textStyle="bold" android:textColor="@color/download_button_text"
-            app:backgroundTint="@color/download_button_background" app:cornerRadius="@dimen/dialog_action_radius" app:elevation="0dp" />
+            app:backgroundTint="@color/download_button_background" app:elevation="0dp" />
         <com.google.android.material.button.MaterialButton android:id="@+id/secondaryButton"
             style="@style/Widget.MaterialComponents.Button.TextButton" android:layout_width="match_parent"
             android:layout_height="48dp" android:text="@android:string/ok" android:textColor="@color/text_secondary"
