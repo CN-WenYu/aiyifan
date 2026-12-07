@@ -1,5 +1,7 @@
 package com.aiyifan.app.feature.video
 
+import kotlin.math.roundToLong
+
 enum class PlayerGestureKind {
     BRIGHTNESS,
     VOLUME,
@@ -20,4 +22,10 @@ object PlayerGesturePolicy {
 
     fun adjustVertical(start: Int, deltaY: Float, height: Int, min: Int, max: Int): Int =
         (start + (-deltaY / height.coerceAtLeast(1) * (max - min)).toInt()).coerceIn(min, max)
+
+    internal fun seekPosition(startMs: Long, deltaX: Float, width: Int, durationMs: Long): Long {
+        val offset = (deltaX / width.coerceAtLeast(1)).coerceIn(-1f, 1f) *
+            minOf(durationMs, 60_000L).toDouble()
+        return (startMs + offset.roundToLong()).coerceIn(0L, durationMs)
+    }
 }

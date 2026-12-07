@@ -34,6 +34,9 @@
 | 编号 | 已确认行为 | 状态 | 代码位置 | 验收证据 |
 | --- | --- | --- | --- | --- |
 | #55 | 从竖屏详情或横屏全屏进入系统画中画时，即使播放页被重建，小窗也只显示视频。展开时保留剧集和播放进度 | 已验收 | `VideoPlayerActivity` | `artifacts/detail-page/system-pip/emulator-api37/` |
+| #56 | 竖屏和全屏画面右滑快进、左滑快退，拖动预览时间，松手定位 | 已验收 | `PlayerGesturePolicy`、`VideoPlayerActivity` | `artifacts/detail-page/seek-preview-picture-mode/` 下的 `seek-gesture-*.png` |
+| #57 | 拖动进度条显示目标时间与可用的真实画面，卡片跟随滑块 | 已验收 | `PlayerSeekPreview`、`SeekPreviewSource` | `artifacts/detail-page/seek-preview-picture-mode/` 及 `artifacts/detail-page/seek-preview-cancellation/` |
+| #58 | 竖屏和全屏可在播放菜单选择适应、填充、裁剪 | 已验收 | `PlayerSettingsSheet`、`VideoPlayerActivity` | `artifacts/detail-page/seek-preview-picture-mode/` 下的 `picture-*-fullscreen.png` |
 | #26 | 竖屏选集从底部进出，遮罩淡入淡出 | 已修 | `EpisodePickerSheet` | `artifacts/detail-page/player-controls/android/phone/dark/playback-episodes-bottom-sheet.png` |
 | #27 | 横竖屏播放／暂停移至底栏，移除中央按钮与详情页快进快退 10 秒。下一集、倍速和多集的选集入口位于全屏底栏 | 已验收 | `view_video_controls.xml`、`VideoPlayerActivity` | `artifacts/detail-page/player-controls/android/phone/dark/playback-toolbar-fullscreen.png` |
 | #28 | 全屏工具栏隐藏后显示右侧抽屉，带标题选集单列，纯集号使用网格 | 已修 | `VideoPlayerActivity`、`EpisodePickerSheet` | `artifacts/detail-page/player-controls/android/phone/dark/playback-episodes-drawer.png` |

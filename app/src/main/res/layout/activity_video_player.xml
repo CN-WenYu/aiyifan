@@ -88,6 +88,35 @@
                 android:text="@string/player_next_episode_hint" android:textColor="@android:color/white"
                 android:textSize="12sp" android:visibility="gone" />
             <TextView android:id="@+id/playerGestureFeedback" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_gravity="center_horizontal|top" android:layout_marginTop="@dimen/dp_52" android:importantForAccessibility="no" android:background="@drawable/bg_player_feedback" android:paddingHorizontal="@dimen/dp_12" android:paddingVertical="@dimen/dp_4" android:textColor="@android:color/white" android:textSize="@dimen/sp_12" android:visibility="gone" />
+            <LinearLayout
+                android:id="@+id/playerSeekPreview"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:background="@drawable/bg_player_feedback"
+                android:gravity="center_horizontal"
+                android:importantForAccessibility="noHideDescendants"
+                android:orientation="vertical"
+                android:padding="4dp"
+                android:visibility="gone">
+
+                <ImageView
+                    android:id="@+id/playerSeekPreviewImage"
+                    android:layout_width="112dp"
+                    android:layout_height="63dp"
+                    android:importantForAccessibility="no"
+                    android:scaleType="fitCenter"
+                    android:visibility="gone" />
+
+                <TextView
+                    android:id="@+id/playerSeekPreviewTime"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:fontFeatureSettings="tnum"
+                    android:paddingHorizontal="8dp"
+                    android:paddingVertical="2dp"
+                    android:textColor="@android:color/white"
+                    android:textSize="@dimen/sp_12" />
+            </LinearLayout>
         </FrameLayout>
 
         <FrameLayout

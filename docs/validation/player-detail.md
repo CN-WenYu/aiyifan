@@ -86,6 +86,14 @@
 - 设备用例位于 `PlayerExperienceDeviceTest.kt`，分别为 `animeSkipSettingsCanBeSavedBeforeFirstPlayback`、`seriesSkipSettingsPersistAndWarningFollowsThePlayer` 和 `episodeRailCentersSelectionFromEitherSideAndPreservesUserScroll`。截图位于 `artifacts/detail-page/review-followup/`。
 - `git diff --check`、`assembleDebug`、`assembleDebugAndroidTest` 和 `lintDebug` 通过。单测使用本地 SDK 依赖，Robolectric 的 API 35 与 API 28、34 分批运行均通过。混合运行时，画中画用例在 API 35 的 Robolectric 字体初始化阶段遇到 `FileSystemAlreadyExistsException`。
 
+## 画面横滑、进度预览和画面比例（#56–#58）
+
+- Android 15（API 35）手机 1080×2400 / 420 dpi、平板 1600×2560 / 320 dpi，分别验证浅色和深色。截图位于 `artifacts/detail-page/seek-preview-picture-mode/`。
+- `PlayerExperienceDeviceTest.portraitAndFullscreenSeekPreviewAndPictureMode` 使用回环 HTTP Range MP4，核对松手前播放位置、左右跳转、取消、暂停状态、不同时间点的真实缩略图、卡片跟随、三种缩放尺寸及退出全屏后保留选择。同一测试类的 `hlsScrubbingShowsTargetTimeWithoutThumbnail` 验证 HLS 的目标时间和松手跳转。原竖屏和全屏手势用例在四种设备与主题组合中均通过。
+- `OfflineDownloadDeviceTest.hlsIndependentAudioAndAesAndMp4PlayAfterSourceServerStops` 在手机验证源服务器关闭后仍可从 MP4 离线缓存抽帧。手机也通过竖屏及全屏进入系统画中画的两项回归用例。商业在线片源的实际缩略图覆盖率待实测。
+- 调试 APK、设备测试 APK、Android Lint、播放模块 191 项单测和 `git diff --check` 通过。
+- #57 取消场景复验在 API 35 手机和平板的浅色、深色四种组合均通过。`resizingPlayerCancelsScrubBeforeRelease` 在拖动中调整播放器高度，确认松手保持原进度且再次拖动可定位。`changingScrubTargetDisconnectsStalledPreviewRange` 让回环服务器挂起旧缩略图响应，确认切换目标后 1 秒内断开旧连接并显示新缩略图。手机深色另通过 MP4、HLS 和离线下载回归。截图位于 `artifacts/detail-page/seek-preview-cancellation/`。
+
 ## 播放控件、手势和抽屉（#26–#30）
 
 - `:app:assembleDebug`、`:app:assembleDebugAndroidTest`、`:app:lintDebug` 和 31 项相关单测通过。
