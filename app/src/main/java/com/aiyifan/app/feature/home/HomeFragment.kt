@@ -298,11 +298,17 @@ class HomeFragment : Fragment() {
     private fun refreshContinueWatching() {
         continueJob?.cancel()
         continueJob = viewLifecycleOwner.lifecycleScope.launch {
-            val records = repository.getHistory()
-            val visible = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
-                continueStore.visible(records)
+            try {
+                val records = repository.getHistory()
+                val visible = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                    continueStore.visible(records)
+                }
+                if (isResumed) continueAdapter.submitRecords(visible)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                Log.w("HomeFragment", "Continue watching unavailable: ${error.javaClass.simpleName}")
             }
-            if (isResumed) continueAdapter.submitRecords(visible)
         }
     }
 

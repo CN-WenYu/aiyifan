@@ -50,6 +50,13 @@ class ShortDramaRepositoryTest {
         assertFalse(repository(fetcher).getShortDramaPage(1).hasMore)
     }
 
+    @Test fun `server page count survives a page of unusable entries`() = runBlocking {
+        val fetcher = Fetcher(HttpResponse(200, payload("""{"title":"没有标识"}""")))
+        val result = repository(fetcher).getShortDramaPage(1)
+        assertTrue(result.videos.isEmpty())
+        assertTrue(result.hasMore)
+    }
+
     @Test fun `invalid responses fail without demo fallback even on first page`() = runBlocking {
         for (response in listOf(
             HttpResponse(500, "unavailable"),

@@ -77,8 +77,7 @@ class RemoteCatalogRepository(
         require(page > 0 && size > 0)
         return pageCache.get("short-drama:${category.id}", "$page:$size") {
             val tag = NavigationTag(category.id, category.name, category.classType, category.index, category.subId)
-            val videos = channelNavigationRepository.loadVideos(SHORT_DRAMA_CHANNEL_ID, tag, page)
-            HomeVideoPage(videos, videos.isNotEmpty() && videos.size >= size)
+            channelNavigationRepository.loadVideos(SHORT_DRAMA_CHANNEL_ID, tag, page, size)
         }
     }
 
@@ -86,8 +85,7 @@ class RemoteCatalogRepository(
         require(size > 0)
         return pageCache.get("short-drama:${category.id}", "1:$size", refresh = true) {
             val tag = NavigationTag(category.id, category.name, category.classType, category.index, category.subId)
-            val videos = channelNavigationRepository.loadVideos(SHORT_DRAMA_CHANNEL_ID, tag, 1)
-            HomeVideoPage(videos, videos.isNotEmpty() && videos.size >= size)
+            channelNavigationRepository.loadVideos(SHORT_DRAMA_CHANNEL_ID, tag, 1, size)
         }
     }
 
@@ -254,6 +252,7 @@ class RemoteCatalogRepository(
         if (!forceRefresh && !episode.mediaUrl.isNullOrBlank()) {
             return episode
         }
+        val unresolved = if (forceRefresh) episode.copy(mediaUrl = null) else episode
         return try {
             val baseUrl = configResolver.resolveBaseUrl()
             val response = fetcher.get(
@@ -273,10 +272,10 @@ class RemoteCatalogRepository(
             if (response.code !in 200..299) {
                 throw IllegalStateException("getPlayData failed: ${response.code}")
             }
-            parsePlayableEpisode(response.body, episode, episode.resolution)
+            parsePlayableEpisode(response.body, unresolved, episode.resolution)
         } catch (error: Throwable) {
             if (error is kotlinx.coroutines.CancellationException) throw error
-            if (forceRefresh) episode.copy(mediaUrl = null) else episode
+            unresolved
         }
     }
 

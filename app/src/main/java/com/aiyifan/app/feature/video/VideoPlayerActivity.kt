@@ -405,10 +405,18 @@ class VideoPlayerActivity : AppCompatActivity() {
             detailJob = lifecycleScope.launch {
                 try {
                     AppGraph.downloadRepository.awaitLoaded()
-                    val history = AppGraph.catalogRepository.latestHistory(setOf(mediaKey))[mediaKey]
-                    if (token != playbackController.selectionToken || offlineDownloadId != downloadId) return@launch
                     val cachedEpisode = AppGraph.downloadRepository.get(downloadId)?.metadata?.episode
-                    val position = history?.takeIf { it.episodeKey == cachedEpisode?.episodeKey }?.progressMs ?: 0L
+                    val position = try {
+                        cachedEpisode?.let { AppGraph.catalogRepository.getEpisodeHistory(mediaKey, it.episodeKey) }
+                            ?.progressMs ?: 0L
+                    } catch (error: CancellationException) {
+                        throw error
+                    } catch (error: Exception) {
+                        Log.w(TAG, "Offline resume history unavailable: ${error.javaClass.simpleName}")
+                        0L
+                    }
+                    ensureActive()
+                    if (token != playbackController.selectionToken || offlineDownloadId != downloadId) return@launch
                     val result = playbackController.loadOfflineDownload(downloadId, position)
                     handleEpisodeResult(result)
                     if (result is EpisodeSwitchResult.Failed) finish()

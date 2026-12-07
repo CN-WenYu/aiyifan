@@ -75,12 +75,12 @@ class NavigationResultsActivity : AppCompatActivity() {
         lifecycleScope.launch {
             try {
                 val result = repository.loadVideos(intent.getStringExtra("channelId").orEmpty(), tag, page)
-                videos.addAll(result)
+                videos.addAll(result.videos)
                 val unique = videos.distinctBy { it.mediaKey }
                 videos.clear()
                 videos.addAll(unique)
                 adapter.submitList(videos)
-                hasMore = result.size >= 30
+                hasMore = result.hasMore
                 page++
                 binding.emptyState.isVisible = videos.isEmpty()
                 binding.emptyView.setText(R.string.navigation_results_empty)

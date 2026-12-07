@@ -1,5 +1,6 @@
 package com.aiyifan.app.core.data.remote
 
+import com.aiyifan.app.core.model.ShortDramaCategory
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
@@ -141,5 +142,22 @@ class ChannelNavigationTest {
     @Test fun `service errors do not become fallback channels`() = runBlocking {
         val f = Fetcher().apply { response = """{"ret":500,"data":{"list":[]}}""" }
         assertTrue(runCatching { ChannelNavigationRepository(f, RemoteConfigResolver(f)).loadChannels() }.isFailure)
+    }
+
+    @Test fun `filtered rows do not stop navigation or short drama pagination`() = runBlocking {
+        val f = Fetcher().apply {
+            response = """{"ret":200,"data":{"list":[{"mediaKey":"a"},{"mediaKey":"a"},{"title":"没有标识"}]}}"""
+        }
+        val config = RemoteConfigResolver(f)
+        val tag = NavigationTag("19", "喜剧", 1, 1, "")
+        val navigation = ChannelNavigationRepository(f, config).loadVideos("8", tag, 1, size = 3)
+        val catalog = RemoteCatalogRepository(configResolver = config, fetcher = f)
+        val category = ShortDramaCategory(tag.id, tag.name, tag.classType, tag.index, tag.subId)
+        val drama = catalog.getShortDramaPage(category, 1, size = 3)
+
+        assertEquals(listOf("a"), navigation.videos.map { it.mediaKey })
+        assertTrue(navigation.hasMore)
+        assertEquals(navigation, drama)
+        assertEquals("3", JSONObject(f.body).getString("size"))
     }
 }

@@ -6,6 +6,7 @@ import android.os.Bundle
 import com.aiyifan.app.R
 import com.aiyifan.app.core.startup.AppMode
 import com.aiyifan.app.core.startup.StartupSession
+import com.aiyifan.app.feature.download.DownloadsActivity
 import com.aiyifan.app.feature.startup.StartupActivity
 import org.junit.Assert.*
 import org.junit.Test
@@ -18,6 +19,21 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(application = Application::class, sdk = [28])
 class StartupNavigationTest {
+    @Test fun `a cold download notification carries its destination through startup`() {
+        StartupSession.mode = null
+        val intent = Intent().putExtra(DownloadsActivity.EXTRA_FROM_NOTIFICATION, true)
+        val controller = Robolectric.buildActivity(DownloadsActivity::class.java, intent)
+        controller.get().setTheme(R.style.AppTheme)
+        try {
+            val activity = controller.create().get()
+            val next = shadowOf(activity).nextStartedActivity
+            assertEquals(StartupActivity::class.java.name, next.component!!.className)
+            assertTrue(next.getBooleanExtra(StartupActivity.EXTRA_OPEN_DOWNLOADS, false))
+            assertTrue(activity.isFinishing)
+        } finally {
+            controller.destroy()
+        }
+    }
     @Test fun `online root cannot restore without a fresh process decision`() {
         for (mode in listOf(null, AppMode.LOCAL)) {
             StartupSession.mode = mode

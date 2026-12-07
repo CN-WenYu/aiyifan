@@ -38,7 +38,9 @@ class VideoDownloadService : DownloadService(
     override fun getScheduler(): Scheduler = PlatformScheduler(this, SCHEDULER_JOB_ID)
 
     override fun getForegroundNotification(downloads: MutableList<Download>, notMetRequirements: Int): Notification {
-        val intent = Intent(this, DownloadsActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        val intent = Intent(this, DownloadsActivity::class.java)
+            .putExtra(DownloadsActivity.EXTRA_FROM_NOTIFICATION, true)
+            .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
         val pendingIntent = PendingIntent.getActivity(this, 0, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         return notificationHelper.buildProgressNotification(
             this,

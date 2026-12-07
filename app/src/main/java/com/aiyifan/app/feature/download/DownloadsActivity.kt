@@ -68,7 +68,7 @@ class DownloadsActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         if (StartupSession.mode != AppMode.ONLINE) {
             super.onCreate(null)
-            StartupActivity.restart(this)
+            StartupActivity.restart(this, openDownloads = intent.getBooleanExtra(EXTRA_FROM_NOTIFICATION, false))
             return
         }
         super.onCreate(savedInstanceState)
@@ -121,6 +121,10 @@ class DownloadsActivity : AppCompatActivity() {
         }
         repository.refresh()
         render()
+    }
+
+    companion object {
+        internal const val EXTRA_FROM_NOTIFICATION = "downloadNotification"
     }
 
     private suspend fun renderStorage() {

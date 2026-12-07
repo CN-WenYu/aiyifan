@@ -1,4 +1,4 @@
-"""Create packaged slideshow images without changing the source directory.
+"""Create the three packaged slideshow images without changing the source directory.
 
 Requires Pillow. Run from the repository root:
     python tools/prepare_mine_header_images.py
@@ -7,6 +7,8 @@ Requires Pillow. Run from the repository root:
 from pathlib import Path
 
 from PIL import Image, ImageOps
+
+LOCAL_IMAGE_INDICES = (1, 95, 188)  # Matches HeaderImageSource.localNames.
 
 
 def main():
@@ -17,13 +19,27 @@ def main():
     if len(files) != 188:
         raise ValueError(f"Expected 188 source images, found {len(files)}")
     destination.mkdir(parents=True, exist_ok=True)
-    for index, path in enumerate(files, 1):
+    local_names = []
+    for index in LOCAL_IMAGE_INDICES:
+        path = files[index - 1]
+        name = f"mine_header_{index:03}.webp"
+        local_names.append(name)
         with Image.open(path) as image:
             image.seek(0)
             output = ImageOps.exif_transpose(image).convert("RGB")
             output.thumbnail((1920, 1920), Image.Resampling.LANCZOS)
-            output.save(destination / f"mine_header_{index:03}.webp", "WEBP", quality=85, method=6)
-    print(f"Prepared {len(files)} images; {sum(p.stat().st_size for p in destination.glob('*.webp')):,} bytes")
+            temporary = destination / f"{name}.tmp"
+            try:
+                output.save(temporary, "WEBP", quality=85, method=6)
+                temporary.replace(destination / name)
+            finally:
+                temporary.unlink(missing_ok=True)
+    # Remove older generated copies of remotely served images from the APK assets.
+    for index in range(1, len(files) + 1):
+        if index not in LOCAL_IMAGE_INDICES:
+            (destination / f"mine_header_{index:03}.webp").unlink(missing_ok=True)
+    size = sum((destination / name).stat().st_size for name in local_names)
+    print(f"Prepared {len(local_names)} images; {size:,} bytes")
 
 
 if __name__ == "__main__":

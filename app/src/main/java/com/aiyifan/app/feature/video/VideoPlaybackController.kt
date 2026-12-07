@@ -543,9 +543,8 @@ class VideoPlaybackController internal constructor(
         if (released || isLoading) return EpisodeSwitchResult.Unavailable
         if (requestedMediaKey != null && requestedMediaKey != detail.mediaKey) return EpisodeSwitchResult.Unavailable
         val current = activeSession
-        if (current?.detail?.mediaKey == detail.mediaKey && current.episode.episodeKey == episode.episodeKey &&
-            replayCurrentEpisode()
-        ) {
+        val sameEpisode = current?.detail?.mediaKey == detail.mediaKey && current.episode.episodeKey == episode.episodeKey
+        if (current != null && sameEpisode && replayCurrentEpisode()) {
             return EpisodeSwitchResult.Switched(current.episode)
         }
         if (detail.mediaKey.isAnimeKey() && animeSources != null && !isOffline) {
@@ -556,6 +555,7 @@ class VideoPlaybackController internal constructor(
             val entry = offlineCatalog?.completed(detail.mediaKey)?.firstOrNull { it.episode.episodeKey == episode.episodeKey }
             if (entry != null) return loadOfflineDownload(entry.id, resumePositionMs)
         }
+        val forceRefresh = sameEpisode && engine.hasPlaybackError
         sleepTimer.onSelection(detail.mediaKey, episode.episodeKey)
         val version = ++requestVersion
         isLoading = true
@@ -564,7 +564,7 @@ class VideoPlaybackController internal constructor(
         notifyState()
         try {
             // A stream variant must not replace the identity used by the catalog and history.
-            val resolved = repository.resolvePlayback(detail, episode)
+            val resolved = repository.resolvePlayback(detail, episode, forceRefresh)
             val playable = resolved.copy(
                 episodeKey = episode.episodeKey,
                 uniqueId = episode.uniqueId,
@@ -1041,6 +1041,7 @@ class VideoPlaybackController internal constructor(
         ): VideoPlaybackController {
             val autoSkipPreferences = AutoSkipPreferenceStore(applicationContext)
             val player = ExoPlayer.Builder(applicationContext)
+                .setHandleAudioBecomingNoisy(true)
                 .setSeekBackIncrementMs(10_000L)
                 .setSeekForwardIncrementMs(10_000L)
                 .setMediaSourceFactory(DefaultMediaSourceFactory(DefaultDataSource.Factory(applicationContext)))

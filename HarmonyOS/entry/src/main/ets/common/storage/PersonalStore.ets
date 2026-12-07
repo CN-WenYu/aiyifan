@@ -1,27 +1,86 @@
 import { preferences } from '@kit.ArkData';
 import { common } from '@kit.AbilityKit';
+import { util } from '@kit.ArkTS';
+import { fileIo } from '@kit.CoreFileKit';
+import { BusinessError } from '@kit.BasicServicesKit';
+import { hilog } from '@kit.PerformanceAnalysisKit';
 import { PersonalRecord, upsertRecord, toggleFavorite } from './RecordPolicy';
+
+type PersonalRecordKey = 'history' | 'favorites';
+
 export class PersonalStore {
-  private static instance: preferences.Preferences | undefined = undefined;
+  private static filesDir: string = '';
+  private static legacy: preferences.Preferences | undefined = undefined;
+  private static pending: Promise<void> = Promise.resolve();
+
   static initialize(context: common.Context): void {
-    PersonalStore.instance = preferences.getPreferencesSync(context, {name:'aiyifan_personal'});
+    PersonalStore.filesDir = context.filesDir;
+    PersonalStore.legacy = preferences.getPreferencesSync(context, {name:'aiyifan_personal'});
   }
-  static read(key: string): PersonalRecord[] {
-    const raw = PersonalStore.instance?.getSync(key,'[]');
+
+  static read(key: PersonalRecordKey): PersonalRecord[] {
     try {
-      const records: PersonalRecord[] = JSON.parse(typeof raw === 'string' ? raw : '[]');
-      return Array.isArray(records) ? records.filter((r: PersonalRecord) => !!r && typeof r.mediaKey === 'string') : [];
-    } catch (_) { return []; }
+      return PersonalStore.readStored(key);
+    } catch (_) {
+      hilog.warn(0x0000, 'PersonalStore', 'Unable to read %{public}s', key);
+      return [];
+    }
   }
-  static async write(key: string, records: PersonalRecord[]): Promise<void> {
-    if (!PersonalStore.instance) throw new Error('本地存储尚未初始化');
-    PersonalStore.instance.putSync(key,JSON.stringify(records));
-    await PersonalStore.instance.flush();
+
+  private static path(key: PersonalRecordKey): string {
+    if (!PersonalStore.filesDir) throw new Error('本地存储尚未初始化');
+    return PersonalStore.filesDir + '/aiyifan_' + key + '.json';
   }
+
+  private static readStored(key: PersonalRecordKey): PersonalRecord[] {
+    const path = PersonalStore.path(key);
+    let raw: string;
+    try {
+      raw = fileIo.readTextSync(path);
+    } catch (error) {
+      if ((error as BusinessError).code !== 13900002 || !PersonalStore.legacy) throw error;
+      const legacy = PersonalStore.legacy.getSync(key, '[]');
+      if (typeof legacy !== 'string') throw new Error('本地记录格式无效');
+      raw = legacy;
+    }
+    const records: PersonalRecord[] = JSON.parse(raw);
+    if (!Array.isArray(records)) throw new Error('本地记录格式无效');
+    return records.filter((record: PersonalRecord) => !!record && typeof record.mediaKey === 'string');
+  }
+
+  private static async write(key: PersonalRecordKey, records: PersonalRecord[]): Promise<void> {
+    const path = PersonalStore.path(key);
+    // A failed write leaves the last committed file (or legacy preferences) readable.
+    const temporary = path + '.tmp';
+    const file = await fileIo.open(temporary, fileIo.OpenMode.WRITE_ONLY | fileIo.OpenMode.CREATE | fileIo.OpenMode.TRUNC);
+    try {
+      const payload = JSON.stringify(records);
+      const written = await fileIo.write(file.fd, payload);
+      if (written !== new util.TextEncoder().encodeInto(payload).byteLength) throw new Error('本地记录写入不完整');
+      await fileIo.fsync(file.fd);
+    } finally {
+      await fileIo.close(file);
+    }
+    await fileIo.rename(temporary, path);
+  }
+
+  private static update(key: PersonalRecordKey, record: PersonalRecord): Promise<boolean> {
+    const operation = PersonalStore.pending.then(async () => {
+      const previous = PersonalStore.readStored(key);
+      const records = key === 'history' ? upsertRecord(previous, record).slice(0, 200) : toggleFavorite(previous, record);
+      await PersonalStore.write(key, records);
+      return records.some((item: PersonalRecord) => item.mediaKey === record.mediaKey);
+    });
+    // Let the caller handle a failed write and allow subsequent writes to proceed.
+    PersonalStore.pending = operation.then(() => {}, () => {});
+    return operation;
+  }
+
   static async history(record: PersonalRecord): Promise<void> {
-    await PersonalStore.write('history',upsertRecord(PersonalStore.read('history'),record));
+    await PersonalStore.update('history', record);
   }
-  static async favorite(record: PersonalRecord): Promise<void> {
-    await PersonalStore.write('favorites',toggleFavorite(PersonalStore.read('favorites'),record));
+
+  static favorite(record: PersonalRecord): Promise<boolean> {
+    return PersonalStore.update('favorites', record);
   }
 }

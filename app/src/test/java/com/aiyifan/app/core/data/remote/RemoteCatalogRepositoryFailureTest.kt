@@ -6,8 +6,20 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.net.UnknownHostException
 
 class RemoteCatalogRepositoryFailureTest {
+    @Test
+    fun `config DNS failure uses the default but coroutine cancellation propagates`() = runBlocking {
+        var failure: Exception = UnknownHostException()
+        val fetcher = object : HttpFetcher {
+            override suspend fun get(url: String): HttpResponse = throw failure
+        }
+        val resolver = RemoteConfigResolver(fetcher)
+        assertEquals("https://api.tripdata.app/", resolver.resolveBaseUrl())
+        failure = CancellationException()
+        assertTrue(runCatching { resolver.resolveBaseUrl() }.exceptionOrNull() is CancellationException)
+    }
     @Test
     fun `failed initial home and category requests never return demo content`() = runBlocking {
         val repository = repository()
