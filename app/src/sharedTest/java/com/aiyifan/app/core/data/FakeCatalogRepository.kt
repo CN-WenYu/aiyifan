@@ -174,7 +174,6 @@ class FakeCatalogRepository(
             commentEnabled = true,
             episodes = episodes,
             languages = listOf(PlaybackLanguage(summary.mediaKey, "国语")),
-            related = summaries.filterNot { it.mediaKey == summary.mediaKey },
         )
     }
 

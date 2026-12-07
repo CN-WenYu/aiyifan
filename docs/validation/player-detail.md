@@ -139,6 +139,12 @@
 - `systemPipContainsOnlyVideoAndReturnsToDetail` 在小窗中主动重建播放页，核对新页面的详情区隐藏且播放器铺满窗口。`systemPipFromFullscreenContainsOnlyVideo` 核对展开后回到横屏。两项都通过系统菜单暂停、继续并展开，检查剧集和进度。
 - 手机的重复布局回调与关闭系统画中画权限回归通过。调试包、设备测试包、Android Lint 和 12 项播放器布局及生命周期单测通过。
 
+## Android 播放详情移除相关推荐（#56）
+
+- Pixel 7a（API 37）在手机默认配置（1080×2400、420 dpi）和平板模拟配置（1600×2560、320 dpi）下分别通过浅色、深色复验。使用 `PlayerExperienceDeviceTest#episodeRailCentersSelectionFromEitherSideAndPreservesUserScroll` 打开 30 集的普通影片详情，核对评论为空时正文在选集轨后仅保留 24dp 底部内边距，并验证横滑、切集及从全部集数面板回到当前集。截图存于 `artifacts/detail-page/remove-related-recommendations/` 下的 `phone-light`、`phone-dark`、`tablet-light` 和 `tablet-dark`。
+- 在同一真机上用 `persistedDownloadPlaysInFreshProcess` 的 `seed` 阶段于修改前版本（`d5a9b63`）完成下载，覆盖安装修改后版本，再用 `play` 阶段确认已下载影片能在新进程中离线续播、跳转进度且无播放错误。截图为 `artifacts/detail-page/remove-related-recommendations/downloads-cold-offline.png`。
+- 调试 APK、设备测试 APK、Android Lint 和 15 项详情、首页缓存及离线下载专项单测通过。全量单测运行 583 项，其中 4 项界面契约断言失败，同样的断言在 `d5a9b63` 复现（`ResponsiveGridContractTest` 1 项、`ThemePolishContractTest` 2 项、`VideoCardLayoutTest` 1 项）。
+
 ## 复验详情、跳过时间与选集回中
 
 启动 API 35 手机或平板模拟器，然后在仓库根目录运行以下命令。分别在浅色和深色重复设备检查。

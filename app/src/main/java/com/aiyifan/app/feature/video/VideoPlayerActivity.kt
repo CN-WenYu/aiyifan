@@ -62,7 +62,6 @@ import com.aiyifan.app.core.ui.CommentAdapter
 import com.aiyifan.app.core.ui.EpisodeAdapter
 import com.aiyifan.app.core.ui.FullscreenLockState
 import com.aiyifan.app.core.ui.OptionsSheetToggle
-import com.aiyifan.app.core.ui.VideoListAdapter
 import com.aiyifan.app.core.ui.applySystemBarsPadding
 import com.aiyifan.app.core.ui.panelEasing
 import com.aiyifan.app.core.ui.panelMotionEnabled
@@ -487,7 +486,6 @@ class VideoPlayerActivity : AppCompatActivity() {
         }
         applyDetailContentWidth()
 
-        binding.relatedRecycler.layoutManager = LinearLayoutManager(this)
         binding.commentRecycler.layoutManager = LinearLayoutManager(this)
     }
 
@@ -558,7 +556,7 @@ class VideoPlayerActivity : AppCompatActivity() {
             ensureActive()
             if (!ownsPlaybackSelection()) return@launch
             detail = loadedDetail
-            AppGraph.downloadRepository.rememberFilm(loadedDetail.copy(related = emptyList()))
+            AppGraph.downloadRepository.rememberFilm(loadedDetail)
             renderDetail(loadedDetail)
             renderAnimePlaybackRetry()
             AppGraph.catalogRepository.markFavoriteEpisodesKnown(loadedDetail)
@@ -608,14 +606,7 @@ class VideoPlayerActivity : AppCompatActivity() {
             }, getString(R.string.video_share_chooser)))
         }
 
-        val relatedAdapter = VideoListAdapter { video ->
-            startActivity(intent(this, video.mediaKey))
-        }
-        binding.relatedRecycler.adapter = relatedAdapter
-        relatedAdapter.submitList(if (playbackController.isOffline) emptyList() else detail.related)
         val anime = detail.mediaKey.isAnimeKey()
-        binding.relatedRecycler.isVisible = !playbackController.isOffline && !anime
-        binding.relatedTitle.isVisible = !playbackController.isOffline && !anime
 
         val commentAdapter = CommentAdapter()
         binding.commentRecycler.adapter = commentAdapter

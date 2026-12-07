@@ -21,6 +21,12 @@
 
 ## 用户澄清
 
+### Android 播放详情
+
+| 编号 | 用户原话/原意 | 状态 | 代码位置 | 验收证据 |
+| --- | --- | --- | --- | --- |
+| #56 | 去掉相关推荐和其逻辑 | 已验收 | `activity_video_player.xml`、`VideoPlayerActivity.renderDetail`、`RemoteCatalogRepository.parseVideoDetail` | `artifacts/detail-page/remove-related-recommendations/`（手机和平板浅色、深色及离线播放） |
+
 ### Android 番剧自动选源
 
 | 编号 | 验收条件 | 状态 | 代码位置 | 验收证据 |

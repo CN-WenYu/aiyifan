@@ -416,12 +416,6 @@ class RemoteCatalogRepository(
             ?.optJSONObject("detailInfo")
             ?: throw IllegalStateException("Missing detailInfo")
         val episodes = parseEpisodes(detailInfo.optJSONArray("episodes"))
-        val related = cachedSections
-            ?.flatMap { it.videos }
-            ?.filterNot { it.mediaKey == detailInfo.optionalRemoteText("mediaKey") }
-            ?.distinctBy { it.mediaKey }
-            ?.take(12)
-            .orEmpty()
         val languages = buildList {
             val languageList = JSONObject(payload)
                 .optJSONObject("data")
@@ -458,7 +452,6 @@ class RemoteCatalogRepository(
             commentEnabled = detailInfo.optInt("commentStatus", 0) == 0,
             episodes = episodes,
             languages = languages,
-            related = related,
         )
     }
 

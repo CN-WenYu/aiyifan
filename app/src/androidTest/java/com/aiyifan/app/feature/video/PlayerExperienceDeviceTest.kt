@@ -12,6 +12,7 @@ import android.view.View
 import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.ImageButton
 import android.widget.ImageView
+import android.widget.ScrollView
 import android.widget.TextView
 import androidx.recyclerview.widget.RecyclerView
 import androidx.recyclerview.widget.LinearLayoutManager
@@ -364,6 +365,11 @@ class PlayerExperienceDeviceTest {
                 rail = activity.findViewById(R.id.episodeRecycler)
                 assertEquals(RecyclerView.HORIZONTAL, (rail.layoutManager as LinearLayoutManager).orientation)
                 assertEquals(30, rail.adapter!!.itemCount)
+                val content = activity.findViewById<View>(R.id.contentColumn)
+                val railContainer = rail.parent as View
+                val bottomPadding = activity.resources.getDimensionPixelSize(R.dimen.dp_24)
+                assertEquals("Detail content ends after the episode rail", bottomPadding, content.height - railContainer.bottom)
+                activity.findViewById<ScrollView>(R.id.contentScroll).fullScroll(View.FOCUS_DOWN)
             }
 
             fun awaitCentered(position: Int) {
