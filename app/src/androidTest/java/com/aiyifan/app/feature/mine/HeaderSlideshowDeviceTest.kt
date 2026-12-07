@@ -21,6 +21,7 @@ import com.bumptech.glide.load.model.ModelLoader
 import com.bumptech.glide.load.model.ModelLoaderFactory
 import com.bumptech.glide.load.model.MultiModelLoaderFactory
 import com.bumptech.glide.load.model.stream.HttpGlideUrlLoader
+import com.bumptech.glide.signature.ObjectKey
 import com.google.android.material.tabs.TabLayout
 import org.junit.Assert.*
 import org.junit.Test
@@ -28,10 +29,46 @@ import org.junit.runner.RunWith
 import androidx.viewpager2.widget.ViewPager2
 import java.io.IOException
 import java.io.InputStream
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 
 @RunWith(AndroidJUnit4::class)
 class HeaderSlideshowDeviceTest {
+    @Test fun localFirstFrameAndRetainedTabsStayBounded() {
+        val firstImages = mutableListOf<Long>()
+        val switchTimes = mutableListOf<Long>()
+        val memory = mutableListOf<Int>()
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            repeat(3) { batch ->
+                repeat(10) {
+                    val start = SystemClock.uptimeMillis()
+                    scenario.onActivity { it.selectDestination(MainActivity.Destination.MINE) }
+                    val switchTime = SystemClock.uptimeMillis() - start
+                    switchTimes.add(switchTime)
+                    if (it == 0) {
+                        awaitImage(scenario)
+                        firstImages.add(SystemClock.uptimeMillis() - start)
+                        scenario.onActivity { activity ->
+                            assertTrue(HeaderImageSource.isLocal(HeaderImageSource.allNames[state(activity).index]))
+                        }
+                    }
+                    scenario.onActivity { activity ->
+                        activity.selectDestination(MainActivity.Destination.HOME)
+                        assertFalse(activity.findViewById<HeaderSlideView>(R.id.headerImage).hasImage)
+                        assertFalse(activity.findViewById<HeaderSlideView>(R.id.headerNextImage).hasImage)
+                    }
+                }
+                Runtime.getRuntime().gc()
+                SystemClock.sleep(250)
+                val info = Debug.MemoryInfo()
+                Debug.getMemoryInfo(info)
+                memory.add(info.totalPss)
+                Log.i("TabPerformance", "batch=${batch + 1} pssKb=${info.totalPss} nativeKb=${Debug.getNativeHeapAllocatedSize() / 1024}")
+            }
+            Log.i("TabPerformance", "firstImageMs=$firstImages switchMedianMs=${switchTimes.sorted()[switchTimes.size / 2]} pssKb=$memory")
+        }
+    }
+
     @org.junit.Before fun enableOnlineSession() { com.aiyifan.app.core.startup.StartupSession.mode = com.aiyifan.app.core.startup.AppMode.ONLINE }
     @org.junit.After fun clearOnlineSession() { com.aiyifan.app.core.startup.StartupSession.mode = null }
     private fun state(activity: MainActivity): HeaderSlideshow {
@@ -202,6 +239,8 @@ class HeaderSlideshowDeviceTest {
         val registry = Glide.get(context).registry
         val defaultFactory = HttpGlideUrlLoader.Factory()
         val failures = AtomicInteger()
+        val outage = AtomicBoolean(true)
+        val cacheKey = SystemClock.elapsedRealtimeNanos()
         val blockedOrigin = object : ModelLoaderFactory<GlideUrl, InputStream> {
             override fun build(factory: MultiModelLoaderFactory): ModelLoader<GlideUrl, InputStream> {
                 val normal = defaultFactory.build(factory)
@@ -214,12 +253,23 @@ class HeaderSlideshowDeviceTest {
                         if (!model.toStringUrl().startsWith("https://raw.githubusercontent.com/")) {
                             return normal.buildLoadData(model, width, height, options)
                         }
-                        return ModelLoader.LoadData(model, object : DataFetcher<InputStream> {
+                        return ModelLoader.LoadData(ObjectKey("$cacheKey:${model.toStringUrl()}"), object : DataFetcher<InputStream> {
+                            private var stream: InputStream? = null
+
                             override fun loadData(priority: Priority, callback: DataFetcher.DataCallback<in InputStream>) {
-                                failures.incrementAndGet()
-                                callback.onLoadFailed(IOException("Simulated image origin outage"))
+                                if (outage.get()) {
+                                    failures.incrementAndGet()
+                                    callback.onLoadFailed(IOException("Simulated image origin outage"))
+                                } else {
+                                    try {
+                                        stream = context.assets.open(HeaderImageSource.assetPath(HeaderImageSource.localNames.first()))
+                                        callback.onDataReady(stream)
+                                    } catch (error: IOException) {
+                                        callback.onLoadFailed(error)
+                                    }
+                                }
                             }
-                            override fun cleanup() = Unit
+                            override fun cleanup() { stream?.close() }
                             override fun cancel() = Unit
                             override fun getDataClass() = InputStream::class.java
                             override fun getDataSource() = DataSource.REMOTE
@@ -234,9 +284,13 @@ class HeaderSlideshowDeviceTest {
         try {
             ActivityScenario.launch(MainActivity::class.java).use { scenario ->
                 scenario.onActivity { it.selectDestination(MainActivity.Destination.MINE) }
+                awaitImage(scenario)
+                scenario.onActivity {
+                    assertTrue(HeaderImageSource.isLocal(HeaderImageSource.allNames[state(it).index]))
+                }
                 awaitHeader(scenario) { state(it).snapshot().pool.size == 3 && HeaderImageSource.isLocal(HeaderImageSource.allNames[state(it).index]) }
                 assertEquals(2, failures.get())
-                registry.replace(GlideUrl::class.java, InputStream::class.java, defaultFactory)
+                outage.set(false)
                 scenario.onActivity {
                     val tabs = it.findViewById<TabLayout>(R.id.bottomTabs)
                     tabs.getTabAt(0)!!.select()

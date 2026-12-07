@@ -13,7 +13,6 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:background="@drawable/bg_continue_card"
-        android:clipToOutline="true"
         app:ratioHeight="9"
         app:ratioWidth="16">
 

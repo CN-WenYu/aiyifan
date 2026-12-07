@@ -23,6 +23,8 @@ class VideoListAdapter(
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VideoViewHolder {
         val binding = ItemVideoCardBinding.inflate(LayoutInflater.from(parent.context), parent, false)
+        // 圆角海报靠代码裁剪：XML 的 android:clipToOutline 在 minSdk 24 上不生效
+        binding.poster.clipToRoundedOutline()
         return VideoViewHolder(binding, onClick)
     }
 

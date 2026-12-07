@@ -7,11 +7,13 @@ import android.net.NetworkCapabilities
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.util.Log
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
 import android.widget.Toast
+import androidx.annotation.VisibleForTesting
 import androidx.core.view.children
 import androidx.core.view.setMargins
 import androidx.fragment.app.Fragment
@@ -25,11 +27,14 @@ import com.aiyifan.app.core.data.AppGraph
 import com.aiyifan.app.core.model.Category
 import com.aiyifan.app.core.model.VideoSummary
 import com.aiyifan.app.core.ui.ChipAppearanceResolver
-import com.aiyifan.app.core.ui.fitGridSpansToWidth
+import com.aiyifan.app.core.ui.hasValidatedInternet
+import com.aiyifan.app.core.ui.resumedImageRequests
 import com.aiyifan.app.databinding.FragmentHomeBinding
 import com.aiyifan.app.feature.history.HistoryActivity
+import com.aiyifan.app.feature.navigation.NavigationActivity
 import com.aiyifan.app.feature.search.SearchActivity
 import com.aiyifan.app.feature.video.VideoPlayerActivity
+import com.bumptech.glide.RequestManager
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -38,10 +43,14 @@ class HomeFragment : Fragment() {
     private var _binding: FragmentHomeBinding? = null
     private val binding get() = _binding!!
     private val repository = AppGraph.catalogRepository
+    private val navigationRepository = AppGraph.channelNavigationRepository
     private lateinit var adapter: HomeVideoAdapter
     private lateinit var bannerAdapter: HomeBannerAdapter
     private lateinit var continueAdapter: ContinueWatchingAdapter
     private lateinit var statusAdapter: HomeStatusAdapter
+    @VisibleForTesting
+    internal lateinit var images: RequestManager
+        private set
     private var continueJob: Job? = null
     private lateinit var continueStore: ContinueWatchingStore
     private var removeHistoryListener: (() -> Unit)? = null
@@ -50,6 +59,8 @@ class HomeFragment : Fragment() {
     private var homeRequestVersion = 0L
     private var isInitialPageLoading = false
     private var homeJob: Job? = null
+    private var navigationJob: Job? = null
+    private var navigationRefreshPending = false
     private var pageJob: Job? = null
     private var connectivityCallback: ConnectivityManager.NetworkCallback? = null
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -66,14 +77,16 @@ class HomeFragment : Fragment() {
     }
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
-        bannerAdapter = HomeBannerAdapter { video ->
+        images = resumedImageRequests()
+        bannerAdapter = HomeBannerAdapter(images) { video ->
             startActivity(VideoPlayerActivity.intent(requireContext(), video.mediaKey))
         }
-        adapter = HomeVideoAdapter { video ->
+        adapter = HomeVideoAdapter(images) { video ->
             startActivity(VideoPlayerActivity.intent(requireContext(), video.mediaKey))
         }
         continueStore = ContinueWatchingStore(requireContext().getSharedPreferences("continue_watching", android.content.Context.MODE_PRIVATE))
         continueAdapter = ContinueWatchingAdapter(
+            images = images,
             onOpen = { startActivity(VideoPlayerActivity.intent(requireContext(), it.mediaKey)) },
             onHide = { continueStore.hide(it); refreshContinueWatching() },
             onAll = { startActivity(Intent(requireContext(), HistoryActivity::class.java)) },
@@ -93,7 +106,6 @@ class HomeFragment : Fragment() {
                 }
         }
         binding.videoRecycler.layoutManager = grid
-        binding.videoRecycler.fitGridSpansToWidth(grid, R.dimen.home_video_card_min_width, minSpans = 2, maxSpans = 6)
         binding.videoRecycler.adapter = ConcatAdapter(bannerAdapter, continueAdapter, statusAdapter, adapter)
         refreshContinueWatching()
         binding.homeRefresh.setColorSchemeResources(R.color.accent)
@@ -118,7 +130,7 @@ class HomeFragment : Fragment() {
         binding.searchBox.setOnClickListener { startActivity(Intent(requireContext(), SearchActivity::class.java)) }
         binding.historyButton.setOnClickListener { startActivity(Intent(requireContext(), HistoryActivity::class.java)) }
         binding.navigationButton.setOnClickListener {
-            startActivity(Intent(requireContext(), com.aiyifan.app.feature.navigation.NavigationActivity::class.java))
+            startActivity(NavigationActivity.fromHome(requireContext()))
         }
         binding.homeRefresh.setOnRefreshListener { loadHome(forceRefresh = true) }
         // 顶部栏可随列表滚出屏幕：只有列表真正到顶时才允许下拉刷新，
@@ -128,8 +140,7 @@ class HomeFragment : Fragment() {
         }
     }
 
-    override fun onStart() {
-        super.onStart()
+    private fun observeConnectivity() {
         val callback = object : ConnectivityManager.NetworkCallback() {
             private fun refreshConnectivity() {
                 mainHandler.post {
@@ -145,18 +156,7 @@ class HomeFragment : Fragment() {
         updateConnectivity()
     }
 
-    override fun onStop() {
-        connectivityCallback?.let { connectivityManager.unregisterNetworkCallback(it) }
-        connectivityCallback = null
-        cancelRequests()
-        super.onStop()
-    }
-
-    private fun isNetworkAvailable(): Boolean {
-        val capabilities = connectivityManager.getNetworkCapabilities(connectivityManager.activeNetwork)
-        return capabilities?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true &&
-            capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
-    }
+    private fun isNetworkAvailable() = requireContext().hasValidatedInternet()
 
     private fun updateConnectivity() {
         val available = isNetworkAvailable()
@@ -194,11 +194,12 @@ class HomeFragment : Fragment() {
         pagination.clear()
         bannerAdapter.submitList(emptyList())
         adapter.submitList(emptyList())
-        statusAdapter.submitStatus(status)
+        renderFeedStatus(status)
     }
 
     override fun onResume() {
         super.onResume()
+        observeConnectivity()
         bannerAdapter.setBannerVisible(true)
         refreshContinueWatching()
         val owner = viewLifecycleOwner
@@ -208,6 +209,9 @@ class HomeFragment : Fragment() {
     }
 
     override fun onPause() {
+        connectivityCallback?.let { connectivityManager.unregisterNetworkCallback(it) }
+        connectivityCallback = null
+        cancelRequests()
         continueJob?.cancel()
         removeHistoryListener?.invoke()
         removeHistoryListener = null
@@ -227,7 +231,11 @@ class HomeFragment : Fragment() {
         isInitialPageLoading = true
         pagination.cancelPending()
         adapter.setLoadMoreLoading(false)
-        statusAdapter.submitStatus(HomeStatus.LOADING)
+        val hasContent = pagination.hasContent
+        if (!hasContent) {
+            binding.homeRefresh.isRefreshing = false
+            renderFeedStatus(HomeStatus.LOADING)
+        }
         homeJob = viewLifecycleOwner.lifecycleScope.launch {
             try {
                 val categories = repository.getCategories()
@@ -238,14 +246,22 @@ class HomeFragment : Fragment() {
                 selectedCategory = category
                 renderCategories(categories)
                 if (category == null) {
+                    navigationJob?.cancel()
+                    navigationRefreshPending = false
+                    binding.navigationButton.isVisible = false
                     showStatus(HomeStatus.EMPTY)
                     return@launch
                 }
+                prepareNavigation(forceRefresh)
                 submitHomeFeed(category, requestVersion, forceRefresh)
             } catch (exception: Throwable) {
                 if (exception is CancellationException) throw exception
                 if (isCurrentRequest(requestVersion)) {
-                    if (!isNetworkAvailable()) showOffline() else showStatus(HomeStatus.ERROR)
+                    when {
+                        !isNetworkAvailable() -> showOffline()
+                        hasContent -> showToast(getString(R.string.home_refresh_failed))
+                        else -> showStatus(HomeStatus.ERROR)
+                    }
                 }
             } finally {
                 if (isCurrentRequest(requestVersion)) {
@@ -253,6 +269,29 @@ class HomeFragment : Fragment() {
                     _binding?.homeRefresh?.isRefreshing = false
                 }
             }
+        }
+    }
+
+    private fun prepareNavigation(refresh: Boolean) {
+        val button = binding.navigationButton
+        if (!refresh && button.isVisible) return
+        if (navigationJob?.isActive == true) {
+            if (refresh) navigationRefreshPending = true
+            return
+        }
+        button.isVisible = false
+        navigationJob = viewLifecycleOwner.lifecycleScope.launch {
+            do {
+                navigationRefreshPending = false
+                button.isVisible = try {
+                    navigationRepository.loadChannels().isNotEmpty()
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (error: Exception) {
+                    Log.w("HomeFragment", "Navigation categories failed to load: ${error.javaClass.simpleName}")
+                    false
+                }
+            } while (!button.isVisible && navigationRefreshPending)
         }
     }
 
@@ -271,7 +310,21 @@ class HomeFragment : Fragment() {
         val sections = HomeFeedSections.from(videos)
         bannerAdapter.submitList(sections.banner)
         adapter.submitList(sections.cards)
-        statusAdapter.submitStatus(if (videos.isEmpty()) HomeStatus.EMPTY else HomeStatus.CONTENT)
+        renderFeedStatus(if (videos.isEmpty()) HomeStatus.EMPTY else HomeStatus.CONTENT)
+    }
+
+    private fun renderFeedStatus(status: HomeStatus) {
+        val showSkeleton = status == HomeStatus.LOADING
+        binding.homeRefresh.isEnabled = !showSkeleton
+        bannerAdapter.showSkeleton(showSkeleton)
+        statusAdapter.submitStatus(status)
+        updateCategoryRow(showSkeleton)
+    }
+
+    private fun updateCategoryRow(loading: Boolean) {
+        val hasCategories = binding.categoryContainer.childCount > 0
+        binding.homeCategorySkeleton.root.isVisible = loading && !hasCategories
+        binding.homeCategoryRow.isVisible = loading || hasCategories
     }
 
     private fun renderCategories(categories: List<Category>) {
@@ -290,16 +343,19 @@ class HomeFragment : Fragment() {
                 )
                 params.setMargins(4)
                 layoutParams = params
-                setOnClickListener { selectCategory(category) }
+                setOnClickListener {
+                    if (selectCategory(category)) binding.categoryScroll.smoothCenterChild(it)
+                }
             }
             binding.categoryContainer.addView(tab)
         }
+        updateCategoryRow(loading = false)
     }
 
-    private fun selectCategory(category: Category) {
+    private fun selectCategory(category: Category): Boolean {
         if (!isNetworkAvailable()) {
             showOffline()
-            return
+            return false
         }
         homeJob?.cancel()
         pageJob?.cancel()
@@ -312,9 +368,10 @@ class HomeFragment : Fragment() {
             (tab as TextView).setTextColor(resources.getColor(appearance.textColorRes, null))
         }
         pagination.clear()
+        binding.homeRefresh.isRefreshing = false
         bannerAdapter.submitList(emptyList())
         adapter.submitList(emptyList())
-        statusAdapter.submitStatus(HomeStatus.LOADING)
+        renderFeedStatus(HomeStatus.LOADING)
         homeJob = viewLifecycleOwner.lifecycleScope.launch {
             try {
                 submitHomeFeed(category, requestVersion)
@@ -330,6 +387,7 @@ class HomeFragment : Fragment() {
                 }
             }
         }
+        return true
     }
 
     private suspend fun submitHomeFeed(category: Category, requestVersion: Long, forceRefresh: Boolean = false) {
@@ -373,6 +431,9 @@ class HomeFragment : Fragment() {
 
     override fun onDestroyView() {
         cancelRequests()
+        navigationJob?.cancel()
+        navigationJob = null
+        navigationRefreshPending = false
         binding.videoRecycler.adapter = null
         _binding = null
         super.onDestroyView()

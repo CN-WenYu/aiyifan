@@ -75,12 +75,11 @@ class SearchResultAdapter(
         }
     }
 
-    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ResultViewHolder =
-        ResultViewHolder(
-            ItemSearchResultBinding.inflate(LayoutInflater.from(parent.context), parent, false),
-            onClick,
-            onPlayClick,
-        )
+    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ResultViewHolder {
+        val binding = ItemSearchResultBinding.inflate(LayoutInflater.from(parent.context), parent, false)
+        binding.poster.clipToRoundedOutline()
+        return ResultViewHolder(binding, onClick, onPlayClick)
+    }
 
     override fun onBindViewHolder(holder: ResultViewHolder, position: Int) {
         val item = items[position]
@@ -103,7 +102,11 @@ class SearchResultAdapter(
         private val onClick: (VideoSummary) -> Unit,
         private val onPlayClick: (VideoSummary) -> Unit,
     ) : RecyclerView.ViewHolder(binding.root) {
+        private var boundMediaKey: String? = null
+
         fun bind(item: VideoSummary, detail: VideoDetail?) {
+            if (boundMediaKey != item.mediaKey) binding.episodePreviewScroll.scrollTo(0, 0)
+            boundMediaKey = item.mediaKey
             val presentation = SearchResultPresentation.from(item, detail)
 
             binding.title.text = item.title

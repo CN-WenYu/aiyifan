@@ -24,31 +24,23 @@ class DownloadLibraryPresentationTest {
         assertNull(downloadPercent(0, -1, Float.NaN))
     }
 
-    @Test fun `film snapshot retains undownloaded episodes and original ordering`() {
-        val detail = detail(listOf(episode("a"), episode("b"), episode("c")))
-        val entries = listOf(entry("c", 2, 300), entry("b", 1, 200, LibraryEpisodeState.WAITING_WIFI))
-        val film = downloadFilms(entries) { detail }.single()
-        assertEquals(listOf("a", "b", "c"), film.episodes.map { it.episode.episodeKey })
-        assertEquals(LibraryEpisodeState.NOT_DOWNLOADED, film.episodes[0].state)
-        assertEquals(LibraryEpisodeState.WAITING_WIFI, film.episodes[1].state)
-        assertEquals(300L, film.totalBytes)
-        assertEquals(1, film.completed.size)
+    @Test fun `snapshot enriches film metadata without adding undownloaded episodes`() {
+        val snapshot = detail(listOf(episode("a"), episode("b"), episode("c"))).copy(title = "合集标题")
+        val film = downloadFilms(listOf(entry("c", 2, 300), entry("a", 0, 100))) { snapshot }.single()
+        assertEquals("合集标题", film.detail.title)
+        assertEquals(listOf("a", "c"), film.completed.map { it.episode.episodeKey })
+        assertEquals(400L, film.totalBytes)
     }
 
     @Test fun `legacy groups expose only known episodes and prefer downloaded history`() {
         val film = downloadFilms(listOf(entry("c", 2, 300), entry("a", 0, 100))) { null }.single()
-        assertEquals(listOf("a", "c"), film.episodes.map { it.episode.episodeKey })
+        assertEquals(listOf("a", "c"), film.completed.map { it.episode.episodeKey })
         assertEquals("task-c", film.playId("c"))
         assertEquals("task-a", film.playId("not-downloaded"))
     }
 
-    @Test fun `films without completed episodes stay out of completed library`() {
-        assertTrue(downloadFilms(listOf(entry("a", 0, 30, LibraryEpisodeState.DOWNLOADING))) { null }.isEmpty())
-        assertTrue(downloadFilms(emptyList()) { null }.isEmpty())
-    }
-
     private fun episode(key: String) = Episode(key, "第 $key 集", 1, null)
     private fun detail(episodes: List<Episode>) = VideoDetail("film", "影片", "", 2, episodes = episodes)
-    private fun entry(key: String, order: Int, bytes: Long, state: LibraryEpisodeState = LibraryEpisodeState.DOWNLOADED) =
-        LibraryDownload("task-$key", detail(listOf(episode(key))), episode(key), order, bytes, state)
+    private fun entry(key: String, order: Int, bytes: Long) =
+        LibraryDownload("task-$key", detail(listOf(episode(key))), episode(key), order, bytes)
 }

@@ -20,6 +20,7 @@ import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
 import com.aiyifan.app.BuildConfig
 import com.aiyifan.app.R
+import com.aiyifan.app.core.ui.ContentStatusKind
 import com.aiyifan.app.core.data.AppGraph
 import com.aiyifan.app.core.data.anime.AnimeExploreSubject
 import com.aiyifan.app.core.data.anime.AnimePage
@@ -29,6 +30,7 @@ import com.aiyifan.app.core.ui.setupEdgeToEdge
 import com.aiyifan.app.databinding.ActivityAnimeBrowseBinding
 import com.aiyifan.app.databinding.ItemAnimeBrowseRowBinding
 import com.aiyifan.app.feature.video.VideoPlayerActivity
+import com.aiyifan.app.core.ui.clipToRoundedOutline
 import com.google.android.material.tabs.TabLayout
 import kotlinx.coroutines.launch
 import java.text.ParseException
@@ -172,13 +174,11 @@ internal class AnimeBrowseActivity : AppCompatActivity() {
             )
         }
         rows.submitList(items)
-        showStatus(if (items.isEmpty()) AnimeNotice(R.string.anime_airing_empty) else null)
+        showStatus(if (items.isEmpty()) AnimeNotice(R.string.anime_airing_empty, kind = ContentStatusKind.EMPTY) else null)
     }
 
     private fun showStatus(notice: AnimeNotice?) {
-        val status = binding.animeBrowseStatus.root
-        status.isVisible = notice != null
-        if (notice != null) status.renderNotice(notice, ::loadCurrentPage)
+        binding.animeBrowseStatus.renderNotice(notice, ::loadCurrentPage)
     }
 
     private fun loadCurrentPage() {
@@ -237,8 +237,12 @@ private class AnimeBrowseAdapter(
 ) : ListAdapter<AnimeBrowseRow, AnimeBrowseAdapter.Holder>(byKey(AnimeBrowseRow::key) { old, new -> old == new }) {
     class Holder(val binding: ItemAnimeBrowseRowBinding) : RecyclerView.ViewHolder(binding.root)
 
-    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int) =
-        Holder(ItemAnimeBrowseRowBinding.inflate(LayoutInflater.from(parent.context), parent, false))
+    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): Holder {
+        val binding = ItemAnimeBrowseRowBinding.inflate(LayoutInflater.from(parent.context), parent, false)
+        // 圆角海报靠代码裁剪：XML 的 android:clipToOutline 在 minSdk 24 上不生效
+        binding.animeBrowsePoster.clipToRoundedOutline()
+        return Holder(binding)
+    }
 
     override fun onBindViewHolder(holder: Holder, position: Int) {
         val row = getItem(position)

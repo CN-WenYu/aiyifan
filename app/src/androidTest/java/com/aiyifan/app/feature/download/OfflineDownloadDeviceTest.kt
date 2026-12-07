@@ -13,6 +13,8 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.aiyifan.app.R
 import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
+import androidx.test.runner.lifecycle.Stage
 import com.aiyifan.app.core.data.AppGraph
 import com.aiyifan.app.core.data.CatalogRepository
 import com.aiyifan.app.core.data.FakeCatalogRepository
@@ -292,6 +294,37 @@ class OfflineDownloadDeviceTest {
                 }
                 instrumentation.waitForIdleSync()
                 screenshot("downloads-completed.png")
+                scenario.onActivity {
+                    val films = it.findViewById<androidx.recyclerview.widget.RecyclerView>(R.id.films)
+                    val film = (0 until films.childCount).map(films::getChildAt).first { row ->
+                        row.findViewById<TextView>(R.id.title).text == "离线下载验证"
+                    }
+                    film.performClick()
+                }
+                fun visibleCollection() = ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED)
+                    .filterIsInstance<DownloadCollectionActivity>().singleOrNull()
+                await {
+                    withContext(Dispatchers.Main) {
+                        val rows = visibleCollection()?.findViewById<androidx.recyclerview.widget.RecyclerView>(R.id.episodes)
+                        val row = rows?.findViewHolderForAdapterPosition(1)?.itemView ?: return@withContext false
+                        row.performClick()
+                    }
+                }
+                await {
+                    withContext(Dispatchers.Main) {
+                        val controller = AppGraph.videoPlaybackController
+                        controller.activeSession?.offlineDownloadId == ids[1] && controller.isPlaying &&
+                            !controller.hasOfflinePlaybackError
+                    }
+                }
+                withContext(Dispatchers.Main) {
+                    ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED)
+                        .filterIsInstance<VideoPlayerActivity>().single().finish()
+                }
+                await { withContext(Dispatchers.Main) { visibleCollection() != null } }
+                withContext(Dispatchers.Main) { visibleCollection()!!.finish() }
+                assertEquals("Playing from a downloaded collection must not make HTTP requests",
+                    requestsBeforeOffline, server.requests.size)
             }
         } finally {
             android.util.Log.i("OfflineFixture", "Cleaning up")

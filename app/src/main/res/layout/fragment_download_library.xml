@@ -18,13 +18,14 @@
         app:elevation="0dp">
 
         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:minHeight="56dp" android:layout_marginHorizontal="16dp" android:gravity="center_vertical"
+            android:minHeight="@dimen/dp_56" android:paddingHorizontal="@dimen/dp_16"
+            android:clipToPadding="false" android:gravity="center_vertical"
             app:layout_scrollFlags="scroll|enterAlways|snap">
             <TextView android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
                 android:text="@string/download_action" android:textColor="@color/text_primary" android:textSize="24sp" android:textStyle="bold" />
-            <com.google.android.material.button.MaterialButton android:id="@+id/editLibrary" style="@style/Widget.MaterialComponents.Button.TextButton"
-                android:layout_width="wrap_content" android:layout_height="48dp" android:text="@string/download_edit"
-                android:visibility="gone" android:textColor="@color/download_queue_action_text" />
+            <com.google.android.material.button.MaterialButton android:id="@+id/editLibrary" style="@style/Widget.Aiyifan.TopBarAction"
+                android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/download_edit"
+                android:layout_marginEnd="@dimen/action_bar_label_edge_compensation" android:visibility="gone" />
         </LinearLayout>
 
         <LinearLayout android:id="@+id/queueEntry" android:layout_width="match_parent" android:layout_height="wrap_content"

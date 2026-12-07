@@ -67,6 +67,8 @@
 
     <dimen name="dialog_panel_radius">24dp</dimen>
     <dimen name="dialog_action_radius">14dp</dimen>
+    <dimen name="action_bar_label_padding">12dp</dimen>
+    <dimen name="action_bar_label_edge_compensation">-12dp</dimen>
 
     <dimen name="mine_header_height">280dp</dimen>
 
@@ -77,6 +79,58 @@
     <!-- 两个弹层的内边距与条目布局不同，各自沿用改动前的临界值以保持手机端列数不变 -->
     <dimen name="download_episode_min_width">86dp</dimen>
     <dimen name="download_selection_episode_min_width">82dp</dimen>
+    <!-- 详情页选集网格：只有序号时单元格只需一行文本，48dp 触控底线之上取 56dp -->
+    <dimen name="episode_cell_height">56dp</dimen>
+    <!-- 网格列宽下限：低于此值序号会贴边，高于此值手机上列数不足 -->
+    <dimen name="episode_cell_min_width">56dp</dimen>
+    <!--
+      选集轨卡片：横向滚动，宽度随内容自适应。
+      - 下限 78dp 保证「第 12 集」这类纯序号仍是合格的触控目标；
+      - 上限 148dp 是手机上的宽度：一屏约放 2.5 个卡片。
+        360dp 屏轨道视口约 296dp（328dp 内容宽再减左右 16dp）→ 118dp；
+        412dp 屏视口约 348dp → 139dp。
+        平板 / 桌面轨道更宽，但卡片仍按这个手机上限收住，一屏自然摆更多张。
+      - 上限由 BoundedWidthLinearLayout 按轨道自己的可用宽计算，不按屏幕宽度。
+    -->
+    <dimen name="episode_card_height">60dp</dimen>
+    <dimen name="episode_card_min_width">78dp</dimen>
+    <dimen name="episode_card_max_width">148dp</dimen>
+    <!-- 选集轨左右内边距：写在 RecyclerView 上，卡片自身不再加水平 margin。 -->
+    <dimen name="episode_rail_padding">16dp</dimen>
+    <dimen name="horizontal_fade_left">16dp</dimen>
+    <dimen name="horizontal_fade_right">22dp</dimen>
+    <!--
+      选集轨的负外边距：contentColumn 已有 16dp 水平内边距，轨道用它把自己撑回两沿，
+      首卡片左缘才和上方标题对齐（预览的 margin-inline: -16px）。
+      与 episode_rail_padding 取值相同、符号相反，两处必须同步改。
+    -->
+    <dimen name="episode_rail_negative_margin">-16dp</dimen>
+    <!-- 选集轨卡片间距：写在卡片自身，而不是 RecyclerView 的 itemDecoration。 -->
+    <dimen name="episode_card_gap">8dp</dimen>
+    <!-- 跳过时间弹窗的时间轴：轨道 10dp 高、5dp 圆角（预览 .track），下方标签小一号 -->
+    <dimen name="series_skip_track_height">10dp</dimen>
+    <dimen name="series_skip_track_radius">5dp</dimen>
+    <!-- 时间轴区块与上方说明的间距（预览 .timeline margin-top: 16px） -->
+    <!-- 时间轴与下方设置项之间的分组间距（预览 .timeline margin-bottom: 22px） -->
+    <!-- 单条设置项的上下内边距（预览 .set-row padding: 18px 0），让读数与操作各自成行 -->
+    <!--
+      跳过时间弹窗的手动调整按钮：无描边、无背景，热区必须靠 padding 撑住。
+      视觉位置用与 padding 等值的负 margin 拉回，否则文字会比正文和输入框右缩一个 padding。
+      两个值必须同步改（见 docs/design/patterns/button-alignment.md）。
+    -->
+    <!-- 跳过时间输入框：预览里 44dp 高、1dp outline 描边、9dp 圆角，单位后缀贴右内缘 -->
+    <dimen name="series_skip_field_height">48dp</dimen>
+    <dimen name="series_skip_field_radius">9dp</dimen>
+    <dimen name="series_skip_field_unit_inset">4dp</dimen>
+    <!-- 单列选集行：行高不随内容塌陷，集号列固定宽度保证纵向对齐 -->
+    <dimen name="episode_row_min_height">48dp</dimen>
+    <dimen name="episode_row_number_width">32dp</dimen>
+    <dimen name="episode_row_dot_size">6dp</dimen>
+    <!-- 详情资料表：字段名列固定宽度，让左右两列在所有行上对齐 -->
+    <dimen name="detail_fact_label_width">52dp</dimen>
+    <!-- 详情骨架：占位块的宽度沿用间距阶梯，保证与真实标题/资料行的宽度接近 -->
+    <dimen name="skeleton_title_width">180dp</dimen>
+    <dimen name="skeleton_line_width">220dp</dimen>
 
     <!-- 平板：主内容最大宽度，避免条目在大屏上被过度拉伸 -->
     <dimen name="content_max_width">960dp</dimen>

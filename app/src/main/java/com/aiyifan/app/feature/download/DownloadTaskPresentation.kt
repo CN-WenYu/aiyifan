@@ -13,6 +13,12 @@ import com.aiyifan.app.core.download.OfflineDownloadRepository
 internal val DownloadTask.inQueue: Boolean
     get() = download.state != Download.STATE_COMPLETED || metadata == null
 
+internal fun DownloadTask.completedLibraryDownload(): LibraryDownload? {
+    val record = metadata ?: return null
+    if (download.state != Download.STATE_COMPLETED) return null
+    return LibraryDownload(id, record.detail, record.episode, record.episodeOrder, bytesDownloaded)
+}
+
 internal fun OfflineDownloadRepository.episodeState(task: DownloadTask): LibraryEpisodeState = when {
     task.download.state == Download.STATE_COMPLETED -> LibraryEpisodeState.DOWNLOADED
     task.download.state == Download.STATE_REMOVING || task.download.state == Download.STATE_RESTARTING -> LibraryEpisodeState.REMOVING

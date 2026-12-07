@@ -12,28 +12,41 @@ import androidx.test.platform.view.inspector.WindowInspectorCompat
 internal fun clickDialogChoice(text: String, beforeClick: () -> Unit = {}) {
     val instrumentation = InstrumentationRegistry.getInstrumentation()
     val deadline = SystemClock.elapsedRealtime() + 5_000
-    var center: PointF? = null
-    while (center == null && SystemClock.elapsedRealtime() < deadline) {
+    var choice: TextView? = null
+    while (choice == null && SystemClock.elapsedRealtime() < deadline) {
         instrumentation.runOnMainSync {
             val matches = ArrayList<View>()
-            WindowInspectorCompat.getGlobalWindowViews().filter { it.hasWindowFocus() }.forEach {
-                it.findViewsWithText(matches, text, View.FIND_VIEWS_WITH_TEXT)
+            WindowInspectorCompat.getGlobalWindowViews().filter { it.hasWindowFocus() }.forEach { window ->
+                val panel = window.findViewById<View>(com.google.android.material.R.id.design_bottom_sheet)
+                if (panel != null && panel.translationY == 0f) {
+                    panel.findViewsWithText(matches, text, View.FIND_VIEWS_WITH_TEXT)
+                }
             }
-            val label = matches.filterIsInstance<TextView>().firstOrNull {
+            choice = matches.filterIsInstance<TextView>().firstOrNull {
                 it.text.toString() == text && it.isShown && it.width > 0
-            } ?: return@runOnMainSync
-            val origin = IntArray(2)
-            label.getLocationOnScreen(origin)
-            center = PointF(origin[0] + label.width / 2f, origin[1] + label.height / 2f)
+            }
         }
-        if (center == null) SystemClock.sleep(50)
+        if (choice == null) SystemClock.sleep(50)
     }
-    val point = center ?: throw AssertionError("Missing dialog choice: $text")
+    val label = choice ?: throw AssertionError("Missing dialog choice: $text")
     beforeClick()
+    lateinit var point: PointF
+    instrumentation.runOnMainSync {
+        val origin = IntArray(2)
+        label.getLocationOnScreen(origin)
+        point = PointF(origin[0] + label.width / 2f, origin[1] + label.height / 2f)
+    }
     val down = SystemClock.uptimeMillis()
     for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
         val event = MotionEvent.obtain(down, SystemClock.uptimeMillis(), action, point.x, point.y, 0)
         event.source = InputDevice.SOURCE_TOUCHSCREEN
         try { instrumentation.sendPointerSync(event) } finally { event.recycle() }
     }
+    val closeDeadline = SystemClock.elapsedRealtime() + 5_000
+    var closed = false
+    while (!closed && SystemClock.elapsedRealtime() < closeDeadline) {
+        instrumentation.runOnMainSync { closed = !label.isAttachedToWindow }
+        if (!closed) SystemClock.sleep(50)
+    }
+    check(closed) { "Dialog stayed open after tapping: $text" }
 }

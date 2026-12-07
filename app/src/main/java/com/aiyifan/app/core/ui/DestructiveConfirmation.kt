@@ -13,7 +13,7 @@ internal fun AppCompatActivity.showDestructiveConfirmation(
     @StringRes action: Int,
     onConfirm: () -> Unit,
 ) {
-    val dialog = createAppBottomSheet()
+    val dialog = AppBottomSheetDialog(this)
     val binding = DialogDestructiveConfirmationBinding.inflate(LayoutInflater.from(dialog.context))
     binding.title.setText(title)
     ViewCompat.setAccessibilityHeading(binding.title, true)
@@ -22,9 +22,6 @@ internal fun AppCompatActivity.showDestructiveConfirmation(
 
     dialog.setAppSheetContent(binding.root)
     binding.cancelButton.setOnClickListener { dialog.dismiss() }
-    binding.confirmButton.setOnClickListener {
-        dialog.dismiss()
-        onConfirm()
-    }
+    binding.confirmButton.setOnClickListener { dialog.dismissAfter(onConfirm) }
     dialog.show()
 }

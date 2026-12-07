@@ -1,0 +1,9 @@
+# 弹窗与操作栏统一
+
+[设计入口](../../DESIGN.md) · [验收记录](../validation/ui-consistency.md)
+
+| 编号 | 用户要求与验收条件 | 当前状态 | 代码位置 | 验收证据 |
+| --- | --- | --- | --- | --- |
+| #1 | 底部和居中弹窗各有共享容器。打开选集、下载选择或删除确认时，底部容器背景延伸到屏幕底边，操作内容避开系统导航栏。底部弹窗统一上滑进场、下滑退场，点外部、返回或下拖可关闭。居中确认和进度提示沿用同一居中窗口样式。 | 已修 | `core/ui/AppBottomSheetDialog.kt`、`core/ui/AppAlertDialog.kt` | 手机和平板的浅色、深色截图，见[验收记录](../validation/ui-consistency.md#2026-12-07-验证) |
+| #2 | 设计文档明确主题、间距、对齐、热区和弹窗容器的复用方式，项目规则可直接找到规范和官方依据。 | 已验收 | `DESIGN.md`、`AGENTS.md` | 文档链接、颜色资源和 DESIGN.md CLI 检查通过 |
+| #3 | 排查导航栏、工具栏和操作组。下载库、下载合集和任务页的「编辑／完成」以文字可见边缘对齐各自正文，同组操作紧凑，独立组之间留出更大的间距。普通和编辑态的触控、阅读顺序和可用宽度均可复验。 | 已修 | `fragment_download_library.xml`、`activity_download_collection.xml`、`activity_downloads.xml`、`download_edit_actions.xml`、`HarmonyOS/entry/src/main/ets/pages/` | 下载三页的设备截图已留存。HarmonyOS 设备验收待补 |

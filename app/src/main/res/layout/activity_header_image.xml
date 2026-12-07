@@ -51,6 +51,7 @@
             android:id="@+id/header_image_close"
             android:layout_width="@dimen/dp_48"
             android:layout_height="@dimen/dp_48"
+            android:layout_marginStart="@dimen/dp_8"
             android:background="@drawable/bg_mine_header_control"
             android:contentDescription="@string/mine_close_image"
             android:src="@drawable/ic_close" />

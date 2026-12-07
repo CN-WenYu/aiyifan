@@ -790,6 +790,28 @@ class VideoPlaybackControllerTest {
     }
 
     @Test
+    fun `selecting the ended episode replays the loaded source with the current intro preference`() = runBlocking {
+        val episode = sampleEpisode(key = "episode-final")
+        val detail = sampleDetail(episodes = listOf(episode))
+        val engine = FakePlaybackEngine(duration = 100_000L)
+        var customTimes = SeriesSkipTimes()
+        val controller = VideoPlaybackController(
+            engine, FakeCatalogRepository(), FakePlaybackSession(),
+            skipIntro = { true },
+            seriesSkipTimes = { customTimes },
+        )
+        controller.prepare(detail, episode, shouldPlay = false)
+        engine.currentPosition = engine.duration
+        engine.hasEnded = true
+        customTimes = SeriesSkipTimes(introSeconds = 4L)
+
+        assertEquals(EpisodeSwitchResult.Switched(episode), controller.loadEpisode(detail, episode))
+        assertEquals(4_000L, engine.currentPosition)
+        assertTrue(engine.playWhenReady)
+        assertEquals(1, engine.setMediaCalls)
+    }
+
+    @Test
     fun `failed automatic advance keeps the episode and does not repeatedly resolve`() = runBlocking {
         val first = sampleEpisode(key = "first")
         val second = sampleEpisode(key = "second")

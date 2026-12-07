@@ -30,7 +30,7 @@
             android:textStyle="bold" />
     </LinearLayout>
 
-    <com.google.android.material.tabs.TabLayout
+    <com.aiyifan.app.core.ui.FadingTabLayout
         android:id="@+id/animeScheduleDays"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
@@ -43,7 +43,7 @@
 
     <include
         android:id="@+id/animeBrowseStatus"
-        layout="@layout/item_anime_load_state" />
+        layout="@layout/view_content_status" />
 
     <androidx.recyclerview.widget.RecyclerView
         android:id="@+id/animeBrowseList"

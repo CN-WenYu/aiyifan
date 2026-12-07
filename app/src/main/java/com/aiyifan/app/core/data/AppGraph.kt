@@ -76,6 +76,7 @@ object AppGraph {
             fetcher = UrlConnectionHttpFetcher(),
             favoriteStore = favorites,
             historyStore = SqliteWatchHistoryStore(applicationContext),
+            channelNavigationRepository = channelNavigationRepository,
             historyDispatcher = Executors.newSingleThreadExecutor { task ->
                 Thread(task, "watch-history")
             }.asCoroutineDispatcher(),

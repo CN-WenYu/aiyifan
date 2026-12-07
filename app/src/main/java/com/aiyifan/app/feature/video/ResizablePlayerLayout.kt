@@ -38,6 +38,12 @@ class ResizablePlayerLayout @JvmOverloads constructor(
         isStylusScaleEnabled = false
     }
 
+    init {
+        // 布局里写的 android:clipToOutline 是 API 31 才加入的 XML 属性，minSdk 24 上会被忽略。
+        // 编程方式的 setClipToOutline() 从 API 21 就有，圆角播放器才不会露出直角的视频层。
+        clipToOutline = true
+    }
+
     fun configureResize(
         handle: View,
         resizeWidth: (Int) -> Int,

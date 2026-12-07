@@ -96,7 +96,10 @@ class ShortDramaDeviceTest {
                 }
                 assertTrue(detail.episodes.size > 1)
                 instrumentation.runOnMainSync {
-                    player!!.findViewById<ImageButton>(R.id.playerNextEpisodeButton).performClick()
+                    player!!.findViewById<View>(R.id.fullScreenButton).performClick()
+                    val next = player!!.findViewById<ImageButton>(R.id.playerNextEpisodeButton)
+                    assertTrue(next.isShown)
+                    next.performClick()
                 }
                 await { mainValue {
                     val controller = AppGraph.videoPlaybackController

@@ -3,37 +3,37 @@
 
     <LinearLayout android:id="@+id/pageContent" android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical">
 
-        <LinearLayout android:id="@+id/playerTopBar" android:layout_width="match_parent" android:layout_height="@dimen/dp_56" android:background="@color/page_bg" android:gravity="center_vertical" android:orientation="horizontal">
-
-            <ImageButton android:id="@+id/backButton" android:layout_width="@dimen/dp_56" android:layout_height="match_parent" android:background="@android:color/transparent" android:contentDescription="@string/hardcoded_text_001" android:gravity="center" android:padding="@dimen/dp_16" android:src="@drawable/ic_back" />
-
-            <LinearLayout android:layout_width="@dimen/dp_0" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
-
-                <TextView android:id="@+id/videoTitle" android:layout_width="match_parent" android:layout_height="wrap_content" android:ellipsize="end" android:maxLines="1" android:textColor="@color/text_primary" android:textSize="@dimen/sp_16" />
-
-                <TextView android:id="@+id/player_episode_total" android:layout_width="match_parent" android:layout_height="wrap_content" android:textColor="@color/text_secondary" android:textSize="@dimen/sp_12" android:visibility="gone" />
-            </LinearLayout>
-
-            <ImageButton android:id="@+id/floatingWindowButton" android:layout_width="@dimen/dp_48" android:layout_height="@dimen/dp_48" android:background="@android:color/transparent" android:contentDescription="@string/hardcoded_text_022" android:padding="@dimen/dp_12" android:src="@drawable/ic_picture_in_picture" app:tint="@color/text_primary" />
-
-            <ImageButton android:id="@+id/fullScreenButton" android:layout_width="@dimen/dp_48" android:layout_height="@dimen/dp_48" android:background="@android:color/transparent" android:contentDescription="@string/hardcoded_text_023" android:padding="@dimen/dp_12" android:src="@drawable/ic_fullscreen" app:tint="@color/text_primary" />
-        </LinearLayout>
-
         <FrameLayout android:id="@+id/playerContainer" android:layout_width="match_parent" android:layout_height="@dimen/dp_211" android:background="@drawable/bg_player">
 
-            <androidx.media3.ui.PlayerView android:id="@+id/playerView" android:layout_width="match_parent" android:layout_height="match_parent" app:show_buffering="when_playing" app:use_controller="true" app:controller_layout_id="@layout/view_video_controls" />
+            <androidx.media3.ui.PlayerView android:id="@+id/playerView" android:layout_width="match_parent" android:layout_height="match_parent" app:show_buffering="when_playing" app:use_controller="true" app:controller_layout_id="@layout/view_video_controls" app:play_icon="@drawable/ic_play" app:pause_icon="@drawable/ic_pause" />
 
             <FrameLayout android:id="@+id/fullScreenLockOverlay" android:layout_width="match_parent" android:layout_height="match_parent" android:background="@android:color/transparent" android:clickable="true" android:focusable="true" android:contentDescription="@string/player_locked_hint" android:visibility="gone">
                 <ImageButton android:id="@+id/fullScreenUnlockButton" android:layout_width="@dimen/dp_64" android:layout_height="@dimen/dp_64" android:layout_gravity="center" android:background="@drawable/bg_floating_control" android:contentDescription="@string/player_unlock_screen" android:padding="@dimen/dp_16" android:src="@drawable/ic_lock_open" android:visibility="gone" app:tint="@android:color/white" />
             </FrameLayout>
 
-            <LinearLayout android:id="@+id/fullScreenTitleBar" android:layout_width="match_parent" android:layout_height="@dimen/dp_48" android:layout_gravity="top" android:background="#99000000" android:gravity="center_vertical" android:orientation="horizontal" android:visibility="gone">
+            <LinearLayout android:id="@+id/playerTopBar" android:layout_width="match_parent" android:layout_height="@dimen/dp_48" android:layout_gravity="top" android:background="@drawable/bg_player_top_fade" android:visibility="gone" android:gravity="center_vertical" android:orientation="horizontal">
+
+                <ImageButton android:id="@+id/backButton" android:layout_width="@dimen/dp_48" android:layout_height="match_parent" android:background="@android:color/transparent" android:contentDescription="@string/hardcoded_text_001" android:gravity="center" android:padding="@dimen/dp_12" android:src="@drawable/ic_back" app:tint="@android:color/white" />
+
+                <Space android:layout_width="0dp" android:layout_height="1dp" android:layout_weight="1" />
+
+                <ImageButton android:id="@+id/floatingWindowButton" android:layout_width="@dimen/dp_48" android:layout_height="@dimen/dp_48" android:background="@android:color/transparent" android:contentDescription="@string/hardcoded_text_022" android:padding="@dimen/dp_12" android:src="@drawable/ic_picture_in_picture" app:tint="@android:color/white" />
+
+                <ImageButton android:id="@+id/portraitPlayerMenuButton"
+                    android:layout_width="@dimen/dp_48" android:layout_height="@dimen/dp_48"
+                    android:layout_marginStart="@dimen/dp_8"
+                    android:background="?attr/selectableItemBackgroundBorderless" android:contentDescription="@string/player_menu"
+                    android:padding="@dimen/dp_12" android:src="@drawable/ic_more_vert" app:tint="@android:color/white" />
+            </LinearLayout>
+
+            <LinearLayout android:id="@+id/fullScreenTitleBar" android:layout_width="match_parent" android:layout_height="@dimen/dp_48" android:layout_gravity="top" android:background="@drawable/bg_player_top_fade" android:gravity="center_vertical" android:orientation="horizontal" android:visibility="gone">
 
                 <ImageButton android:id="@+id/fullScreenBackButton" android:layout_width="@dimen/dp_48" android:layout_height="match_parent" android:background="@android:color/transparent" android:contentDescription="@string/hardcoded_text_001" android:padding="@dimen/dp_12" android:src="@drawable/ic_back" app:tint="@android:color/white" />
 
                 <TextView android:id="@+id/fullScreenVideoTitle" android:layout_width="@dimen/dp_0" android:layout_height="wrap_content" android:layout_marginEnd="@dimen/dp_16" android:layout_weight="1" android:ellipsize="end" android:maxLines="1" android:textColor="@android:color/white" android:textSize="@dimen/sp_16" />
 
                 <ImageButton android:id="@+id/fullScreenLockButton" android:layout_width="@dimen/dp_48" android:layout_height="match_parent" android:background="@android:color/transparent" android:contentDescription="@string/player_lock_screen" android:padding="@dimen/dp_12" android:src="@drawable/ic_lock" app:tint="@android:color/white" />
+                <ImageButton android:id="@+id/fullScreenMenuButton" android:layout_width="@dimen/dp_48" android:layout_height="match_parent" android:layout_marginStart="@dimen/dp_8" android:background="?attr/selectableItemBackgroundBorderless" android:contentDescription="@string/player_menu" android:padding="@dimen/dp_12" android:src="@drawable/ic_more_vert" app:tint="@android:color/white" />
             </LinearLayout>
 
 
@@ -49,76 +49,186 @@
             <TextView android:id="@+id/nextEpisodeHint"
                 android:layout_width="wrap_content" android:layout_height="wrap_content"
                 android:layout_gravity="top|center_horizontal" android:layout_marginTop="50dp"
-                android:accessibilityLiveRegion="polite" android:background="@drawable/bg_floating_control"
-                android:paddingHorizontal="8dp" android:paddingVertical="4dp"
+                android:accessibilityLiveRegion="polite" android:background="@drawable/bg_player_feedback"
+                android:paddingHorizontal="@dimen/dp_12" android:paddingVertical="4dp"
                 android:text="@string/player_next_episode_hint" android:textColor="@android:color/white"
                 android:textSize="12sp" android:visibility="gone" />
+            <TextView android:id="@+id/playerGestureFeedback" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_gravity="center_horizontal|top" android:layout_marginTop="@dimen/dp_52" android:importantForAccessibility="no" android:background="@drawable/bg_player_feedback" android:paddingHorizontal="@dimen/dp_12" android:paddingVertical="@dimen/dp_4" android:textColor="@android:color/white" android:textSize="@dimen/sp_12" android:visibility="gone" />
         </FrameLayout>
 
-        <ScrollView android:id="@+id/contentScroll" android:layout_width="match_parent" android:layout_height="@dimen/dp_0" android:layout_weight="1">
+        <FrameLayout
+            android:id="@+id/detailBody"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1">
 
-            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:padding="@dimen/dp_14">
+            <include android:id="@+id/detailSkeleton" layout="@layout/view_video_detail_skeleton" />
 
-                <TextView android:id="@+id/title" android:layout_width="match_parent" android:layout_height="wrap_content" android:textColor="@color/text_primary" android:textSize="@dimen/sp_20" android:textStyle="bold" />
+            <LinearLayout
+                android:id="@+id/detailError"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_gravity="center"
+                android:gravity="center"
+                android:orientation="vertical"
+                android:paddingHorizontal="@dimen/dp_16"
+                android:visibility="gone">
 
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/anime_playback_source"
-                    style="@style/Widget.MaterialComponents.Button.TextButton"
+                <TextView
+                    android:id="@+id/detailErrorMessage"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="@dimen/dp_8"
-                    android:ellipsize="end"
-                    android:gravity="start|center_vertical"
-                    android:minHeight="48dp"
-                    android:maxLines="1"
-                    android:text="@string/anime_source_picker"
-                    android:textAllCaps="false"
+                    android:accessibilityLiveRegion="polite"
+                    android:gravity="center"
+                    android:text="@string/video_detail_load_failed"
                     android:textColor="@color/text_primary"
-                    android:visibility="gone"
-                    app:backgroundTint="@color/field_bg"
-                    app:cornerRadius="12dp"
-                    app:icon="@drawable/ic_swap_horiz"
-                    app:iconGravity="end"
-                    app:iconTint="@color/text_primary" />
+                    android:textSize="@dimen/sp_16" />
 
-                <TextView android:id="@+id/meta" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="@dimen/dp_8" android:textColor="@color/text_secondary" android:textSize="@dimen/sp_13" />
-
-                <TextView android:id="@+id/credits" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="@dimen/dp_12" android:textColor="@color/text_secondary" android:textSize="@dimen/sp_14" />
-
-                <com.aiyifan.app.feature.video.ExpandableSynopsisView android:id="@+id/intro" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="@dimen/dp_4" />
-
-                <LinearLayout android:layout_width="match_parent" android:layout_height="@dimen/dp_48" android:layout_marginTop="@dimen/dp_12" android:gravity="center_vertical" android:orientation="horizontal">
-
-                    <Button android:id="@+id/favoriteButton" android:layout_width="@dimen/dp_0" android:layout_height="@dimen/dp_44" android:layout_weight="1" android:background="@drawable/bg_button_outline" android:gravity="center" android:includeFontPadding="false" android:text="@string/hardcoded_text_025" android:textColor="@color/text_primary" />
-
-                    <Button android:id="@+id/shareButton" android:layout_width="@dimen/dp_0" android:layout_height="@dimen/dp_44" android:layout_marginStart="@dimen/dp_10" android:layout_weight="1" android:background="@drawable/bg_button_outline" android:gravity="center" android:includeFontPadding="false" android:text="@string/hardcoded_text_026" android:textColor="@color/text_primary" />
-                    <Button android:id="@+id/downloadButton" android:layout_width="0dp" android:layout_height="44dp" android:layout_marginStart="10dp" android:layout_weight="1" android:background="@drawable/bg_button_outline" android:gravity="center" android:includeFontPadding="false" android:text="@string/download_action" android:textColor="@color/text_primary" />
-                </LinearLayout>
-
-                <androidx.appcompat.widget.SwitchCompat android:id="@+id/autoSkipIntroOutroSwitch" android:layout_width="match_parent" android:layout_height="@dimen/dp_48" android:layout_marginTop="@dimen/dp_4" android:gravity="center_vertical" android:text="@string/auto_skip_intro_outro" android:textColor="@color/text_primary" android:textSize="@dimen/sp_14" />
-
-                <com.google.android.material.button.MaterialButton android:id="@+id/seriesSkipSettingsButton"
-                    style="@style/Widget.MaterialComponents.Button.TextButton"
-                    android:layout_width="wrap_content" android:layout_height="wrap_content"
-                    android:minHeight="48dp" android:text="@string/series_skip_title"
-                    android:textColor="@color/accent" android:visibility="gone" />
-
-                <TextView android:layout_width="match_parent" android:layout_height="@dimen/dp_40" android:gravity="center_vertical" android:text="@string/hardcoded_text_027" android:textColor="@color/text_primary" android:textSize="@dimen/sp_16" android:textStyle="bold" />
-
-                <androidx.recyclerview.widget.RecyclerView android:id="@+id/episodeRecycler" android:layout_width="match_parent" android:layout_height="wrap_content" android:nestedScrollingEnabled="false" android:overScrollMode="never" />
-
-                <TextView android:id="@+id/relatedTitle" android:layout_width="match_parent" android:layout_height="@dimen/dp_40" android:layout_marginTop="@dimen/dp_10" android:gravity="center_vertical" android:text="@string/hardcoded_text_028" android:textColor="@color/text_primary" android:textSize="@dimen/sp_16" android:textStyle="bold" />
-
-                <androidx.recyclerview.widget.RecyclerView android:id="@+id/relatedRecycler" android:layout_width="match_parent" android:layout_height="wrap_content" android:nestedScrollingEnabled="false" />
-
-                <TextView android:id="@+id/commentTitle" android:layout_width="match_parent" android:layout_height="@dimen/dp_40" android:layout_marginTop="@dimen/dp_10" android:gravity="center_vertical" android:text="@string/hardcoded_text_029" android:textColor="@color/text_primary" android:textSize="@dimen/sp_16" android:textStyle="bold" />
-
-                <androidx.recyclerview.widget.RecyclerView android:id="@+id/commentRecycler" android:layout_width="match_parent" android:layout_height="wrap_content" android:nestedScrollingEnabled="false" />
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/detailRecoveryButton"
+                    style="@style/Widget.MaterialComponents.Button.OutlinedButton"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="@dimen/dp_8"
+                    android:minHeight="@dimen/dp_48"
+                    android:text="@string/navigation_retry"
+                    android:textColor="@color/accent_text"
+                    app:strokeColor="@color/outline" />
             </LinearLayout>
-        </ScrollView>
+
+            <ScrollView android:id="@+id/contentScroll" android:layout_width="match_parent" android:layout_height="match_parent" android:visibility="gone">
+
+                <LinearLayout android:id="@+id/contentColumn" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_gravity="center_horizontal" android:clipToPadding="false" android:orientation="vertical" android:paddingHorizontal="@dimen/dp_16" android:paddingTop="@dimen/dp_14" android:paddingBottom="@dimen/dp_24">
+
+                    <TextView android:id="@+id/title" android:layout_width="match_parent" android:layout_height="wrap_content" android:lineSpacingExtra="@dimen/dp_2" android:textColor="@color/text_primary" android:textSize="@dimen/sp_20" android:textStyle="bold" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/anime_playback_source"
+                        style="@style/Widget.MaterialComponents.Button.TextButton"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/dp_8"
+                        android:ellipsize="end"
+                        android:gravity="start|center_vertical"
+                        android:minHeight="48dp"
+                        android:maxLines="1"
+                        android:text="@string/anime_source_picker"
+                        android:textAllCaps="false"
+                        android:textColor="@color/text_primary"
+                        android:visibility="gone"
+                        app:backgroundTint="@color/field_bg"
+                        app:cornerRadius="12dp"
+                        app:icon="@drawable/ic_swap_horiz"
+                        app:iconGravity="end"
+                        app:iconTint="@color/text_primary" />
+
+                    <TextView android:id="@+id/meta" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="@dimen/dp_6" android:textColor="@color/text_secondary" android:textSize="@dimen/sp_12" />
+
+                    <!-- 题材标签：由 cidMapper 解析，代码逐枚 inflate -->
+                    <LinearLayout android:id="@+id/detailTags" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="@dimen/dp_8" android:orientation="horizontal" android:visibility="gone" />
+
+                    <TextView android:id="@+id/credits" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="@dimen/dp_6" android:textColor="@color/text_secondary" android:textSize="@dimen/sp_13" />
+
+                    <com.aiyifan.app.feature.video.ExpandableSynopsisView android:id="@+id/intro" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="@dimen/dp_8" />
+
+                    <!-- 资料表：地区 / 语言 / 评分 / 集数 / 播放 / 更新 等，缺字段不渲染 -->
+                    <LinearLayout android:id="@+id/detailFacts" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="@dimen/dp_12" android:orientation="vertical" android:visibility="gone" />
+
+                    <LinearLayout android:layout_width="match_parent" android:layout_height="@dimen/dp_44" android:layout_marginTop="@dimen/dp_16" android:gravity="center_vertical" android:orientation="horizontal">
+
+                        <!--
+                          三个动作按钮：图标 + 文字。样式统一走 EpisodeActionButton：
+                          MaterialButton 的 TextButton 家族会把 iconSize 归零，图标就渲染不出来，
+                          所以从 Button 基底重开一条只有我们需要的属性的 style（见 styles.xml）。
+                          收藏 / 分享：chip 底 + outline 描边；下载：品牌橙填充，唯一的强调动作。
+                        -->
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/favoriteButton"
+                            style="@style/EpisodeActionButton"
+                            android:layout_width="@dimen/dp_0" android:layout_height="@dimen/dp_48"
+                            android:layout_weight="1" android:text="@string/hardcoded_text_025"
+                            android:textColor="@color/text_primary" app:icon="@drawable/ic_heart"
+                            app:iconTint="@color/text_primary" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/shareButton"
+                            style="@style/EpisodeActionButton"
+                            android:layout_width="@dimen/dp_0" android:layout_height="@dimen/dp_48"
+                            android:layout_marginStart="@dimen/dp_8" android:layout_weight="1"
+                            android:text="@string/hardcoded_text_026" android:textColor="@color/text_primary"
+                            app:icon="@drawable/ic_share" app:iconTint="@color/text_primary" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/downloadButton"
+                            style="@style/EpisodeActionButton.Primary"
+                            android:layout_width="@dimen/dp_0" android:layout_height="@dimen/dp_48"
+                            android:layout_marginStart="@dimen/dp_8" android:layout_weight="1"
+                            android:text="@string/download_action" android:textColor="@color/download_primary_label"
+                            app:icon="@drawable/ic_download" app:iconTint="@color/download_primary_label" />
+                    </LinearLayout>
+
+                    <View android:layout_width="match_parent" android:layout_height="@dimen/dp_1" android:layout_marginTop="@dimen/dp_16" android:background="@color/outline" />
+
+                    <!--
+                      选集标题行：左侧标题，右侧是选集自己的状态（已下载 N/M）。
+                      更新进度已经在标题下的概览行出现过，这里不重复。
+                      右侧整行可点，打开全部集数弹窗；集数很多时横向轨要滑很久，
+                      需要一个能一次看全的出口。
+                    -->
+                    <LinearLayout android:layout_width="match_parent" android:layout_height="@dimen/dp_48"
+                        android:gravity="center_vertical" android:orientation="horizontal">
+
+                        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                            android:text="@string/hardcoded_text_027" android:textColor="@color/text_primary"
+                            android:textSize="@dimen/sp_16" android:textStyle="bold" />
+
+                        <LinearLayout android:id="@+id/episodeAllButton" android:layout_width="@dimen/dp_0"
+                            android:layout_height="match_parent" android:layout_weight="1"
+                            android:background="?attr/selectableItemBackground" android:clickable="true"
+                            android:focusable="true" android:gravity="center_vertical|end" android:orientation="horizontal">
+
+                            <TextView android:id="@+id/episodeDownloadSummary"
+                                android:layout_width="wrap_content" android:layout_height="wrap_content"
+                                android:fontFeatureSettings="tnum" android:textColor="@color/text_secondary"
+                                android:textSize="@dimen/sp_12" />
+
+                            <ImageView android:layout_width="@dimen/dp_16" android:layout_height="@dimen/dp_16"
+                                android:layout_marginStart="@dimen/dp_2" android:contentDescription="@null"
+                                android:importantForAccessibility="no" android:src="@drawable/ic_chevron_right"
+                                app:tint="@color/text_secondary" />
+                        </LinearLayout>
+                    </LinearLayout>
+
+                    <!--
+                      选集轨：横向滚动，卡片宽度随内容自适应。
+                      放在 ScrollView 里，高度固定（卡片高度），不参与纵向回收。
+
+                      外层 FrameLayout 用负 16dp 外边距把自己撑回内容列两沿：contentColumn 自身有
+                      16dp 水平内边距，不抵消的话首卡片会比上方标题多缩进 16dp（预览的 margin-inline: -16px）。
+                    -->
+                    <FrameLayout android:layout_width="match_parent" android:layout_height="@dimen/episode_card_height"
+                        android:layout_marginHorizontal="@dimen/episode_rail_negative_margin">
+
+                        <com.aiyifan.app.core.ui.FadingHorizontalRecyclerView android:id="@+id/episodeRecycler"
+                            android:layout_width="match_parent" android:layout_height="match_parent"
+                            android:clipToPadding="false" android:orientation="horizontal"
+                            android:overScrollMode="never" />
+
+                    </FrameLayout>
+
+                    <TextView android:id="@+id/relatedTitle" android:layout_width="match_parent" android:layout_height="@dimen/dp_48" android:layout_marginTop="@dimen/dp_16" android:gravity="center_vertical" android:text="@string/hardcoded_text_028" android:textColor="@color/text_primary" android:textSize="@dimen/sp_16" android:textStyle="bold" />
+
+                    <androidx.recyclerview.widget.RecyclerView android:id="@+id/relatedRecycler" android:layout_width="match_parent" android:layout_height="wrap_content" android:nestedScrollingEnabled="false" />
+
+                    <TextView android:id="@+id/commentTitle" android:layout_width="match_parent" android:layout_height="@dimen/dp_48" android:layout_marginTop="@dimen/dp_16" android:gravity="center_vertical" android:text="@string/hardcoded_text_029" android:textColor="@color/text_primary" android:textSize="@dimen/sp_16" android:textStyle="bold" />
+
+                    <androidx.recyclerview.widget.RecyclerView android:id="@+id/commentRecycler" android:layout_width="match_parent" android:layout_height="wrap_content" android:nestedScrollingEnabled="false" />
+                </LinearLayout>
+            </ScrollView>
+        </FrameLayout>
     </LinearLayout>
 
-    <com.aiyifan.app.feature.video.ResizablePlayerLayout android:id="@+id/inAppMiniPlayer" android:layout_width="@dimen/dp_240" android:layout_height="@dimen/dp_135" android:layout_gravity="bottom|end" android:layout_margin="@dimen/dp_16" android:background="@drawable/bg_floating_player" android:clipToOutline="true" android:visibility="gone">
+    <com.aiyifan.app.feature.video.ResizablePlayerLayout android:id="@+id/inAppMiniPlayer" android:layout_width="@dimen/dp_240" android:layout_height="@dimen/dp_135" android:layout_gravity="bottom|end" android:layout_margin="@dimen/dp_16" android:background="@drawable/bg_floating_player" android:visibility="gone">
 
         <androidx.media3.ui.PlayerView android:id="@+id/inAppMiniPlayerView" android:layout_width="match_parent" android:layout_height="match_parent" app:show_buffering="when_playing" app:use_controller="false" />
 
@@ -143,5 +253,5 @@
             android:textSize="12sp" android:visibility="gone" />
     </com.aiyifan.app.feature.video.ResizablePlayerLayout>
 
-    <TextView android:id="@+id/playerGestureFeedback" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_gravity="center" android:background="@drawable/bg_floating_control" android:paddingHorizontal="@dimen/dp_16" android:paddingVertical="@dimen/dp_12" android:textColor="@android:color/white" android:textSize="@dimen/sp_16" android:visibility="gone" />
+
 </FrameLayout>

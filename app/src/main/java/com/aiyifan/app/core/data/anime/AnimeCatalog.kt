@@ -51,6 +51,12 @@ internal class AnimeCatalog(
         return episode.copy(mediaUrl = url)
     }
 
+    /** Download has no retry UI of its own, so the URL must be a direct file before enqueueing. */
+    suspend fun resolveDownload(detail: VideoDetail, episode: Episode): Episode {
+        val resolved = resolvePlayback(detail, episode)
+        return resolved.copy(mediaUrl = requireDownloadableStream(resolved.mediaUrl))
+    }
+
     override suspend fun sites(): List<AnimePlaybackSite> =
         (online ?: throw AnimeConfigMissing()).playbackSites()
 

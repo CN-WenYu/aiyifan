@@ -63,6 +63,7 @@ class MineFragment : Fragment() {
         )
         slideshow = HeaderSlideshow(
             count = images.size,
+            initialIndex = localIndices.random(),
             initialPaused = savedInstanceState?.getBoolean("header_paused") ?: false,
             initialPool = if (availability.useRemote) images.indices.toList() else localIndices,
             restored = savedInstanceState?.getBundle("header_order")?.restoreHeaderOrder(),

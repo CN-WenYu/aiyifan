@@ -22,6 +22,8 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.aiyifan.app.BuildConfig
 import com.aiyifan.app.R
+import com.aiyifan.app.core.ui.renderContentStatus
+import com.aiyifan.app.core.ui.ContentStatusKind
 import com.aiyifan.app.core.data.AppGraph
 import com.aiyifan.app.core.data.anime.AnimeConfigMissing
 import com.aiyifan.app.core.data.anime.AnimeSourceKey
@@ -56,7 +58,6 @@ class SearchActivity : AppCompatActivity() {
     private var resultDetailsLoader: SearchResultDetailsLoader? = null
     private var searchRequestVersion = 0L
     private var historyExpanded = false
-    private var lastSearchKeyword = ""
     private var sourceId = BANGUMI_SOURCE_ID
     private var sourceName = ""
 
@@ -138,9 +139,6 @@ class SearchActivity : AppCompatActivity() {
     private fun setupInteractions() {
         binding.backButton.setOnClickListener { finish() }
         binding.searchButton.setOnClickListener { executeSearch() }
-        binding.searchStatus.setOnClickListener {
-            if (binding.searchStatus.isClickable && lastSearchKeyword.isNotBlank()) executeSearch()
-        }
         binding.searchEdit.setOnEditorActionListener { _, actionId, _ ->
             if (actionId == EditorInfo.IME_ACTION_SEARCH) {
                 executeSearch()
@@ -208,7 +206,6 @@ class SearchActivity : AppCompatActivity() {
         clearResultDetails()
         val requestVersion = ++searchRequestVersion
         val selectedSource = sourceId
-        lastSearchKeyword = keyword
         binding.initialScroll.isVisible = false
         binding.suggestionRecycler.isVisible = false
         renderSearchState(SearchPageState.Loading)
@@ -227,17 +224,29 @@ class SearchActivity : AppCompatActivity() {
                 .onFailure { error ->
                     if (error is CancellationException) throw error
                     if (requestVersion == searchRequestVersion) {
-                        renderSearchState(SearchPageState.Failure)
-                        if (error is AnimeConfigMissing) binding.searchStatus.setText(R.string.anime_source_missing)
+                        renderSearchState(
+                            SearchPageState.Failure,
+                            failure = if (error is AnimeConfigMissing) R.string.anime_source_missing else R.string.search_results_failed,
+                        )
                     }
                 }
         }
     }
 
-    private fun renderSearchState(state: SearchPageState, results: List<VideoSummary> = emptyList()) {
+    private fun renderSearchState(
+        state: SearchPageState,
+        results: List<VideoSummary> = emptyList(),
+        failure: Int = R.string.search_results_failed,
+    ) {
+        val loading = state == SearchPageState.Loading
+        if (loading && binding.searchSkeleton.childCount == 0) {
+            val posterHeight = resources.getDimensionPixelSize(R.dimen.dp_187)
+            repeat(resources.displayMetrics.heightPixels / posterHeight + 1) {
+                layoutInflater.inflate(R.layout.item_search_result_skeleton, binding.searchSkeleton)
+            }
+        }
         binding.resultsContainer.isVisible = state.showResults
-        binding.searchStatus.isVisible = state.showMessage
-        binding.searchStatus.isClickable = state.showRetry
+        binding.searchSkeleton.isVisible = loading
         binding.resultRecycler.isVisible = state != SearchPageState.Loading
         resultAdapter.submitList(results)
         if (state == SearchPageState.Success) {
@@ -246,12 +255,21 @@ class SearchActivity : AppCompatActivity() {
                 recycler.post { loadVisibleResultDetails() }
             }
         }
-        binding.searchStatus.text = when (state) {
-            SearchPageState.Loading -> "正在搜索..."
-            SearchPageState.Success -> ""
-            SearchPageState.Empty -> if (anime) getString(R.string.anime_search_empty) else "没有找到相关视频"
-            SearchPageState.Failure -> "搜索失败，点击重试"
+        val message = when (state) {
+            SearchPageState.Loading, SearchPageState.Success -> null
+            SearchPageState.Empty -> if (anime) R.string.anime_search_empty else R.string.search_results_empty
+            SearchPageState.Failure -> failure
         }
+        binding.searchStatus.renderContentStatus(
+            message,
+            kind = when (state) {
+                SearchPageState.Empty -> ContentStatusKind.EMPTY
+                SearchPageState.Failure -> ContentStatusKind.ERROR
+                else -> null
+            },
+            detectOffline = failure != R.string.anime_source_missing,
+            onAction = if (state.showRetry) ({ executeSearch() }) else null,
+        )
     }
 
     private fun loadVisibleResultDetails() {

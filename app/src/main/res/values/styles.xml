@@ -1,5 +1,23 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <style name="Widget.Aiyifan.ContentStatusAction" parent="Widget.MaterialComponents.Button.UnelevatedButton">
+        <item name="android:minWidth">@dimen/dp_96</item>
+        <item name="android:minHeight">@dimen/dp_48</item>
+        <item name="android:insetTop">0dp</item>
+        <item name="android:insetBottom">0dp</item>
+        <item name="android:paddingStart">@dimen/dp_16</item>
+        <item name="android:paddingEnd">@dimen/dp_16</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="android:textColor">@color/download_primary_ink</item>
+        <item name="android:textSize">@dimen/sp_14</item>
+        <item name="android:textStyle">bold</item>
+        <item name="backgroundTint">@color/accent</item>
+        <item name="cornerRadius">@dimen/dp_24</item>
+        <item name="iconGravity">textStart</item>
+        <item name="iconPadding">@dimen/dp_8</item>
+        <item name="iconSize">@dimen/dp_18</item>
+        <item name="iconTint">@color/download_primary_ink</item>
+    </style>
     <style name="Widget.Aiyifan.ConfirmationAction" parent="Widget.MaterialComponents.Button">
         <item name="android:layout_width">0dp</item>
         <item name="android:layout_weight">1</item>
@@ -74,5 +92,63 @@
         <item name="android:layout_width">20dp</item>
         <item name="android:layout_height">20dp</item>
         <item name="android:importantForAccessibility">no</item>
+    </style>
+
+    <!--
+      EpisodeActionButton：详情页三个动作按钮的基底。
+      不能直接用 Widget.MaterialComponents.Button.TextButton：它继承 UnelevatedButton，
+      那条链把 insetTop/insetBottom 与 iconSize 一起归零，app:icon 因此渲染成 0 尺寸——
+      图标"写了但看不见"就是这个原因。这里从 Button 基底重开，只保留我们要的部分。
+    -->
+    <style name="EpisodeActionButton" parent="Widget.MaterialComponents.Button">
+        <item name="android:insetTop">0dp</item>
+        <item name="android:insetBottom">0dp</item>
+        <item name="android:minWidth">0dp</item>
+        <item name="android:minHeight">@dimen/dp_48</item>
+        <item name="android:stateListAnimator">@null</item>
+        <item name="backgroundTint">@color/chip_bg</item>
+        <item name="strokeColor">@color/outline</item>
+        <item name="strokeWidth">@dimen/dp_1</item>
+        <item name="cornerRadius">@dimen/dp_12</item>
+        <item name="iconSize">@dimen/dp_16</item>
+        <item name="iconGravity">textStart</item>
+        <item name="iconPadding">@dimen/dp_7</item>
+        <item name="iconTint">@color/text_primary</item>
+        <item name="android:textColor">@color/text_primary</item>
+        <item name="android:textSize">@dimen/sp_14</item>
+        <item name="android:includeFontPadding">false</item>
+        <item name="android:gravity">center</item>
+    </style>
+
+    <!--
+      下载：同一基底，填强调色。前景用墨色（download_primary_label：禁用态降为次要文字色）
+      保证在橙底上 ≥4.5:1，白字在品牌橙上只有约 2.4:1。
+    -->
+    <style name="EpisodeActionButton.Primary">
+        <item name="backgroundTint">@color/accent</item>
+        <item name="strokeWidth">0dp</item>
+        <item name="iconTint">@color/download_primary_label</item>
+        <item name="android:textColor">@color/download_primary_label</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+
+    <style name="SeriesSkipMarkButton" parent="Widget.MaterialComponents.Button">
+        <item name="android:insetTop">0dp</item>
+        <item name="android:insetBottom">0dp</item>
+        <item name="android:minWidth">0dp</item>
+        <item name="android:minHeight">@dimen/dp_48</item>
+        <item name="android:stateListAnimator">@null</item>
+        <item name="android:paddingStart">@dimen/dp_8</item>
+        <item name="android:paddingEnd">@dimen/dp_8</item>
+        <item name="backgroundTint">@android:color/transparent</item>
+        <item name="strokeColor">@color/outline</item>
+        <item name="strokeWidth">@dimen/dp_1</item>
+        <item name="cornerRadius">@dimen/dp_8</item>
+        <item name="iconSize">@dimen/dp_0</item>
+        <item name="iconTint">@color/series_skip_mark_text</item>
+        <item name="android:textColor">@color/series_skip_mark_text</item>
+        <item name="android:textSize">@dimen/sp_12</item>
+        <item name="android:includeFontPadding">false</item>
+        <item name="android:gravity">center</item>
     </style>
 </resources>

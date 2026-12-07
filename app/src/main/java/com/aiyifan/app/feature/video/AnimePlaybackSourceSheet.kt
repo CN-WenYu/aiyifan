@@ -1,11 +1,15 @@
 package com.aiyifan.app.feature.video
 
+import android.app.Dialog
+import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.ViewGroup
+import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
 import androidx.core.view.isVisible
+import androidx.core.view.updatePadding
 import androidx.lifecycle.lifecycleScope
 import com.aiyifan.app.R
 import com.aiyifan.app.core.data.anime.AnimeHttpException
@@ -14,8 +18,7 @@ import com.aiyifan.app.core.data.anime.AnimePlaybackLine
 import com.aiyifan.app.core.data.anime.AnimePlaybackSources
 import com.aiyifan.app.core.model.Episode
 import com.aiyifan.app.core.model.VideoDetail
-import com.aiyifan.app.core.ui.createAppBottomSheet
-import com.aiyifan.app.core.ui.setAppSheetContent
+import com.aiyifan.app.core.ui.AppBottomSheetDialog
 import com.aiyifan.app.databinding.ItemAnimePlaybackSourceBinding
 import com.aiyifan.app.databinding.SheetAnimePlaybackSourcesBinding
 import com.aiyifan.app.feature.anime.confirmAnimeSourceUpdate
@@ -35,8 +38,10 @@ internal class AnimePlaybackSourceSheet(
     private val onLine: (Episode, AnimePlaybackLine) -> Unit,
     private val onUpdated: () -> Unit,
     private val onDismissed: () -> Unit,
+    private val sidePanel: PlayerSidePanel? = null,
+    private val present: (Dialog) -> Unit = Dialog::show,
 ) {
-    private val dialog = activity.createAppBottomSheet()
+    private val dialog = sidePanel ?: AppBottomSheetDialog(activity)
     private val inflater = LayoutInflater.from(dialog.context)
     private val binding = SheetAnimePlaybackSourcesBinding.inflate(inflater)
     private var loadJob: Job? = null
@@ -45,10 +50,23 @@ internal class AnimePlaybackSourceSheet(
 
     init {
         ViewCompat.setAccessibilityHeading(binding.sourceTitle, true)
-        dialog.setAppSheetContent(binding.root)
-        dialog.setOnDismissListener {
+        val closed = {
             loadJob?.cancel()
             onDismissed()
+        }
+        if (dialog is AppBottomSheetDialog) {
+            dialog.setAppSheetContent(binding.root)
+            dialog.setOnDismissListener { closed() }
+        } else {
+            binding.sourceHandle.isVisible = false
+            binding.root.updatePadding(top = binding.root.paddingLeft)
+            binding.sourceHeader.orientation = LinearLayout.VERTICAL
+            binding.sourceHeader.gravity = Gravity.START
+            binding.sourceTitle.layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+            )
+            dialog.setContentView(binding.root)
+            (dialog as PlayerSidePanel).addOnClosed(closed)
         }
         binding.automaticSource.setOnClickListener {
             dialog.dismiss()
@@ -59,9 +77,12 @@ internal class AnimePlaybackSourceSheet(
         }
     }
 
-    fun show() = dialog.show()
+    fun show() = present(dialog)
 
-    fun dismiss() = dialog.dismiss()
+    fun dismiss() {
+        if (sidePanel != null) sidePanel.dismissImmediately()
+        else (dialog as AppBottomSheetDialog).dismissImmediately()
+    }
 
     fun highlight(line: AnimeLineKey?) {
         if (activeLine == line) return

@@ -10,7 +10,7 @@
         android:layout_gravity="center_vertical" android:visibility="gone" android:clickable="false" android:focusable="false"
         android:importantForAccessibility="no" />
         <ImageView android:id="@+id/poster" android:layout_width="62dp" android:layout_height="82dp"
-            android:background="@drawable/bg_poster" android:clipToOutline="true"
+            android:background="@drawable/bg_poster"
             android:importantForAccessibility="no" android:scaleType="centerCrop" />
         <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content"
             android:layout_weight="1" android:layout_marginStart="12dp" android:orientation="vertical">

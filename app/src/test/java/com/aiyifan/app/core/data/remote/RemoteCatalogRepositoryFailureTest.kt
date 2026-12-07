@@ -60,6 +60,26 @@ class RemoteCatalogRepositoryFailureTest {
     }
 
     @Test
+    fun `refresh hot videos fetches again after an empty response`() = runBlocking {
+        var homeRequests = 0
+        val fetcher = object : HttpFetcher {
+            override suspend fun get(url: String): HttpResponse = when {
+                url.endsWith("rawApp.json") -> HttpResponse(200, """{"api":"https://catalog.example"}""")
+                url.endsWith("api/List/Index") -> HttpResponse(
+                    200,
+                    if (++homeRequests == 1) """{"ret":200,"data":{"list":[]}}""" else realHome,
+                )
+                else -> error("Unexpected catalog request")
+            }
+        }
+        val repository = RemoteCatalogRepository(configResolver = RemoteConfigResolver(fetcher), fetcher = fetcher)
+        assertTrue(repository.getHotVideos().isEmpty())
+        assertEquals(listOf("real-1"), repository.getHotVideos(refresh = true).map { it.mediaKey })
+        assertEquals(listOf("real-1"), repository.getHotVideos().map { it.mediaKey })
+        assertEquals(2, homeRequests)
+    }
+
+    @Test
     fun `search cancellation is propagated even with cached matches`() = runBlocking {
         val fetcher = object : HttpFetcher {
             override suspend fun get(url: String) = if (url.endsWith("rawApp.json")) HttpResponse(200, """{"api":"https://catalog.example"}""") else HttpResponse(200, realHome)

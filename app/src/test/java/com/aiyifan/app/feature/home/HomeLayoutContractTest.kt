@@ -39,7 +39,7 @@ class HomeLayoutContractTest {
         val adapter = source("feature/home/HomeBannerAdapter.kt").readText()
 
         assertTrue(adapter.contains("ViewPager2"))
-        assertTrue(adapter.contains("bindBannerPoster(binding.bannerPagePoster, video.coverUrl)"))
+        assertTrue(adapter.contains("bindBannerPoster(binding.bannerPagePoster, video.coverUrl, images)"))
         assertTrue(adapter.contains("HomeBannerCarouselPolicy.nextPage"))
         assertTrue(adapter.contains("removeCallbacks"))
         assertTrue(adapter.contains("bannerPageIndicator"))

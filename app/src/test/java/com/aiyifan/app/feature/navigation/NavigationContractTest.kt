@@ -20,7 +20,7 @@ class NavigationContractTest {
 
         assertTrue(layout.contains("@+id/navigationRecycler"))
         assertTrue(layout.contains("@+id/navigationEmptyState"))
-        assertTrue(layout.contains("@+id/navigationRetryButton"))
+        assertTrue(layout.contains("@layout/view_content_status"))
     }
 
     @Test
@@ -29,7 +29,7 @@ class NavigationContractTest {
         val manifest = sourceFile("src/main/AndroidManifest.xml").readText()
 
         assertTrue(source.contains("channels.isEmpty()"))
-        assertTrue(source.contains("navigationRetryButton.setOnClickListener"))
+        assertTrue(source.contains("onAction = ::loadCategories"))
         assertTrue(manifest.contains(".feature.navigation.NavigationActivity"))
     }
 

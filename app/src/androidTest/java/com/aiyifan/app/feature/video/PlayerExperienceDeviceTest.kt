@@ -22,6 +22,7 @@ import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
 import androidx.test.runner.lifecycle.Stage
 import com.aiyifan.app.R
 import com.aiyifan.app.core.data.AppGraph
+import com.aiyifan.app.core.data.CatalogRepository
 import com.aiyifan.app.core.model.Episode
 import com.aiyifan.app.core.model.VideoDetail
 import com.aiyifan.app.feature.main.MainActivity
@@ -268,7 +269,8 @@ class PlayerExperienceDeviceTest {
             assertEquals(container.height, player.height)
             assertFalse(player.useController)
             for (id in listOf(R.id.contentScroll, R.id.playerTopBar, R.id.fullScreenTitleBar, R.id.inAppMiniPlayer)) {
-                assertEquals(View.GONE, activity.findViewById<View>(id).visibility)
+                assertFalse("Visible during PiP: ${activity.resources.getResourceEntryName(id)}",
+                    activity.findViewById<View>(id).isShown)
             }
             repeat(2) {
                 VideoPlayerActivity::class.java.getDeclaredMethod("restorePictureInPictureLayout")
@@ -288,41 +290,161 @@ class PlayerExperienceDeviceTest {
     }
 
     @Test
-    fun episodesExpandDownwardAndKeepSelectionWithoutScrollingTheGrid() =
-        withPlayback(episodeCount = 30, startIndex = 24) { scenario, controller ->
-            instrumentation.waitForIdleSync()
+    fun episodeRailCentersSelectionFromEitherSideAndPreservesUserScroll() =
+        withPlayback(episodeCount = 30, startIndex = 14) { scenario, controller ->
+            lateinit var rail: RecyclerView
             scenario.onActivity { activity ->
-                val list = activity.findViewById<RecyclerView>(R.id.episodeRecycler)
-                val layout = list.layoutManager as androidx.recyclerview.widget.GridLayoutManager
-                assertEquals(4, layout.spanCount)
-                assertEquals(RecyclerView.VERTICAL, layout.orientation)
-                assertFalse(list.isNestedScrollingEnabled)
-                assertEquals(0, layout.findFirstVisibleItemPosition())
-                assertEquals("All episodes must be bound", 30, list.adapter!!.itemCount)
-                assertNotNull("Last episode must be laid out: height=${list.height}, children=${list.childCount}", list.findViewHolderForAdapterPosition(29))
-                assertTrue(list.findViewHolderForAdapterPosition(24)!!.itemView.isSelected)
-                assertTrue(list.findViewHolderForAdapterPosition(4)!!.itemView.top >
-                    list.findViewHolderForAdapterPosition(0)!!.itemView.top)
-                controller.pause()
+                rail = activity.findViewById(R.id.episodeRecycler)
+                assertEquals(RecyclerView.HORIZONTAL, (rail.layoutManager as LinearLayoutManager).orientation)
+                assertEquals(30, rail.adapter!!.itemCount)
             }
+
+            fun awaitCentered(position: Int) {
+                await {
+                    rail.findViewHolderForAdapterPosition(position)?.itemView?.let { item ->
+                        item.isSelected && kotlin.math.abs(item.left + item.right - rail.width) <= 3
+                    } == true
+                }
+            }
+
+            awaitCentered(14)
+            for (position in listOf(15, 14)) {
+                scenario.onActivity {
+                    val item = checkNotNull(rail.findViewHolderForAdapterPosition(position)).itemView
+                    assertTrue(item.performClick())
+                }
+                awaitCentered(position)
+                await { controller.canSeek && controller.activeSession?.episode?.uniqueId == position + 1 }
+            }
+            screenshot("horizontal-episode-rail.png")
+
+            val (x, y, distance) = mainValue {
+                val location = IntArray(2).also(rail::getLocationOnScreen)
+                Triple(location[0] + rail.width / 2, location[1] + rail.height / 2, rail.width / 5)
+            }
+            shell("input swipe $x $y ${x - distance} $y 450")
+            await { rail.scrollState == RecyclerView.SCROLL_STATE_IDLE }
+            val offset = mainValue {
+                val selected = rail.findViewHolderForAdapterPosition(14)!!.itemView
+                assertTrue(selected.isSelected)
+                assertTrue(selected.left + selected.right < rail.width - 3)
+                selected.left
+            }
+            scenario.onActivity { controller.seekTo(2_000L) }
+            await { controller.canSeek && controller.currentPositionMs == 2_000L }
             instrumentation.waitForIdleSync()
-            scenario.onActivity { activity ->
-                val list = activity.findViewById<RecyclerView>(R.id.episodeRecycler)
-                assertEquals(0, (list.layoutManager as LinearLayoutManager).findFirstVisibleItemPosition())
-                assertTrue(list.findViewHolderForAdapterPosition(24)!!.itemView.isSelected)
+            scenario.onActivity {
+                assertEquals(offset, rail.findViewHolderForAdapterPosition(14)!!.itemView.left)
+            }
+
+            val originalFlags = automation.serviceInfo.flags
+            try {
+                automation.serviceInfo = automation.serviceInfo.apply {
+                    flags = flags or AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS or
+                        AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
+                }
+                scenario.onActivity {
+                    rail.scrollToPosition(29)
+                    it.findViewById<View>(R.id.episodeAllButton).performClick()
+                }
+                await { rail.findViewHolderForAdapterPosition(14) == null }
+                waitForNode("episodeGrid")
+                fun selectedCard() = node("episodeGrid")?.findAccessibilityNodeInfosByText("第 15 集")
+                    ?.firstOrNull { it.isVisibleToUser && it.isClickable && it.isSelected }
+                repeat(6) {
+                    if (selectedCard() == null) {
+                        assertTrue(waitForNode("episodeGrid").performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD))
+                        SystemClock.sleep(350)
+                    }
+                }
+                assertTrue(checkNotNull(selectedCard()).performAction(AccessibilityNodeInfo.ACTION_CLICK))
+                awaitCentered(14)
+                assertEquals(2_000L, mainValue { controller.currentPositionMs })
+                assertFalse(mainValue { controller.playWhenReady })
+                screenshot("review-picker-recentered.png")
+            } finally {
+                automation.serviceInfo = automation.serviceInfo.apply { flags = originalFlags }
             }
         }
+
+    @Test
+    fun animeSkipSettingsCanBeSavedBeforeFirstPlayback() {
+        val mediaKey = "bangumi:987654321"
+        val episodes = (1..2).map { Episode("qa-anime-$it", "$it · 番剧测试", it, "") }
+        val detail = VideoDetail(mediaKey, "首播前设置验证", "", 2, episodes = episodes)
+        val original = AppGraph.catalogRepository
+        val delegate = AppGraph.javaClass.getDeclaredField("catalogRepository\$delegate").apply { isAccessible = true }.get(AppGraph)
+        val value = delegate.javaClass.getDeclaredField("_value").apply { isAccessible = true }
+        val preferences = AutoSkipPreferenceStore(context)
+        val originalTimes = preferences.getSeriesTimes(mediaKey)
+        val originalEnabled = preferences.isEnabled()
+        val originalFlags = automation.serviceInfo.flags
+        val detailResponse = kotlinx.coroutines.CompletableDeferred<VideoDetail>()
+        val fixture = object : CatalogRepository by original {
+            override suspend fun getVideoDetail(mediaKey: String): VideoDetail = detailResponse.await()
+            override suspend fun latestHistory(mediaKeys: Set<String>) = emptyMap<String, com.aiyifan.app.core.model.WatchHistory>()
+        }
+        try {
+            automation.serviceInfo = automation.serviceInfo.apply {
+                flags = flags or AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS or
+                    AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
+            }
+            mainValue {
+                AppGraph.videoPlaybackController.release()
+                value.set(delegate, fixture)
+                preferences.setEnabled(false)
+            }
+            ActivityScenario.launch<VideoPlayerActivity>(VideoPlayerActivity.intent(context, mediaKey)).use { scenario ->
+                scenario.onActivity { activity ->
+                    activity.findViewById<View>(R.id.fullScreenButton).performClick()
+                    assertEquals(View.GONE, activity.findViewById<View>(R.id.playerEpisodePickerButton).visibility)
+                }
+                detailResponse.complete(detail)
+                waitForNode("playerEpisodePickerButton")
+                assertTrue(waitForNode("playerEpisodePickerButton").performAction(AccessibilityNodeInfo.ACTION_CLICK))
+                waitForNode("episodeGrid")
+                screenshot("review-fullscreen-titled-before-play.png")
+                val grid = bounds("episodeGrid")
+                shell("input tap ${grid.left / 2} ${grid.centerY()}")
+                waitForNode("fullScreenMenuButton", context.packageName)
+                scenario.onActivity { it.findViewById<View>(R.id.fullScreenBackButton).performClick() }
+                waitForText(detail.title)
+                val gear = waitForNode("portraitPlayerMenuButton", context.packageName)
+                assertTrue(gear.performAction(AccessibilityNodeInfo.ACTION_CLICK))
+                assertTrue(waitForNode("optionSwitch").performAction(AccessibilityNodeInfo.ACTION_CLICK))
+                await { preferences.isEnabled() }
+                screenshot("review-anime-settings-before-play.png")
+                assertTrue(waitForText("设置本剧跳过时间").performAction(AccessibilityNodeInfo.ACTION_CLICK))
+                waitForNode("introSeconds")
+                scenario.onActivity { activity ->
+                    assertNull(activity.findViewById<androidx.media3.ui.PlayerView>(R.id.playerView).player)
+                    val sheet = seriesSkipSheet(activity)
+                    sheet.findViewById<android.widget.EditText>(R.id.introSeconds).setText("04")
+                    assertTrue(sheet.findViewById<View>(R.id.saveButton).performClick())
+                }
+                assertEquals(4L, preferences.getSeriesTimes(mediaKey).introSeconds)
+            }
+        } finally {
+            mainValue {
+                AppGraph.videoPlaybackController.release()
+                value.set(delegate, original)
+                preferences.setEnabled(originalEnabled)
+                preferences.setSeriesTimes(mediaKey, originalTimes)
+            }
+            automation.serviceInfo = automation.serviceInfo.apply { flags = originalFlags }
+        }
+    }
     @Test
     fun playbackEndAdvancesOnPageAndStopsAtFinalEpisode() = withPlayback { scenario, controller ->
         scenario.onActivity { activity ->
-            assertNotNull(activity.findViewById<ImageButton>(R.id.playerPreviousEpisodeButton))
+            assertNotNull(activity.findViewById<ImageButton>(androidx.media3.ui.R.id.exo_play_pause))
             assertNotNull(activity.findViewById<ImageButton>(R.id.playerNextEpisodeButton))
             controller.seekTo(controller.durationMs)
             controller.togglePlayPause()
         }
         await { controller.activeSession?.episode?.episodeKey == "qa-second" && controller.canSeek }
         scenario.onActivity { activity ->
-            assertEquals("播放器验证 · 第 2 集", activity.findViewById<TextView>(R.id.videoTitle).text.toString())
+            assertEquals("播放器验证 · 第 2 集", activity.findViewById<TextView>(R.id.fullScreenVideoTitle).text.toString())
             assertTrue(controller.playWhenReady)
             controller.seekTo(controller.durationMs)
         }
@@ -372,7 +494,7 @@ class PlayerExperienceDeviceTest {
     @Test
     fun titlesSelectionAndMiniPlayerControlsRetainPausedPlayback() = withPlayback { scenario, controller ->
         scenario.onActivity { activity ->
-            assertEquals("播放器验证 · 第 1 集", activity.findViewById<TextView>(R.id.videoTitle).text.toString())
+            assertEquals("播放器验证 · 第 1 集", activity.findViewById<TextView>(R.id.fullScreenVideoTitle).text.toString())
             assertEquals("播放器验证", activity.findViewById<TextView>(R.id.title).text.toString())
             val recycler = activity.findViewById<RecyclerView>(R.id.episodeRecycler)
             recycler.findViewHolderForAdapterPosition(1)!!.itemView.performClick()
@@ -517,7 +639,7 @@ class PlayerExperienceDeviceTest {
             shell("input tap $x $y")
             await { !controller.hasOverlayOwner }
             scenario.onActivity { activity ->
-                assertEquals("播放器验证 · 第 1 集", activity.findViewById<TextView>(R.id.videoTitle).text.toString())
+                assertEquals("播放器验证 · 第 1 集", activity.findViewById<TextView>(R.id.fullScreenVideoTitle).text.toString())
                 assertEquals(2_000L, controller.currentPositionMs)
                 assertFalse(controller.playWhenReady)
             }
@@ -536,13 +658,25 @@ class PlayerExperienceDeviceTest {
             flags = flags or AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS or
                 AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
         }
+        fun chooseTwice(first: SleepTimerOption, second: SleepTimerOption) {
+            scenario.onActivity { activity ->
+                val dialog = VideoPlayerActivity::class.java.getDeclaredField("sleepTimerDialog")
+                    .apply { isAccessible = true }.get(activity) as android.app.Dialog
+                val choices = dialog.findViewById<android.widget.RadioGroup>(R.id.choices)
+                assertTrue(choices.getChildAt(first.ordinal).performClick())
+                if (dialog.isShowing) assertTrue(choices.getChildAt(second.ordinal).performClick())
+            }
+            await { controller.sleepTimerState.option == first }
+        }
         try {
             scenario.onActivity { activity ->
                 activity.findViewById<androidx.media3.ui.PlayerView>(R.id.playerView).showController()
-                activity.findViewById<View>(R.id.playerSleepTimerButton).performClick()
+                assertEquals(View.GONE, activity.findViewById<View>(R.id.playerSleepTimerButton).visibility)
+                assertTrue(activity.findViewById<View>(R.id.portraitPlayerMenuButton).performClick())
             }
-            waitForText("15 分钟后").performAction(AccessibilityNodeInfo.ACTION_CLICK)
-            await { controller.sleepTimerState.option == SleepTimerOption.MINUTES_15 }
+            assertTrue(waitForText("定时暂停").performAction(AccessibilityNodeInfo.ACTION_CLICK))
+            waitForText("15 分钟后")
+            chooseTwice(SleepTimerOption.MINUTES_15, SleepTimerOption.OFF)
             screenshot("sleep-timer-portrait.png")
             scenario.onActivity { activity -> activity.findViewById<View>(R.id.fullScreenButton).performClick() }
             instrumentation.waitForIdleSync()
@@ -553,7 +687,8 @@ class PlayerExperienceDeviceTest {
             }
             assertTrue(waitForText("15 分钟后").isChecked)
             screenshot("sleep-timer-fullscreen-dialog.png")
-            waitForText("返回").performAction(AccessibilityNodeInfo.ACTION_CLICK)
+            chooseTwice(SleepTimerOption.MINUTES_30, SleepTimerOption.OFF)
+            waitForNode("fullScreenMenuButton")
             scenario.onActivity { activity -> activity.findViewById<View>(R.id.fullScreenBackButton).performClick() }
             instrumentation.waitForIdleSync()
             scenario.onActivity { activity ->
@@ -631,15 +766,27 @@ class PlayerExperienceDeviceTest {
                 flags = flags or AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS or
                     AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
             }
-            preferences.setEnabled(true)
+            preferences.setEnabled(false)
+            preferences.setSeriesTimes(mediaKey, SeriesSkipTimes())
+            showPlayerSettings(scenario)
+            val autoSkip = waitForNode("optionSwitch")
+            assertFalse(autoSkip.isChecked)
+            assertTrue(autoSkip.performAction(AccessibilityNodeInfo.ACTION_CLICK))
+            await { preferences.isEnabled() }
+            assertTrue(waitForNode("optionSwitch").isChecked)
+            screenshot("series-skip-gear.png")
+            assertTrue(waitForText("设置本剧跳过时间").performAction(AccessibilityNodeInfo.ACTION_CLICK))
+            waitForNode("introSeconds")
             scenario.onActivity { activity ->
-                assertTrue(activity.findViewById<View>(R.id.seriesSkipSettingsButton).performClick())
+                val sheet = seriesSkipSheet(activity)
+                assertTrue(sheet.findViewById<View>(R.id.skipTimeline).isShown)
+                assertEquals("片头 00:00", sheet.findViewById<TextView>(R.id.trackIntroLabel).text.toString())
+                assertEquals("片尾 00:00", sheet.findViewById<TextView>(R.id.trackOutroLabel).text.toString())
             }
-            waitForText("设置本剧跳过时间")
+            screenshot("review-zero-skip-timeline.png")
             screenshot("series-skip-sheet.png")
             scenario.onActivity { activity ->
                 val sheet = seriesSkipSheet(activity)
-                sheet.findViewById<View>(R.id.manualToggle).performClick()
                 sheet.findViewById<android.widget.EditText>(R.id.introMinutes).setText("")
                 sheet.findViewById<android.widget.EditText>(R.id.introSeconds).setText("2")
                 sheet.findViewById<android.widget.EditText>(R.id.outroMinutes).setText("0")
@@ -650,8 +797,8 @@ class PlayerExperienceDeviceTest {
                 assertTrue(sheet.isShowing)
                 seconds.setText("3")
                 sheet.findViewById<View>(R.id.saveButton).performClick()
-                assertFalse(sheet.isShowing)
             }
+            await { (automation.windows.none { it.root?.findAccessibilityNodeInfosByText("设置本剧跳过时间")?.isNotEmpty() == true }) }
             assertEquals(SeriesSkipTimes(2L, 3L), AutoSkipPreferenceStore(context).getSeriesTimes(mediaKey))
             assertEquals(otherTimes, preferences.getSeriesTimes("qa-unrelated-series"))
             scenario.onActivity {
@@ -697,18 +844,26 @@ class PlayerExperienceDeviceTest {
         val previousTimes = preferences.getSeriesTimes(mediaKey)
         val originalFlags = automation.serviceInfo.flags
         fun openFromGear() {
-            scenario.onActivity { activity ->
-                val player = activity.findViewById<androidx.media3.ui.PlayerView>(R.id.playerView)
-                player.showController()
-                assertTrue(player.findViewById<View>(androidx.media3.ui.R.id.exo_settings).performClick())
-            }
+            showPlayerSettings(scenario)
             assertTrue(waitForText("设置本剧跳过时间").performAction(AccessibilityNodeInfo.ACTION_CLICK))
             waitForNode("markIntroButton")
         }
-        fun assertManualCollapsedAndKeyboardHidden() {
+        fun assertFieldsVisibleAndKeyboardHidden() {
             scenario.onActivity { activity ->
                 val sheet = seriesSkipSheet(activity)
-                assertFalse(sheet.findViewById<View>(R.id.manualFields).isShown)
+                assertTrue(sheet.findViewById<View>(R.id.introMinutes).isShown)
+                assertTrue(sheet.findViewById<View>(R.id.outroSeconds).isShown)
+                for ((fieldId, markId) in listOf(
+                    R.id.introSeconds to R.id.markIntroButton,
+                    R.id.outroSeconds to R.id.markOutroButton,
+                )) {
+                    val field = sheet.findViewById<View>(fieldId)
+                    val mark = sheet.findViewById<View>(markId)
+                    val fieldPosition = IntArray(2).also(field::getLocationOnScreen)
+                    val markPosition = IntArray(2).also(mark::getLocationOnScreen)
+                    assertTrue(markPosition[0] >= fieldPosition[0] + field.width)
+                    assertTrue(kotlin.math.abs(markPosition[1] + mark.height / 2 - fieldPosition[1] - field.height / 2) <= 2)
+                }
                 val insets = androidx.core.view.ViewCompat.getRootWindowInsets(sheet.window!!.decorView)
                 assertNotNull(insets)
                 assertFalse(insets!!.isVisible(androidx.core.view.WindowInsetsCompat.Type.ime()))
@@ -733,8 +888,8 @@ class PlayerExperienceDeviceTest {
             val introButton = waitForNode("markIntroButton")
             assertTrue("The ready player should allow marking the intro", introButton.isEnabled)
             assertTrue(introButton.performAction(AccessibilityNodeInfo.ACTION_CLICK))
-            waitForText("00:02")
-            assertManualCollapsedAndKeyboardHidden()
+            assertEquals("02", waitForNode("introSeconds").text.toString())
+            assertFieldsVisibleAndKeyboardHidden()
             assertEquals(SeriesSkipTimes(), preferences.getSeriesTimes(mediaKey))
             screenshot("series-skip-markers-portrait.png")
             assertTrue(waitForNode("saveButton").performAction(AccessibilityNodeInfo.ACTION_CLICK))
@@ -747,21 +902,424 @@ class PlayerExperienceDeviceTest {
             await { controller.canSeek && controller.durationMs - controller.currentPositionMs == 3_000L }
             openFromGear()
             assertTrue(waitForNode("markOutroButton").performAction(AccessibilityNodeInfo.ACTION_CLICK))
-            waitForText("00:03")
-            assertManualCollapsedAndKeyboardHidden()
+            assertEquals("03", waitForNode("outroSeconds").text.toString())
+            assertFieldsVisibleAndKeyboardHidden()
             screenshot("series-skip-markers-fullscreen.png")
             scenario.onActivity { seriesSkipSheet(it).cancel() }
             assertEquals(SeriesSkipTimes(2L, 0L), preferences.getSeriesTimes(mediaKey))
 
             openFromGear()
-            waitForText("使用默认")
+            assertTrue(waitForNode("outroSeconds").isShowingHintText)
             assertTrue(waitForNode("markOutroButton").performAction(AccessibilityNodeInfo.ACTION_CLICK))
-            waitForText("00:03")
+            assertEquals("03", waitForNode("outroSeconds").text.toString())
             assertTrue(waitForNode("saveButton").performAction(AccessibilityNodeInfo.ACTION_CLICK))
             await { preferences.getSeriesTimes(mediaKey) == SeriesSkipTimes(2L, 3L) }
+            openFromGear()
+            assertTrue(waitForNode("resetButton").performAction(AccessibilityNodeInfo.ACTION_CLICK))
+            assertTrue(waitForNode("introSeconds").isShowingHintText)
+            assertTrue(waitForNode("outroSeconds").isShowingHintText)
+            assertEquals(SeriesSkipTimes(2L, 3L), preferences.getSeriesTimes(mediaKey))
+            assertTrue(waitForNode("saveButton").performAction(AccessibilityNodeInfo.ACTION_CLICK))
+            await { preferences.getSeriesTimes(mediaKey) == SeriesSkipTimes() }
         } finally {
             preferences.setSeriesTimes(mediaKey, previousTimes)
             automation.serviceInfo = automation.serviceInfo.apply { flags = originalFlags }
+        }
+    }
+
+    @Test
+    fun fullscreenDrawerAndPlaybackGestures() = withPlayback { scenario, controller ->
+        lateinit var player: androidx.media3.ui.PlayerView
+        scenario.onActivity {
+            player = it.findViewById(R.id.playerView)
+            assertTrue(player.findViewById<View>(androidx.media3.ui.R.id.exo_play_pause).isShown)
+            assertEquals(View.GONE, player.findViewById<View>(R.id.playerNextEpisodeButton).visibility)
+            assertEquals(View.GONE, player.findViewById<View>(R.id.playerEpisodePickerButton).visibility)
+        }
+        screenshot("playback-toolbar-portrait.png")
+        mainValue { (player.context as VideoPlayerActivity).findViewById<View>(R.id.episodeAllButton).performClick() }
+        screenshot("playback-episodes-bottom-sheet.png")
+        val screen = automation.takeScreenshot() ?: error("Screenshot unavailable")
+        try {
+            assertEquals("Episode sheet surface reaches the window bottom",
+                mainValue { player.context.getColor(R.color.surface) },
+                screen.getPixel(screen.width / 2, screen.height - 2))
+        } finally {
+            screen.recycle()
+        }
+        shell("input keyevent KEYCODE_BACK")
+        await { node("episodeGrid") == null }
+        fun touch(action: Int, start: Long, fraction: Float) = mainValue {
+            MotionEvent.obtain(start, SystemClock.uptimeMillis(), action, player.width * fraction, player.height * 0.4f, 0)
+                .also { player.dispatchTouchEvent(it); it.recycle() }
+        }
+        fun hold(fraction: Float) {
+            val tap = SystemClock.uptimeMillis()
+            touch(MotionEvent.ACTION_DOWN, tap, fraction)
+            touch(MotionEvent.ACTION_UP, tap, fraction)
+            SystemClock.sleep(70L)
+            val start = SystemClock.uptimeMillis()
+            touch(MotionEvent.ACTION_DOWN, start, fraction)
+            await { player.player?.playbackParameters?.speed == 2f && controller.playWhenReady }
+            scenario.onActivity { activity ->
+                val feedback = activity.findViewById<TextView>(R.id.playerGestureFeedback)
+                val container = activity.findViewById<View>(R.id.playerContainer)
+                assertTrue(feedback.isShown)
+                assertEquals(activity.getString(R.string.player_gesture_boost), feedback.text.toString())
+                assertSame(container, feedback.parent)
+                assertEquals(activity.resources.getDimensionPixelSize(R.dimen.dp_52), feedback.y.toInt())
+            }
+            screenshot(if (fraction < .5f) "toolbar-portrait-boost.png" else "toolbar-fullscreen-boost.png")
+            touch(MotionEvent.ACTION_UP, start, fraction)
+            await { player.player?.playbackParameters?.speed == 1.25f && !controller.playWhenReady }
+        }
+        mainValue { player.player!!.setPlaybackSpeed(1.25f) }
+        hold(0.15f)
+        scenario.onActivity { it.findViewById<View>(R.id.fullScreenButton).performClick() }
+        await {
+            player.resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE &&
+                player.rootView.width > player.rootView.height &&
+                player.findViewById<View>(R.id.playerEpisodePickerButton).isShown
+        }
+        screenshot("playback-toolbar-fullscreen.png")
+        scenario.onActivity { activity ->
+            player.showController()
+            assertEquals(android.graphics.Color.WHITE, player.findViewById<TextView>(androidx.media3.ui.R.id.exo_duration).currentTextColor)
+            assertTrue(activity.findViewById<View>(R.id.fullScreenMenuButton).performClick())
+        }
+        await { !player.useController }
+        screenshot("playback-fullscreen-menu.png")
+        shell("input tap ${player.rootView.width / 4} ${player.rootView.height / 2}")
+        await { player.useController && player.isControllerFullyVisible }
+        mainValue {
+            player.showController()
+            val speed = player.findViewById<View>(R.id.playerSpeedButton)
+            assertTrue(speed.isShown)
+            assertTrue(speed.performClick())
+        }
+        await { !player.isControllerFullyVisible && !player.useController }
+        screenshot("playback-speed-drawer.png")
+        shell("input keyevent KEYCODE_BACK")
+        await { player.useController }
+        mainValue {
+            player.showController()
+            val picker = player.findViewById<View>(R.id.playerEpisodePickerButton)
+            assertTrue(picker.isShown)
+            assertTrue(picker.performClick())
+        }
+        await { !player.useController }
+        await {
+            val activity = player.context as VideoPlayerActivity
+            val drawer = VideoPlayerActivity::class.java.getDeclaredField("activeSidePanel")
+                .apply { isAccessible = true }.get(activity) as android.app.Dialog
+            val grid = drawer.findViewById<androidx.recyclerview.widget.RecyclerView>(R.id.episodeGrid)
+            (grid.layoutManager as androidx.recyclerview.widget.GridLayoutManager).spanCount in 2..3 &&
+                grid.childCount >= 2 && grid.getChildAt(1).left > grid.getChildAt(0).left
+        }
+        screenshot("playback-episodes-drawer.png")
+        shell("input keyevent KEYCODE_BACK")
+        await { player.useController }
+        hold(0.85f)
+        fun doubleTap() {
+            repeat(2) { index ->
+                if (index != 0) SystemClock.sleep(70)
+                val time = SystemClock.uptimeMillis()
+                touch(MotionEvent.ACTION_DOWN, time, 0.5f)
+                touch(MotionEvent.ACTION_UP, time, 0.5f)
+            }
+        }
+        mainValue { player.showController() }
+        val firstTap = SystemClock.uptimeMillis()
+        touch(MotionEvent.ACTION_DOWN, firstTap, 0.5f)
+        touch(MotionEvent.ACTION_UP, firstTap, 0.5f)
+        SystemClock.sleep(70L)
+        val secondTap = SystemClock.uptimeMillis()
+        touch(MotionEvent.ACTION_DOWN, secondTap, 0.5f)
+        assertFalse(mainValue { controller.playWhenReady })
+        touch(MotionEvent.ACTION_UP, secondTap, 0.5f)
+        await { controller.playWhenReady && player.isControllerFullyVisible }
+        mainValue { player.hideController() }
+
+        mainValue {
+            val detail = controller.activeSession!!.detail
+            val last = detail.episodes.last()
+            assertTrue(controller.prepare(detail, last, shouldPlay = true))
+        }
+        await { controller.isPlaying }
+        mainValue { controller.seekTo(controller.durationMs) }
+        await { controller.isPlaybackEnded }
+        doubleTap()
+        await { controller.isPlaying && controller.currentPositionMs < 5_000 && !player.isControllerFullyVisible }
+    }
+
+    @Test
+    @androidx.media3.common.util.UnstableApi
+    fun playbackReviewRegressions() = withPlayback { scenario, controller ->
+        val prefs = AutoSkipPreferenceStore(context)
+        val (detail, first) = mainValue { controller.activeSession!! }
+        val previousTimes = prefs.getSeriesTimes(detail.mediaKey)
+        val wasSkipEnabled = prefs.isEnabled()
+        val wasAdvanceEnabled = prefs.isAutoAdvanceEnabled()
+        lateinit var player: androidx.media3.ui.PlayerView
+        scenario.onActivity { activity ->
+            player = activity.findViewById(R.id.playerView)
+        }
+        fun touch(action: Int, start: Long, fraction: Float) = mainValue {
+            val event = MotionEvent.obtain(start, SystemClock.uptimeMillis(), action, player.width * fraction, player.height / 2f, 0)
+            player.dispatchTouchEvent(event)
+            event.recycle()
+        }
+        var requestedNext = false
+        val removeListener = mainValue { controller.addStateListener { if (controller.pendingEpisode != null) requestedNext = true } }
+        try {
+            prefs.setEnabled(true)
+            prefs.setAutoAdvanceEnabled(true)
+            prefs.setSeriesTimes(detail.mediaKey, SeriesSkipTimes(introSeconds = 7L, outroSeconds = 4L))
+            mainValue { assertTrue(controller.prepare(detail, first, shouldPlay = false)) }
+            await { controller.canSeek }
+            val outroStart = mainValue { controller.durationMs - 4_000L }
+            mainValue {
+                controller.seekTo(outroStart - 1_000L)
+                player.player!!.setPlaybackSpeed(1.25f)
+                player.controllerShowTimeoutMs = 0
+                player.hideController()
+            }
+            val holdStart = SystemClock.uptimeMillis()
+            touch(MotionEvent.ACTION_DOWN, holdStart, 0.15f)
+            await { controller.currentPositionMs > outroStart + 250L && player.player!!.playbackParameters.speed == 2f }
+            screenshot("review-boost-past-outro.png")
+            touch(MotionEvent.ACTION_UP, holdStart, 0.15f)
+            await { !controller.playWhenReady && player.player!!.playbackParameters.speed == 1.25f }
+            mainValue {
+                assertFalse(requestedNext)
+                assertEquals(first.episodeKey, controller.activeSession!!.episode.episodeKey)
+                player.showController()
+                assertTrue(player.findViewById<View>(R.id.fullScreenButton).performClick())
+            }
+            val picker = mainValue { player.findViewById<View>(R.id.playerEpisodePickerButton) }
+            await { player.rootView.width > player.rootView.height && picker.isShown }
+            screenshot("review-fullscreen-controls.png")
+            mainValue {
+                assertTrue(controller.prepare(detail, detail.episodes.last(), shouldPlay = false))
+                player.hideController()
+            }
+            await { controller.canSeek }
+            mainValue {
+                controller.seekTo(controller.durationMs - 250L)
+                controller.togglePlayPause()
+            }
+            await { controller.isPlaybackEnded }
+            repeat(2) { index ->
+                if (index != 0) SystemClock.sleep(70L)
+                val start = SystemClock.uptimeMillis()
+                touch(MotionEvent.ACTION_DOWN, start, 0.5f)
+                touch(MotionEvent.ACTION_UP, start, 0.5f)
+            }
+            await { controller.isPlaying }
+            mainValue {
+                assertTrue("Replays at the configured intro boundary", controller.currentPositionMs in 7_000L..8_500L)
+                assertFalse(player.isControllerFullyVisible)
+            }
+            screenshot("review-double-tap-replay.png")
+            mainValue {
+                controller.pause()
+                player.showController()
+                assertTrue(player.findViewById<View>(R.id.fullScreenButton).performClick())
+            }
+            val secondary = mainValue { player.findViewById<View>(R.id.playerSecondaryControls) }
+            await {
+                player.rootView.height > player.rootView.width && !picker.isShown &&
+                    secondary.width == 0 && player.isControllerFullyVisible
+            }
+            mainValue {
+                val fullscreen = player.findViewById<View>(R.id.fullScreenButton)
+                assertTrue(fullscreen.isShown)
+                val margin = (fullscreen.layoutParams as android.view.ViewGroup.MarginLayoutParams).rightMargin
+                assertEquals((fullscreen.parent as View).width, fullscreen.right + margin)
+                assertNull(player.findViewById<View>(androidx.media3.ui.R.id.exo_overflow_show))
+            }
+            screenshot("review-after-fullscreen-exit.png")
+        } finally {
+            mainValue { removeListener() }
+            prefs.setSeriesTimes(detail.mediaKey, previousTimes)
+            prefs.setEnabled(wasSkipEnabled)
+            prefs.setAutoAdvanceEnabled(wasAdvanceEnabled)
+        }
+    }
+
+    @Test
+    @androidx.media3.common.util.UnstableApi
+    fun portraitGesturesAndPlaybackMenu() = withPlayback { scenario, controller ->
+        val prefs = AutoSkipPreferenceStore(context)
+        val originalAdvance = prefs.isAutoAdvanceEnabled()
+        val originalFlags = automation.serviceInfo.flags
+        lateinit var player: androidx.media3.ui.PlayerView
+        lateinit var top: View
+        try {
+            automation.serviceInfo = automation.serviceInfo.apply {
+                flags = flags or AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS or
+                    AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
+            }
+            scenario.onActivity { activity ->
+                player = activity.findViewById(R.id.playerView)
+                top = activity.findViewById(R.id.playerTopBar)
+                player.controllerShowTimeoutMs = 0
+                player.showController()
+                assertEquals(0, player.findViewById<View>(R.id.playerSecondaryControls).width)
+                assertFalse(player.findViewById<View>(R.id.playerCompactPlayPause).isShown)
+                assertTrue(player.findViewById<View>(androidx.media3.ui.R.id.exo_play_pause).isShown)
+            }
+            fun tap() = mainValue {
+                val now = SystemClock.uptimeMillis()
+                for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
+                    MotionEvent.obtain(now, now, action, player.width * .5f, player.height * .4f, 0).also {
+                        player.dispatchTouchEvent(it)
+                        it.recycle()
+                    }
+                }
+            }
+            fun doubleTap() {
+                tap()
+                SystemClock.sleep(70)
+                tap()
+            }
+            tap()
+            await { !player.isControllerFullyVisible && !top.isShown }
+            doubleTap()
+            await { controller.playWhenReady && !player.isControllerFullyVisible && !top.isShown }
+            tap()
+            await { player.isControllerFullyVisible && top.isShown }
+            doubleTap()
+            await { !controller.playWhenReady && player.isControllerFullyVisible && top.isShown }
+            screenshot("toolbar-portrait.png")
+
+            scenario.onActivity { activity ->
+                assertTrue(activity.findViewById<View>(R.id.portraitPlayerMenuButton).performClick())
+            }
+            waitForNode("inlineSpeeds")
+            screenshot("toolbar-portrait-menu.png")
+            val autoSkip = bounds("optionSwitch")
+            val skipTime = Rect().also { waitForText("设置本剧跳过时间").getBoundsInScreen(it) }
+            val sleepTimer = Rect().also { waitForText("定时暂停").getBoundsInScreen(it) }
+            assertEquals(autoSkip.bottom, skipTime.top)
+            assertEquals(skipTime.bottom, sleepTimer.top)
+            assertTrue(waitForText("1.5×").performAction(AccessibilityNodeInfo.ACTION_CLICK))
+            await { player.player!!.playbackParameters.speed == 1.5f }
+            val toggle = waitForNode("autoAdvanceSwitch")
+            if (toggle.isChecked) assertTrue(toggle.performAction(AccessibilityNodeInfo.ACTION_CLICK))
+            await { !prefs.isAutoAdvanceEnabled() }
+            shell("input keyevent KEYCODE_BACK")
+            scenario.onActivity { activity ->
+                val video = activity.findViewById<View>(R.id.playerContainer)
+                val feedback = activity.findViewById<View>(R.id.playerGestureFeedback)
+                assertSame(video, feedback.parent)
+            }
+            val first = mainValue { controller.activeSession!!.episode }
+            mainValue { controller.togglePlayPause() }
+            await { controller.isPlaying }
+            mainValue { controller.seekTo(controller.durationMs) }
+            await { controller.isPlaybackEnded }
+            assertEquals(first, mainValue { controller.activeSession!!.episode })
+            assertFalse(mainValue { controller.showNextEpisodeHint })
+        } finally {
+            prefs.setAutoAdvanceEnabled(originalAdvance)
+            automation.serviceInfo = automation.serviceInfo.apply { flags = originalFlags }
+        }
+    }
+
+    @Test
+    fun compactControlsPlayAndPause() = withPlayback { scenario, controller ->
+        lateinit var player: androidx.media3.ui.PlayerView
+        scenario.onActivity { activity ->
+            player = activity.findViewById(R.id.playerView)
+            player.layoutParams = player.layoutParams.apply {
+                height = (88 * player.resources.displayMetrics.density).toInt()
+            }
+            player.showController()
+        }
+        await {
+            player.findViewById<View>(R.id.playerCompactPlayPause).isShown &&
+                !player.findViewById<View>(androidx.media3.ui.R.id.exo_play_pause).isShown
+        }
+        scenario.onActivity {
+            assertTrue(player.findViewById<View>(R.id.playerCompactPlayPause).performClick())
+        }
+        await { controller.isPlaying }
+        screenshot("review-compact-playback-controls.png")
+        scenario.onActivity {
+            player.showController()
+            assertTrue(player.findViewById<View>(R.id.playerCompactPlayPause).performClick())
+        }
+        await { !controller.playWhenReady }
+    }
+
+    @Test
+    @androidx.test.filters.SdkSuppress(minSdkVersion = 30)
+    fun narrowDrawerKeepsTimeFieldsAndNumberedEpisodesReadable() = withPlayback { scenario, _ ->
+        lateinit var drawer: PlayerSidePanel
+        scenario.onActivity { activity ->
+            val density = activity.resources.displayMetrics.density
+            drawer = PlayerSidePanel(activity, (500 * density).toInt(), wide = true)
+            SeriesAutoSkipSheet.show(activity, SeriesSkipTimes(59_999, 599), SeriesSkipMarkers(2, 12),
+                episode = null, durationMs = 20_000, sidePanel = drawer, onSave = {})
+        }
+        await { drawer.findViewById<View>(R.id.introSeconds).width > 0 }
+        scenario.onActivity {
+            for (id in listOf(R.id.introMinutes, R.id.introSeconds, R.id.outroMinutes, R.id.outroSeconds)) {
+                val input = drawer.findViewById<android.widget.EditText>(id)
+                val textWidth = input.paint.measureText(input.text.toString())
+                assertTrue("Input does not fit: ${input.text}",
+                    textWidth <= input.width - input.compoundPaddingStart - input.compoundPaddingEnd)
+            }
+        }
+        screenshot("review-narrow-skip-fields.png")
+        scenario.onActivity { drawer.dismissImmediately() }
+        scenario.onActivity { activity ->
+            val density = activity.resources.displayMetrics.density
+            drawer = PlayerSidePanel(activity, (680 * density).toInt())
+            val episodes = (100..105).map { Episode("review-$it", "$it", it, "") }
+            val detail = VideoDetail("review-numbers", "三位集号", "", episodes.size, episodes = episodes)
+            EpisodePickerSheet.show(activity, detail, episodes.first(), setOf(episodes[1].episodeKey), drawer) { true }
+        }
+        await { drawer.findViewById<RecyclerView>(R.id.episodeGrid).childCount > 1 }
+        scenario.onActivity {
+            val grid = drawer.findViewById<RecyclerView>(R.id.episodeGrid)
+            assertEquals(2, (grid.layoutManager as androidx.recyclerview.widget.GridLayoutManager).spanCount)
+            for (index in 0..1) {
+                val cell = grid.getChildAt(index)
+                val number = cell.findViewById<TextView>(R.id.pickNumber)
+                assertEquals(3, number.text.length)
+                assertTrue(cell.findViewById<View>(R.id.pickGlyph).isShown)
+                assertTrue(number.paint.measureText(number.text.toString()) <= number.width)
+            }
+        }
+        screenshot("review-narrow-episode-numbers.png")
+        scenario.onActivity { activity ->
+            val grid = drawer.findViewById<RecyclerView>(R.id.episodeGrid)
+            val panel = grid.parent.parent as View
+            val inset = (80 * activity.resources.displayMetrics.density).toInt()
+            val cutout = android.view.WindowInsets.Type.displayCutout()
+            panel.dispatchApplyWindowInsets(android.view.WindowInsets.Builder()
+                .setInsets(cutout, android.graphics.Insets.of(0, 0, inset, 0))
+                .setVisible(cutout, true).build())
+            assertEquals(inset, panel.paddingRight)
+        }
+        await {
+            val grid = drawer.findViewById<RecyclerView>(R.id.episodeGrid)
+            (grid.layoutManager as androidx.recyclerview.widget.GridLayoutManager).spanCount == 1 &&
+                grid.childCount >= 2 && grid.getChildAt(1).top >= grid.getChildAt(0).bottom
+        }
+        screenshot("review-cutout-episode-numbers.png")
+        scenario.onActivity { drawer.dismissImmediately() }
+    }
+
+    private fun showPlayerSettings(scenario: ActivityScenario<VideoPlayerActivity>) {
+        scenario.onActivity { activity ->
+            val player = activity.findViewById<androidx.media3.ui.PlayerView>(R.id.playerView)
+            player.showController()
+            val portraitMenu = activity.findViewById<View>(R.id.portraitPlayerMenuButton)
+            val menu = if (portraitMenu.isShown) portraitMenu else activity.findViewById(R.id.fullScreenMenuButton)
+            assertTrue(menu.performClick())
         }
     }
 
@@ -774,10 +1332,21 @@ class PlayerExperienceDeviceTest {
         startIndex: Int = 0,
         block: (ActivityScenario<VideoPlayerActivity>, VideoPlaybackController) -> Unit,
     ) = withSeededPlayback(episodeCount, startIndex) { detail, controller ->
-        ActivityScenario.launch<VideoPlayerActivity>(VideoPlayerActivity.intent(context, detail.mediaKey)).use { scenario ->
-            await { controller.canSeek }
-            instrumentation.waitForIdleSync()
-            block(scenario, controller)
+        val originalNightMode = androidx.appcompat.app.AppCompatDelegate.getDefaultNightMode()
+        val testMode = when (InstrumentationRegistry.getArguments().getString("playerTestTheme")) {
+            "light" -> androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_NO
+            "dark" -> androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_YES
+            else -> originalNightMode
+        }
+        mainValue { androidx.appcompat.app.AppCompatDelegate.setDefaultNightMode(testMode) }
+        try {
+            ActivityScenario.launch<VideoPlayerActivity>(VideoPlayerActivity.intent(context, detail.mediaKey)).use { scenario ->
+                await { controller.canSeek }
+                instrumentation.waitForIdleSync()
+                block(scenario, controller)
+            }
+        } finally {
+            mainValue { androidx.appcompat.app.AppCompatDelegate.setDefaultNightMode(originalNightMode) }
         }
     }
 

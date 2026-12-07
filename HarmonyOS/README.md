@@ -1,6 +1,6 @@
 # 影幕 HarmonyOS NEXT 客户端
 
-这是与 Android 工程并行维护的 HarmonyOS NEXT 原生客户端骨架，使用 ArkTS + ArkUI。
+这是与 Android 工程并行维护的 HarmonyOS NEXT 原生客户端，使用 ArkTS + ArkUI。
 
 ## 开发环境
 
@@ -8,13 +8,9 @@
 - HarmonyOS NEXT SDK
 - Node.js 与 Hvigor（由 DevEco Studio 管理）
 
-## 当前状态
-
-当前仅提供主导航、临时主题切换、草拟领域模型及网络、存储、播放器接口。业务尚未实现；`ApiConfig.ets` 为无效占位地址，不能用于联网验收。Android 真实服务依赖 RemoteConfigResolver 动态解析，后续按实际代码移植。Android 登录当前为本地昵称保存，不存在已实现的服务端认证；收藏和历史也为本地数据。
-
 ## 导入
 
-在 DevEco Studio 中打开 `harmonyos` 目录，等待 Hvigor 同步后运行 `entry` 模块。
+在 DevEco Studio 中打开 `HarmonyOS/` 目录，等待 Hvigor 同步后运行 `entry` 模块。
 
 ## Windows 构建
 
@@ -28,15 +24,18 @@
 
 产物为 `entry/build/default/outputs/default/entry-default-unsigned.hap`，未签名包不代表已经通过真机运行验证。需在 DevEco Studio 配置本地调试签名并连接设备或启动模拟器后验证。签名文件与本地环境文件不入库。
 
-## 当前已实现
+## 当前功能
 
-- 首页目录：读取配置接口，调用 `api/List/Index`，解析分区和视频，过滤广告、去重；网络失败时页面显示截断后的具体错误，便于模拟器诊断。
-- 首页/热门/我的导航：热门展示目录前三个分区，暂无登录和收藏页面。
-- 目录搜索：在已加载目录中按标题和分区名称过滤，支持空结果和错误重试。
-- 本地解析测试：`tests/home.test.cjs`。
+- 首页从配置接口解析目录服务地址，加载目录、过滤广告并去重。热门取目录的前三个分区。加载失败可重试。
+- 搜索按标题与分区过滤已加载的目录，提供空结果反馈。
+- 影片页面支持详情加载、选集和播放。
+- 「我的」显示本地收藏和观看记录，可以点击返回影片详情。
+- `tests/` 包含目录、视频和记录规则的测试。测试脚本的 TypeScript 路径取自 Windows 上的 DevEco Studio 安装目录。
+
+迁移阶段和早期验收范围见[迁移实施计划](docs/2026-11-06-harmonyos-next-migration.md)。
 
 ## 模拟器测试
 
-DevEco Studio 已配置 Mate 90 Pro、Mate X7、MateBook Pro 和 MatePad Pro 13 实例。首次使用需要在 DevEco Studio 的 Device Manager 中接受 HarmonyOS 软件和 SDK 协议，并安装对应 HarmonyOS 26.0.0 手机镜像。当前命令行检查未发现在线设备，因此尚未完成模拟器安装启动验证。
+历史构建环境曾配置 Mate 90 Pro、Mate X7、MateBook Pro 和 MatePad Pro 13 模拟器实例。首次使用需要在 DevEco Studio 的 Device Manager 中接受 HarmonyOS 软件和 SDK 协议，并安装对应 HarmonyOS 26.0.0 手机镜像。现有记录覆盖构建，模拟器安装与启动仍待验证。
 
 构建通过后，在 Device Manager 启动 Mate 90 Pro，再使用 DevEco Studio 的 Run；需要调试签名后才能安装 HAP。

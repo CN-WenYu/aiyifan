@@ -7,11 +7,13 @@
     <color name="text_secondary">#A0A7B2</color>
     <color name="text_on_accent">#251207</color>
     <color name="accent">#FF8A3D</color>
+    <color name="accent_text">#FF9F5C</color>
     <color name="white">#FFFFFF</color>
     <color name="outline">#2B323D</color>
     <color name="field_bg">#1D222A</color>
     <color name="chip_bg">#15181D</color>
     <color name="chip_selected">#3A2418</color>
+    <color name="episode_card_current_bg">#2A1A10</color>
     <color name="poster_placeholder">#2B323D</color>
     <color name="destructive_surface">#432827</color>
     <color name="destructive_text">#FFB4AB</color>

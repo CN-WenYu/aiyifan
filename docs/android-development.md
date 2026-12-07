@@ -1,0 +1,46 @@
+# Android 开发指南
+
+## 工程与依赖
+
+根 Gradle 工程包含单个 Android 模块 `app`。应用使用 Kotlin、Java 17、XML 布局和 View Binding。最低 Android API 24，编译与目标 API 36。调试包支持 ARM 设备和 ARM 系统镜像。Kotlin、Android Gradle Plugin 与 Gradle Wrapper 的版本以[根构建脚本](../build.gradle.kts)和 [Wrapper 配置](../gradle/wrapper/gradle-wrapper.properties)为准。
+
+| 依赖 | 用途 |
+| --- | --- |
+| AndroidX、Material Components | 视图、布局、列表与基础界面组件 |
+| Media3 | 播放、本地媒体和离线下载 |
+| Glide | 图片加载与缓存 |
+| Kotlin Coroutines | 异步工作与生命周期中的协作 |
+| JUnit 4、Robolectric、AndroidX Test | 本地单测与设备测试 |
+
+完整的直接依赖与版本见[模块构建脚本](../app/build.gradle.kts)。仓库来源见 [Gradle 设置](../settings.gradle.kts)。
+
+| 位置 | 职责 |
+| --- | --- |
+| [应用入口](../app/src/main/java/com/aiyifan/app/AiyifanApp.kt) | 初始化应用 |
+| [feature](../app/src/main/java/com/aiyifan/app/feature/) | 按功能组织页面和业务逻辑 |
+| [core](../app/src/main/java/com/aiyifan/app/core/) | 共享数据、模型和界面能力 |
+| [res](../app/src/main/res/) | XML 布局、Drawable、菜单、文案和主题 |
+| [test](../app/src/test/) · [androidTest](../app/src/androidTest/) | 本地单测及设备测试 |
+
+## 构建与验证
+
+安装 JDK 17 和 Android SDK Platform 36。在 Android Studio 中将 Gradle JDK 设为 17。首次构建需要访问项目配置中的 Maven 仓库。以下命令从仓库根目录运行。
+
+| 检查 | macOS / Linux | Windows PowerShell | 输出 |
+| --- | --- | --- | --- |
+| 构建调试 APK | `bash gradlew :app:assembleDebug` | `.\gradlew.bat :app:assembleDebug` | `app/build/outputs/apk/debug/app-debug.apk` |
+| 本地单测 | `bash gradlew :app:testDebugUnitTest` | `.\gradlew.bat :app:testDebugUnitTest` | `app/build/reports/tests/` |
+| Android Lint | `bash gradlew :app:lintDebug` | `.\gradlew.bat :app:lintDebug` | `app/build/reports/` |
+| 设备测试 | `bash gradlew :app:connectedDebugAndroidTest` | `.\gradlew.bat :app:connectedDebugAndroidTest` | `app/build/reports/androidTests/` |
+
+设备测试需要连接真机或启动兼容模拟器。界面改动按[界面工作流](conventions/ui-workflow.md)补充设备截图。
+
+追番入口默认启用。构建时可传 `-PenableAnime=false` 关闭。应用 ID 和版本由 `app-config.gradle` 提供，文件缺失时使用[公开配置示例](../app-config.gradle.example)。发布构建需要本机配置 `STORE_PATH`、`STORE_PASSWORD`、`KEY_ALIAS` 和 `KEY_PASSWORD`。签名文件和凭据留在本机。
+
+## 代码、资源与测试约定
+
+- 使用 Kotlin 官方风格和 4 空格缩进。类、Activity、Fragment 和 Adapter 使用 PascalCase，函数与变量用 camelCase。资源名使用 `snake_case`，例如 `item_video_card.xml`。
+- 新功能放入对应 `feature/<name>`。共享逻辑进入职责匹配的 `core/<layer>`，避免跨层直接依赖。
+- 图标优先使用 Iconfont 或 Material Symbols Rounded。确认许可证和现有视觉风格兼容。 [Iconfont](https://www.iconfont.cn/) · [Material Symbols Rounded](https://fonts.google.com/icons?icon.query=music&icon.style=Rounded)
+- 本地 JUnit 4 测试放在与生产包对应的 `app/src/test` 下。测试名称用描述性反引号形式，例如 `resolver falls back to default config when country file is missing`。
+- 新增数据、解析或状态逻辑时，覆盖输入、输出、正常状态、失败、空值、回退和持久化。提交前按影响验证空状态、网络异常和配置缺失。

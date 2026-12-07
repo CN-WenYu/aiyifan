@@ -4,6 +4,7 @@ import com.aiyifan.app.core.startup.AppMode
 import com.aiyifan.app.core.startup.StartupSession
 import com.aiyifan.app.feature.startup.StartupActivity
 
+import android.app.Dialog
 import android.app.PictureInPictureParams
 import android.content.Context
 import android.content.Intent
@@ -15,9 +16,10 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.ResultReceiver
-import android.os.SystemClock
 import android.provider.Settings
+import android.util.Log
 import android.util.Rational
+import android.view.GestureDetector
 import android.view.MotionEvent
 import android.view.Gravity
 import android.view.View
@@ -35,14 +37,20 @@ import androidx.core.view.isVisible
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.doOnLayout
 import androidx.lifecycle.lifecycleScope
+import androidx.media3.common.PlaybackParameters
+import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.common.util.Util
+import androidx.media3.ui.PlayerControlView
+import androidx.media3.ui.R as MediaR
 import androidx.media3.ui.PlayerView
-import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.aiyifan.app.R
 import com.aiyifan.app.core.data.AppGraph
+import com.aiyifan.app.core.data.anime.AnimeConfigMissing
 import com.aiyifan.app.core.data.anime.AnimeLineKey
 import com.aiyifan.app.core.data.anime.AnimePlaybackLine
 import com.aiyifan.app.core.data.anime.isAnimeKey
@@ -52,13 +60,18 @@ import com.aiyifan.app.core.model.VideoDetail
 import com.aiyifan.app.core.ui.CommentAdapter
 import com.aiyifan.app.core.ui.EpisodeAdapter
 import com.aiyifan.app.core.ui.FullscreenLockState
+import com.aiyifan.app.core.ui.OptionsSheetToggle
 import com.aiyifan.app.core.ui.VideoListAdapter
 import com.aiyifan.app.core.ui.applySystemBarsPadding
+import com.aiyifan.app.core.ui.panelEasing
+import com.aiyifan.app.core.ui.panelMotionEnabled
+import com.aiyifan.app.core.ui.gridSpansFor
 import com.aiyifan.app.core.ui.setupEdgeToEdge
 import com.aiyifan.app.core.ui.ScreenOffPlaybackObserver
 import com.aiyifan.app.databinding.ActivityVideoPlayerBinding
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Job
 import kotlin.math.abs
@@ -83,8 +96,8 @@ class VideoPlayerActivity : AppCompatActivity() {
     private var playbackJob: Job? = null
     private var automaticAdvanceJob: Job? = null
     private var detailJob: Job? = null
-    private var animeDetailFailed = false
-    private var animeDetailConfigMissing = false
+    private enum class DetailState { Loading, Content, Failed, MissingAnimeConfig }
+    private var detailState = DetailState.Loading
     private var preferredAnimeSite: String? = null
     private var shownAnimeLine: AnimeLineKey? = null
     private var shownAnimeLineText: String? = null
@@ -101,15 +114,33 @@ class VideoPlayerActivity : AppCompatActivity() {
         openingOverlaySettings = false
     }
     private var playerBrightness = -1f
-    private var sleepTimerDialog: com.google.android.material.bottomsheet.BottomSheetDialog? = null
-    private var seriesSkipSheet: com.google.android.material.bottomsheet.BottomSheetDialog? = null
+    private var sleepTimerDialog: Dialog? = null
+    private var seriesSkipSheet: Dialog? = null
+    private var episodePicker: Dialog? = null
+    private var activeSidePanel: PlayerSidePanel? = null
+    private var restorePlayerController = false
+    private lateinit var playerGestureListener: PlayerGestureTouchListener
+    private var speedPlayer: Player? = null
+    private val speedListener = object : Player.Listener {
+        override fun onPlaybackParametersChanged(playbackParameters: PlaybackParameters) = updateEpisodeButtons()
+        override fun onAvailableCommandsChanged(availableCommands: Player.Commands) = updateEpisodeButtons()
+
+        override fun onEvents(player: Player, events: Player.Events) {
+            if (events.containsAny(Player.EVENT_PLAYBACK_STATE_CHANGED, Player.EVENT_PLAY_WHEN_READY_CHANGED,
+                    Player.EVENT_PLAYBACK_SUPPRESSION_REASON_CHANGED, Player.EVENT_AVAILABLE_COMMANDS_CHANGED)
+            ) updateCompactPlayPause()
+        }
+    }
     private var restorePipLayout: (() -> Unit)? = null
     private val fullscreenLockState = FullscreenLockState()
     private val unlockPromptHideRunnable = Runnable {
         fullscreenLockState.hideUnlockPrompt()
         renderFullscreenLock()
     }
-    private val gestureFeedbackHideRunnable = Runnable { binding.playerGestureFeedback.isVisible = false }
+    private val gestureFeedbackHideRunnable = Runnable {
+        binding.playerGestureFeedback.isVisible = false
+        renderNextEpisodeHint()
+    }
 
     @UnstableApi
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -128,14 +159,18 @@ class VideoPlayerActivity : AppCompatActivity() {
         autoSkipPreferenceStore = AutoSkipPreferenceStore(this)
         binding.pageContent.applySystemBarsPadding(
             left = true,
+            top = true,
             right = true,
             bottom = true,
             shouldApply = { restorePipLayout == null && FullScreenInsetsPolicy.shouldApplyPageInsets(isFullScreen) },
         )
-        binding.playerTopBar.applySystemBarsPadding(top = true, growHeight = true)
+        binding.playerView.setControllerAnimationEnabled(false)
+        binding.playerView.controllerAutoShow = false
 
         binding.backButton.setOnClickListener { handleBack() }
-        binding.fullScreenButton.setOnClickListener { setFullScreen(!isFullScreen) }
+        for (id in listOf(R.id.fullScreenButton, R.id.playerCompactFullscreen)) {
+            binding.playerView.findViewById<View>(id).setOnClickListener { setFullScreen(!isFullScreen) }
+        }
         binding.fullScreenBackButton.setOnClickListener { setFullScreen(false) }
         binding.fullScreenLockButton.setOnClickListener {
             if (!isFullScreen || restorePipLayout != null) return@setOnClickListener
@@ -160,33 +195,64 @@ class VideoPlayerActivity : AppCompatActivity() {
         binding.playerView.setControllerVisibilityListener(
             PlayerView.ControllerVisibilityListener { controllerVisibility ->
                 this.controllerVisibility = controllerVisibility
-                updateFullScreenTitleBar()
+                updatePlayerTopBars()
             },
         )
-        binding.playerView.setOnTouchListener(PlayerGestureTouchListener())
-        PlayerSettingsSheet(this, binding.playerView) {
-            if ((detail?.episodes?.size ?: 0) > 1) R.string.series_skip_title to ::showSeriesSkipSheet else null
+        playerGestureListener = PlayerGestureTouchListener()
+        binding.playerView.setOnTouchListener(playerGestureListener)
+        val settingsSheet = PlayerSettingsSheet(
+            this,
+            binding.playerView,
+            toggleOption = {
+                OptionsSheetToggle(R.string.auto_skip_intro_outro, autoSkipPreferenceStore.isEnabled()) { enabled ->
+                    autoSkipPreferenceStore.setEnabled(enabled)
+                    renderNextEpisodeHint()
+                }
+            },
+            autoAdvanceOption = {
+                OptionsSheetToggle(R.string.player_auto_advance, autoSkipPreferenceStore.isAutoAdvanceEnabled()) { enabled ->
+                    autoSkipPreferenceStore.setAutoAdvanceEnabled(enabled)
+                    renderNextEpisodeHint()
+                }
+            },
+            portraitTimer = { showSleepTimer() },
+            sidePanel = { newSidePanel() },
+            present = ::presentPlayerDialog,
+            extraOption = {
+                if ((detail?.episodes?.size ?: 0) > 1) R.string.series_skip_title to ::showSeriesSkipSheet else null
+            },
+        )
+        binding.portraitPlayerMenuButton.setOnClickListener { settingsSheet.showSettings() }
+        binding.fullScreenMenuButton.setOnClickListener { settingsSheet.showSettings() }
+        binding.playerView.findViewById<View>(R.id.playerSpeedButton).setOnClickListener { settingsSheet.showSpeed() }
+        binding.playerView.findViewById<View>(R.id.playerEpisodePickerButton).setOnClickListener { showEpisodePicker() }
+        updateEpisodeButtons()
+        updateCompactPlayPause()
+        binding.playerView.findViewById<View>(R.id.playerCompactPlayPause).setOnClickListener {
+            binding.playerView.findViewById<View>(MediaR.id.exo_play_pause).performClick()
         }
-        binding.playerView.findViewById<ImageButton>(R.id.playerPreviousEpisodeButton).setOnClickListener { switchEpisode(-1) }
         binding.playerView.findViewById<ImageButton>(R.id.playerNextEpisodeButton).setOnClickListener { switchEpisode(1) }
         binding.playerView.findViewById<View>(R.id.playerSleepTimerButton).setOnClickListener { showSleepTimer() }
-        binding.inAppMiniSleepTimerButton.setOnClickListener { showSleepTimer() }
+        binding.playerView.showController()
+        binding.inAppMiniSleepTimerButton.setOnClickListener { showSleepTimer(inPlayer = false) }
+        // 三个动作按钮的底色由 styles.xml 的 EpisodeActionButton / .Primary 决定。
+        // 之前在这里把 backgroundTintList 清成 null 想让形状 drawable 生效，结果把橙底一起清成纯黑；
+        // 现在样式里直接用 backgroundTint，不要在代码里再覆盖一次，否则改样式不会有任何效果。
         binding.downloadButton.setOnClickListener {
-            detail?.takeUnless { playbackController.isOffline || it.mediaKey.isAnimeKey() }
+            detail?.takeUnless { playbackController.isOffline }
                 ?.let { DownloadSelectionDialog.show(this, it) }
         }
         binding.animePlaybackRetry.setOnClickListener { retryAnimePlayback() }
-        binding.animePlaybackSource.isVisible = offlineDownloadId == null && intent.getStringExtra(EXTRA_MEDIA_KEY).orEmpty().isAnimeKey()
-        binding.animePlaybackSource.setOnClickListener { selectAnimeSource() }
-        binding.floatingWindowButton.setOnClickListener { showFloatingPresentation() }
-        binding.autoSkipIntroOutroSwitch.apply {
-            isChecked = autoSkipPreferenceStore.isEnabled()
-            setOnCheckedChangeListener { _, isChecked ->
-                autoSkipPreferenceStore.setEnabled(isChecked)
-                renderNextEpisodeHint()
+        binding.detailRecoveryButton.setOnClickListener {
+            if (!ownsPlaybackSelection()) return@setOnClickListener
+            when (detailState) {
+                DetailState.Failed -> loadDetail(intent.getStringExtra(EXTRA_MEDIA_KEY).orEmpty())
+                DetailState.MissingAnimeConfig -> selectAnimeSource()
+                else -> Unit
             }
         }
-        binding.seriesSkipSettingsButton.setOnClickListener { showSeriesSkipSheet() }
+        binding.animePlaybackSource.setOnClickListener { selectAnimeSource() }
+        binding.floatingWindowButton.setOnClickListener { showFloatingPresentation() }
         binding.inAppMiniPlayPauseButton.setOnClickListener {
             playbackController.togglePlayPause()
             updateInAppMiniPlayPauseButton()
@@ -232,7 +298,7 @@ class VideoPlayerActivity : AppCompatActivity() {
         val mediaKey = intent.getStringExtra(EXTRA_MEDIA_KEY).orEmpty()
         val needsLoad = playbackController.requestedMediaKey != mediaKey ||
             playbackController.requestedOfflineDownloadId != offlineDownloadId ||
-            playbackController.activeSession == null && !playbackController.isLoading
+            detailState == DetailState.Loading && playbackController.activeSession == null && !playbackController.isLoading
         playbackController.openVideo(mediaKey, offlineDownloadId)
         playbackSelectionToken = playbackController.selectionToken
         window.attributes = window.attributes.apply { screenBrightness = playerBrightness }
@@ -245,6 +311,9 @@ class VideoPlayerActivity : AppCompatActivity() {
                 return@addStateListener
             }
             showOfflinePlaybackError()
+            if (playbackController.isLoading || playbackController.hasPlaybackError || playbackController.isPlaybackEnded) {
+                playerGestureListener.cancel()
+            }
             if (playbackController.hasPlaybackError) resetFullscreenLock()
             val timerLabel = SleepTimerDialog.label(this, playbackController.sleepTimerState)
             binding.playerView.findViewById<android.widget.TextView>(R.id.playerSleepTimerButton).text = timerLabel
@@ -261,9 +330,9 @@ class VideoPlayerActivity : AppCompatActivity() {
         }
         syncFromActivePlaybackSession()
         renderAnimePlaybackRetry()
-        if (needsLoad) {
+        if (needsLoad && detailJob?.isActive != true) {
             loadRequestedDetail(mediaKey)
-        } else if (autoPlayAnimeRequested && !playbackController.isLoading) {
+        } else if (autoPlayAnimeRequested && detailState == DetailState.Content && !playbackController.isLoading) {
             loadDetail(mediaKey)
         }
         val recovery = FloatingPlayerRecovery.consumePosition(this)
@@ -316,10 +385,7 @@ class VideoPlayerActivity : AppCompatActivity() {
             playbackController.requestedOfflineDownloadId == offlineDownloadId
 
     private fun loadRequestedDetail(mediaKey: String) {
-        binding.playerEpisodeTotal.isVisible = false
         val downloadId = offlineDownloadId
-        binding.animePlaybackSource.isVisible = downloadId == null && mediaKey.isAnimeKey()
-        binding.downloadButton.isVisible = downloadId == null && !mediaKey.isAnimeKey()
         if (downloadId == null) {
             loadDetail(mediaKey)
         } else {
@@ -330,7 +396,7 @@ class VideoPlayerActivity : AppCompatActivity() {
             }
             detailJob?.cancel()
             val token = playbackSelectionToken
-            binding.title.setText(R.string.video_loading)
+            renderDetailState(DetailState.Loading)
             detailJob = lifecycleScope.launch {
                 try {
                     AppGraph.downloadRepository.awaitLoaded()
@@ -363,17 +429,44 @@ class VideoPlayerActivity : AppCompatActivity() {
 
     private fun setupStaticLists() {
         episodeAdapter = EpisodeAdapter { episode ->
-            detail?.let { currentDetail ->
-                loadEpisodePlayback(currentDetail, episode)
-            }
+            detail?.let { selectEpisode(it, episode) }
         }
-        binding.episodeRecycler.layoutManager = GridLayoutManager(this, 4)
-        binding.episodeRecycler.adapter = episodeAdapter
+        binding.episodeRecycler.apply {
+            layoutManager = LinearLayoutManager(this@VideoPlayerActivity, RecyclerView.HORIZONTAL, false)
+            val edge = resources.getDimensionPixelSize(R.dimen.episode_rail_padding)
+            setPadding(edge, 0, edge, 0)
+            itemAnimator = null
+            adapter = episodeAdapter
+        }
+        binding.episodeAllButton.setOnClickListener { showEpisodePicker() }
+        binding.root.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+            applyDetailContentWidth()
+        }
+        applyDetailContentWidth()
 
         binding.relatedRecycler.layoutManager = LinearLayoutManager(this)
         binding.commentRecycler.layoutManager = LinearLayoutManager(this)
     }
 
+    private fun centerEpisodeRail() {
+        val rail = binding.episodeRecycler
+        rail.doOnLayout {
+            rail.smoothCenterItem(episodeAdapter.selectedPosition())
+        }
+    }
+
+    private fun selectEpisode(detail: VideoDetail, episode: Episode) {
+        if (!ownsPlaybackSelection() || this.detail?.mediaKey != detail.mediaKey) return
+        if (episode.episodeKey == playingEpisode?.episodeKey && !playbackController.hasPlaybackError &&
+            playbackController.animePlaybackFailure == null && !playbackController.isPlaybackEnded
+        ) {
+            centerEpisodeRail()
+        } else {
+            loadEpisodePlayback(detail, episode)
+        }
+    }
+
+    @androidx.annotation.OptIn(UnstableApi::class)
     private fun loadDetail(mediaKey: String) {
         if (mediaKey.isBlank()) {
             Toast.makeText(this, R.string.video_not_found, Toast.LENGTH_SHORT).show()
@@ -394,81 +487,71 @@ class VideoPlayerActivity : AppCompatActivity() {
             }
             return
         }
-        animeDetailFailed = false
-        animeDetailConfigMissing = false
-        renderAnimePlaybackRetry()
-        binding.title.setText(R.string.video_loading)
-        binding.videoTitle.setText(R.string.video_loading)
-        binding.fullScreenVideoTitle.setText(R.string.video_loading)
         detailJob?.cancel()
+        detail = null
+        renderDetailState(DetailState.Loading)
+        renderAnimePlaybackRetry()
         detailJob = lifecycleScope.launch {
-            runCatching { AppGraph.catalogRepository.getVideoDetail(mediaKey) }
-                .onSuccess { loadedDetail ->
-                    val history = AppGraph.catalogRepository.latestHistory(setOf(mediaKey))[mediaKey]
-                    if (playbackController.requestedMediaKey != mediaKey || playbackController.isOffline) return@onSuccess
-                    detail = loadedDetail
-                    if (!mediaKey.isAnimeKey()) AppGraph.downloadRepository.rememberFilm(loadedDetail)
-                    renderDetail(loadedDetail)
-                    renderAnimePlaybackRetry()
-                    AppGraph.catalogRepository.markFavoriteEpisodesKnown(loadedDetail)
-                    val autoPlay = autoPlayAnimeRequested
-                    autoPlayAnimeRequested = false
-                    val target = if (autoPlay || !mediaKey.isAnimeKey() || history != null) {
-                        PlaybackResumePolicy.target(loadedDetail, history)
-                    } else null
-                    target?.let { target ->
-                        episodeAdapter.submitList(loadedDetail.episodes, target.episode)
-                        loadEpisodePlayback(loadedDetail, target.episode, resumePositionMs = target.positionMs,
-                            startPlaying = autoPlay)
-                    }
-                }
-                .onFailure { error ->
-                    if (error is CancellationException) throw error
-                    if (playbackController.requestedMediaKey != mediaKey || playbackController.isOffline) return@onFailure
-                    if (mediaKey.isAnimeKey()) {
-                        animeDetailFailed = true
-                        animeDetailConfigMissing = error is com.aiyifan.app.core.data.anime.AnimeConfigMissing
-                        binding.title.setText(R.string.video_detail_load_failed)
-                        renderAnimePlaybackRetry()
-                    } else {
-                        Toast.makeText(this@VideoPlayerActivity, R.string.video_detail_load_failed, Toast.LENGTH_SHORT).show()
-                        finish()
-                    }
-                }
+            val loadedDetail = try {
+                AppGraph.catalogRepository.getVideoDetail(mediaKey)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                ensureActive()
+                if (!ownsPlaybackSelection()) return@launch
+                Log.w(TAG, "Detail request failed: ${error.javaClass.simpleName}")
+                val state = if (error is AnimeConfigMissing) DetailState.MissingAnimeConfig else DetailState.Failed
+                renderDetailState(state)
+                return@launch
+            }
+            val history = try {
+                AppGraph.catalogRepository.latestHistory(setOf(mediaKey))[mediaKey]
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                Log.w(TAG, "Resume history unavailable: ${error.javaClass.simpleName}")
+                null
+            }
+            ensureActive()
+            if (!ownsPlaybackSelection()) return@launch
+            detail = loadedDetail
+            AppGraph.downloadRepository.rememberFilm(loadedDetail.copy(related = emptyList()))
+            renderDetail(loadedDetail)
+            renderAnimePlaybackRetry()
+            AppGraph.catalogRepository.markFavoriteEpisodesKnown(loadedDetail)
+            val autoPlay = autoPlayAnimeRequested
+            autoPlayAnimeRequested = false
+            val target = if (autoPlay || !mediaKey.isAnimeKey() || history != null) {
+                PlaybackResumePolicy.target(loadedDetail, history)
+            } else null
+            if (target != null) {
+                loadEpisodePlayback(loadedDetail, target.episode, resumePositionMs = target.positionMs, startPlaying = autoPlay)
+            } else if (mediaKey.isAnimeKey() && binding.playerView.player == null) {
+                binding.playerView.showController()
+            }
         }
     }
 
     private fun renderDetail(detail: VideoDetail) {
         binding.title.text = detail.title
-        binding.playerEpisodeTotal.isVisible = detail.episodes.isNotEmpty()
-        binding.playerEpisodeTotal.text = getString(R.string.video_episode_total, detail.episodes.size)
-        binding.seriesSkipSettingsButton.isVisible = detail.episodes.size > 1
-        binding.videoTitle.text = detail.title
         binding.fullScreenVideoTitle.text = detail.title
-        renderEpisodeSelection()
-        binding.meta.text = listOfNotNull(
-            detail.typeName,
-            detail.publishTime,
-            detail.updateMsg,
-            getString(R.string.video_play_count, detail.playCount),
-        ).joinToString(" / ")
+        // 概览行只写会变的信息：更新进度。类型、地区与集数交给标签行和资料表，避免三处重复。
+        binding.meta.text = detail.updateMsg
+            ?.takeIf(String::isNotBlank)
+            ?: getString(R.string.video_play_count, detail.playCount)
         if (detail.mediaKey.isAnimeKey() && detail.episodes.isEmpty()) {
             binding.meta.setText(R.string.anime_empty_episodes)
         } else if (detail.mediaKey.isAnimeKey()) {
             binding.meta.text = detail.publishTime.orEmpty()
         }
-        binding.credits.text = listOfNotNull(
-            detail.director?.takeIf(String::isNotBlank)?.let { getString(R.string.video_director, it) },
-            detail.actor?.takeIf(String::isNotBlank)?.let { getString(R.string.video_cast, it) },
-        ).joinToString("\n")
-        binding.credits.isVisible = binding.credits.text.isNotBlank()
+        renderDetailTags(detail)
+        renderDetailFacts(detail)
+        binding.credits.isVisible = false
         binding.intro.setSynopsis(detail.introduce.orEmpty())
-        binding.favoriteButton.setText(
-            if (AppGraph.catalogRepository.isFavorite(detail.mediaKey)) R.string.video_favorited else R.string.video_favorite,
-        )
+        renderFavorite(AppGraph.catalogRepository.isFavorite(detail.mediaKey))
         binding.favoriteButton.setOnClickListener {
             val isFavorite = AppGraph.catalogRepository.toggleFavorite(detail)
-            binding.favoriteButton.setText(if (isFavorite) R.string.video_favorited else R.string.video_favorite)
+            renderFavorite(isFavorite)
             Toast.makeText(
                 this,
                 if (isFavorite) R.string.video_favorite_added else R.string.video_favorite_removed,
@@ -493,11 +576,88 @@ class VideoPlayerActivity : AppCompatActivity() {
 
         val commentAdapter = CommentAdapter()
         binding.commentRecycler.adapter = commentAdapter
-        binding.commentRecycler.isVisible = !playbackController.isOffline && !anime
-        binding.commentTitle.isVisible = !playbackController.isOffline && !anime
-        commentAdapter.submitList(if (playbackController.isOffline) emptyList() else AppGraph.catalogRepository.getComments(detail.mediaKey))
-        binding.downloadButton.isVisible = !playbackController.isOffline && !anime
+        // 上游目前不返回评论，标题和列表都为空。空标题既没有信息也不好看，按实际内容隐藏。
+        val comments = if (playbackController.isOffline) emptyList() else AppGraph.catalogRepository.getComments(detail.mediaKey)
+        val showComments = !playbackController.isOffline && !anime && comments.isNotEmpty()
+        binding.commentRecycler.isVisible = showComments
+        binding.commentTitle.isVisible = showComments
+        commentAdapter.submitList(comments)
+        binding.downloadButton.isVisible = !playbackController.isOffline
         binding.favoriteButton.isVisible = !playbackController.isOffline
+        renderDetailState(DetailState.Content)
+        updateEpisodeButtons()
+        renderEpisodeSelection()
+    }
+
+    private fun renderFavorite(isFavorite: Boolean) {
+        binding.favoriteButton.setText(if (isFavorite) R.string.video_favorited else R.string.video_favorite)
+        binding.favoriteButton.setIconResource(if (isFavorite) R.drawable.ic_favorite else R.drawable.ic_heart)
+    }
+
+    /** 题材标签：类型 + cidMapper 解析出的题材，横向排布，超出宽度由父布局裁切。 */
+    private fun renderDetailTags(detail: VideoDetail) {
+        val container = binding.detailTags
+        container.removeAllViews()
+        val labels = buildList {
+            detail.typeName?.takeIf(String::isNotBlank)?.let(::add)
+            addAll(detail.genres.filterNot { it == detail.typeName })
+        }
+        labels.forEach { label ->
+            val chip = layoutInflater.inflate(R.layout.item_detail_tag, container, false) as android.widget.TextView
+            chip.text = label
+            container.addView(chip)
+        }
+        container.isVisible = labels.isNotEmpty()
+    }
+
+    /**
+     * 资料表：逐行渲染「字段—取值」，值为空的行不创建。
+     *
+     * 字段会随上游变化增长，因此这里按数据驱动，而不是在布局里写死一组 TextView。
+     */
+    private fun renderDetailFacts(detail: VideoDetail) {
+        val container = binding.detailFacts
+        container.removeAllViews()
+        val facts = buildList {
+            detail.score?.takeIf(String::isNotBlank)?.let { add(getString(R.string.video_fact_score) to it) }
+            detail.region?.takeIf(String::isNotBlank)?.let { add(getString(R.string.video_fact_region) to it) }
+            detail.language?.takeIf(String::isNotBlank)?.let { add(getString(R.string.video_fact_language) to it) }
+            val total = detail.totalEpisodes.takeIf { it > 0 } ?: detail.episodes.size
+            if (total > 0) add(getString(R.string.video_fact_episodes) to getString(R.string.video_episode_total, total))
+            if (detail.playCount > 0) add(getString(R.string.video_fact_plays) to "%,d".format(detail.playCount))
+            detail.publishTime?.takeIf(String::isNotBlank)?.let {
+                add(getString(R.string.video_fact_published) to it.take(10))
+            }
+            detail.director?.takeIf(String::isNotBlank)?.let { add(getString(R.string.video_fact_director) to it) }
+            detail.actor?.takeIf(String::isNotBlank)?.let { add(getString(R.string.video_fact_cast) to it) }
+        }
+        facts.forEach { (label, value) ->
+            val row = layoutInflater.inflate(R.layout.item_detail_fact, container, false)
+            row.findViewById<android.widget.TextView>(R.id.factLabel).text = label
+            row.findViewById<android.widget.TextView>(R.id.factValue).text = value
+            container.addView(row)
+        }
+        container.isVisible = facts.isNotEmpty()
+    }
+
+    private fun renderDetailState(state: DetailState) {
+        detailState = state
+        val configMissing = state == DetailState.MissingAnimeConfig
+        binding.contentScroll.isVisible = state == DetailState.Content
+        binding.detailSkeleton.root.isVisible = state == DetailState.Loading
+        binding.detailErrorMessage.setText(
+            if (configMissing) R.string.anime_source_missing else R.string.video_detail_load_failed,
+        )
+        binding.detailRecoveryButton.setText(
+            if (configMissing) R.string.anime_source_picker else R.string.navigation_retry,
+        )
+        binding.detailError.isVisible = configMissing || state == DetailState.Failed
+        binding.animePlaybackSource.isVisible =
+            state == DetailState.Content && offlineDownloadId == null && detail?.mediaKey?.isAnimeKey() == true
+        if (state == DetailState.Loading) {
+            binding.contentScroll.scrollTo(0, 0)
+            binding.fullScreenVideoTitle.text = null
+        }
     }
 
     private fun loadEpisodePlayback(
@@ -545,6 +705,7 @@ class VideoPlayerActivity : AppCompatActivity() {
 
     private fun switchEpisode(offset: Int) {
         if (playbackController.isLoading) return
+        playerGestureListener.cancel()
         playbackJob = lifecycleScope.launch { handleEpisodeResult(playbackController.switchEpisode(offset)) }
     }
 
@@ -599,10 +760,9 @@ class VideoPlayerActivity : AppCompatActivity() {
             }
         }
         val message = when {
-            !mediaKey.isAnimeKey() || !ownsPlaybackSelection() ||
+            detailState != DetailState.Content || !mediaKey.isAnimeKey() || !ownsPlaybackSelection() ||
                 playbackController.isLoading || restorePipLayout != null -> null
-            animeDetailConfigMissing || failure?.configMissing == true -> R.string.anime_source_missing
-            animeDetailFailed -> R.string.anime_detail_retry
+            failure?.configMissing == true -> R.string.anime_source_missing
             failure?.noSource == true && failure.sourceId == null -> R.string.anime_no_playable_sources
             failure?.sourceId != null && !activeError && playbackController.activeSession?.episode?.episodeKey ==
                 failure.episode.episodeKey -> null
@@ -618,14 +778,10 @@ class VideoPlayerActivity : AppCompatActivity() {
         val mediaKey = intent.getStringExtra(EXTRA_MEDIA_KEY).orEmpty()
         if (!mediaKey.isAnimeKey()) return
         val failure = playbackController.animePlaybackFailure
-        if (animeDetailConfigMissing || failure?.configMissing == true ||
+        if (failure?.configMissing == true ||
             (failure?.noSource == true && failure.sourceId == null)
         ) {
             selectAnimeSource()
-            return
-        }
-        if (animeDetailFailed) {
-            loadDetail(mediaKey)
             return
         }
         val currentDetail = detail ?: return
@@ -662,10 +818,12 @@ class VideoPlayerActivity : AppCompatActivity() {
             },
             onUpdated = {
                 if (!ownsPlaybackSelection() || intent.getStringExtra(EXTRA_MEDIA_KEY) != mediaKey) return@AnimePlaybackSourceSheet
-                if (animeDetailConfigMissing) loadDetail(mediaKey) else renderAnimePlaybackRetry()
+                if (detailState == DetailState.MissingAnimeConfig) loadDetail(mediaKey) else renderAnimePlaybackRetry()
                 sourceSheet?.load(detail, sourceSelectionEpisode())
             },
             onDismissed = { sourceSheet = null },
+            sidePanel = newSidePanel(wide = true),
+            present = ::presentPlayerDialog,
         ).also {
             it.highlight(playbackController.activeAnimeLine)
             it.show()
@@ -697,31 +855,124 @@ class VideoPlayerActivity : AppCompatActivity() {
         val session = playbackController.activeSession?.takeIf { it.detail.mediaKey == intent.getStringExtra(EXTRA_MEDIA_KEY) }
         val index = session?.detail?.episodes?.indexOfFirst { it.episodeKey == session.episode.episodeKey } ?: -1
         val count = session?.detail?.episodes?.size ?: 0
-        for ((id, offset) in listOf(R.id.playerPreviousEpisodeButton to -1, R.id.playerNextEpisodeButton to 1)) {
-            binding.playerView.findViewById<ImageButton>(id).apply {
-                isEnabled = !playbackController.isLoading && index >= 0 && index + offset in 0 until count
-                alpha = if (isEnabled) 1f else 0.4f
+        val multiple = (detail?.episodes?.size ?: count) > 1
+        binding.playerView.findViewById<View>(R.id.playerSleepTimerButton).isVisible = isFullScreen
+        binding.playerView.findViewById<View>(R.id.playerNextEpisodeButton).apply {
+            isVisible = isFullScreen && multiple
+            isEnabled = !playbackController.isLoading && index >= 0 && index + 1 < count
+            alpha = if (isEnabled) 1f else 0.4f
+        }
+        binding.playerView.findViewById<View>(R.id.playerEpisodePickerButton).apply {
+            isVisible = isFullScreen && multiple
+            isEnabled = detail != null && !playbackController.isLoading
+        }
+        val player = binding.playerView.player
+        binding.playerView.findViewById<android.widget.TextView>(R.id.playerSpeedButton).apply {
+            isVisible = isFullScreen && player?.isCommandAvailable(Player.COMMAND_SET_SPEED_AND_PITCH) == true
+            val speed = player?.playbackParameters?.speed ?: 1f
+            text = getString(R.string.player_speed_value, speed.toString().removeSuffix(".0"))
+        }
+    }
+
+    @androidx.annotation.OptIn(UnstableApi::class)
+    private fun updateCompactPlayPause() {
+        val player = binding.playerView.player
+        val showPlay = Util.shouldShowPlayButton(player)
+        binding.playerView.findViewById<ImageButton>(R.id.playerCompactPlayPause).apply {
+            setImageResource(if (showPlay) R.drawable.ic_play else R.drawable.ic_pause)
+            contentDescription = getString(if (showPlay) MediaR.string.exo_controls_play_description else MediaR.string.exo_controls_pause_description)
+            isEnabled = player?.isCommandAvailable(Player.COMMAND_PLAY_PAUSE) == true
+        }
+    }
+
+    private fun newSidePanel(wide: Boolean = false): PlayerSidePanel? =
+        if (isFullScreen && binding.playerView.width > 0) PlayerSidePanel(this, binding.playerView.width, wide) else null
+
+    @androidx.annotation.OptIn(UnstableApi::class)
+    private fun presentPlayerDialog(dialog: Dialog) {
+        if (dialog !is PlayerSidePanel) {
+            dialog.show()
+            return
+        }
+        playerGestureListener.cancel()
+        val controller = binding.playerView.findViewById<PlayerControlView>(MediaR.id.exo_controller)
+        val title = binding.fullScreenTitleBar
+        val previous = activeSidePanel
+        activeSidePanel = dialog
+        if (previous == null) restorePlayerController = controllerVisibility == View.VISIBLE
+        else {
+            previous.onAfterExit = null
+            previous.dismissImmediately()
+        }
+        dialog.onAfterExit = null
+        dialog.addOnClosed {
+            if (activeSidePanel === dialog) {
+                activeSidePanel = null
+                controller.animate().cancel()
+                title.animate().cancel()
+                controller.alpha = 1f
+                title.alpha = 1f
+                renderFullscreenLock()
+                if (restorePlayerController && binding.playerView.useController) binding.playerView.showController()
+                restorePlayerController = false
             }
+        }
+        val open = {
+            if (activeSidePanel === dialog && !isFinishing && !isDestroyed) {
+                binding.playerView.useController = false
+                controller.alpha = 1f
+                title.alpha = 1f
+                dialog.show()
+            }
+        }
+        if (previous != null || controllerVisibility != View.VISIBLE || !panelMotionEnabled()) open()
+        else {
+            title.animate().alpha(0f).setDuration(125L).setInterpolator(panelEasing).start()
+            controller.animate().alpha(0f).setDuration(125L).setInterpolator(panelEasing).withEndAction(open).start()
+        }
+    }
+
+    private fun dismissPlayerSidePanel() {
+        restorePlayerController = false
+        activeSidePanel?.apply {
+            onAfterExit = null
+            dismissImmediately()
         }
     }
 
     private fun showSeriesSkipSheet() {
         val series = detail?.takeIf { it.episodes.size > 1 } ?: return
         if (!ownsPlaybackSelection() || series.mediaKey != playbackController.requestedMediaKey) return
-        val ready = playbackController.canSeek && !playbackController.hasPlaybackError &&
-            playbackController.activeSession?.detail?.mediaKey == series.mediaKey
-        val markers = if (ready) {
-            SeriesSkipMarkers.fromPlayback(playbackController.currentPositionMs, playbackController.durationMs)
+        // 标记能力只取决于「同一集 + 有真实时长与进度」，不复用 canSeek。
+        // canSeek 为进度条拖拽设计，额外包含 !isLoading 与 engine.isReady；
+        // 播放中短暂加载时它为 false，但时长与位置都已有效。
+        val episode = playbackController.activeSession?.takeIf { it.detail.mediaKey == series.mediaKey }?.episode
+        val durationMs = if (episode != null && !playbackController.hasPlaybackError) playbackController.durationMs else 0L
+        val canMark = SeriesSkipMarkers.canMark(
+            sameEpisode = episode != null,
+            hasPlaybackError = playbackController.hasPlaybackError,
+            positionMs = playbackController.currentPositionMs,
+            durationMs = durationMs,
+        )
+        val markers = if (canMark) {
+            SeriesSkipMarkers.fromPlayback(playbackController.currentPositionMs, durationMs)
         } else SeriesSkipMarkers()
         seriesSkipSheet?.dismiss()
         seriesSkipSheet = SeriesAutoSkipSheet.show(
             this, autoSkipPreferenceStore.getSeriesTimes(series.mediaKey), markers,
+            episode = episode,
+            durationMs = durationMs,
+            sidePanel = newSidePanel(wide = true),
+            present = ::presentPlayerDialog,
         ) { autoSkipPreferenceStore.setSeriesTimes(series.mediaKey, it) }
     }
 
-    private fun showSleepTimer() {
+    private fun showSleepTimer(inPlayer: Boolean = true) {
         sleepTimerDialog?.dismiss()
-        sleepTimerDialog = SleepTimerDialog.show(this, playbackController)
+        sleepTimerDialog = SleepTimerDialog.showTimer(
+            this, playbackController, panel = if (inPlayer) newSidePanel() else null,
+            inPlayer = inPlayer, present = ::presentPlayerDialog,
+        )
     }
 
     private fun handlePlaybackPosition(positionMs: Long) {
@@ -730,7 +981,9 @@ class VideoPlayerActivity : AppCompatActivity() {
     }
 
     private fun advanceEpisodeAutomatically(positionMs: Long? = null) {
-        if (automaticAdvanceJob?.isActive == true || playbackController.isLoading) return
+        if (playerGestureListener.isBoostingFromPause ||
+            automaticAdvanceJob?.isActive == true || playbackController.isLoading
+        ) return
         automaticAdvanceJob = lifecycleScope.launch {
             handleEpisodeResult(playbackController.advanceAutomatically(positionMs))
         }
@@ -738,19 +991,32 @@ class VideoPlayerActivity : AppCompatActivity() {
 
     private fun renderNextEpisodeHint() {
         val show = playbackController.showNextEpisodeHint
-        binding.nextEpisodeHint.isVisible = show
+        binding.nextEpisodeHint.isVisible = show && !binding.playerGestureFeedback.isVisible
         binding.miniNextEpisodeHint.isVisible = show
     }
 
     private fun attachPlayerToCurrentSurface() {
+        playerGestureListener.cancel()
         if (isInAppMiniPlayerVisible && restorePipLayout == null) {
             playbackController.attach(binding.inAppMiniPlayerView)
         } else {
             playbackController.attach(binding.playerView)
         }
+        val player = binding.playerView.player.takeUnless { isInAppMiniPlayerVisible && restorePipLayout == null }
+        if (speedPlayer !== player) {
+            speedPlayer?.removeListener(speedListener)
+            speedPlayer = player
+            player?.addListener(speedListener)
+        }
+        updateEpisodeButtons()
+        updateCompactPlayPause()
     }
 
     private fun handleBack() {
+        activeSidePanel?.let { panel ->
+            if (panel.isShowing) panel.dismiss() else panel.dismissImmediately()
+            return
+        }
         when (
             VideoPlayerBackBehavior.action(
                 isFullScreen = isFullScreen,
@@ -763,8 +1029,12 @@ class VideoPlayerActivity : AppCompatActivity() {
         }
     }
 
+    @androidx.annotation.OptIn(UnstableApi::class)
     private fun setFullScreen(enabled: Boolean) {
+        playerGestureListener.cancel()
+        dismissPlayerSidePanel()
         isFullScreen = enabled
+        updateEpisodeButtons()
         if (!enabled) resetFullscreenLock()
         // 平板等大屏不强制竖屏，否则退出全屏会把用户按回竖屏
         requestedOrientation = when {
@@ -772,24 +1042,26 @@ class VideoPlayerActivity : AppCompatActivity() {
             enabled -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
             else -> ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
         }
-        binding.fullScreenButton.setImageResource(
-            if (enabled) R.drawable.ic_fullscreen_exit else R.drawable.ic_fullscreen,
-        )
-        binding.fullScreenButton.contentDescription = if (enabled) "退出全屏" else "全屏播放"
+        for (id in listOf(R.id.fullScreenButton, R.id.playerCompactFullscreen)) {
+            binding.playerView.findViewById<ImageButton>(id).apply {
+                setImageResource(if (enabled) R.drawable.ic_fullscreen_exit else R.drawable.ic_fullscreen)
+                contentDescription = getString(if (enabled) R.string.player_exit_fullscreen else R.string.hardcoded_text_023)
+            }
+        }
         WindowCompat.getInsetsController(window, binding.root).apply {
             systemBarsBehavior = androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
             if (enabled) hide(WindowInsetsCompat.Type.systemBars()) else show(WindowInsetsCompat.Type.systemBars())
         }
-        binding.playerTopBar.isVisible = !enabled
         ViewCompat.requestApplyInsets(binding.pageContent)
-        updateFullScreenTitleBar()
-        binding.contentScroll.isVisible = !enabled && !isInAppMiniPlayerVisible
+        updatePlayerTopBars()
+        binding.detailBody.isVisible = !enabled && !isInAppMiniPlayerVisible
         (binding.playerContainer.layoutParams as LinearLayout.LayoutParams).apply {
             height = if (enabled) 0 else normalPlayerHeight()
             weight = if (enabled) 1f else 0f
             binding.playerContainer.layoutParams = this
         }
         renderFullscreenLock()
+        binding.playerView.showController()
     }
 
     /**
@@ -798,8 +1070,9 @@ class VideoPlayerActivity : AppCompatActivity() {
      * 固定 211dp 在平板上会明显偏小，而纯按比例又会在横屏矮窗口里挤掉内容区。
      */
     private fun normalPlayerHeight(): Int {
-        val width = binding.playerContainer.width.takeIf { it > 0 }
-            ?: resources.displayMetrics.widthPixels
+        // On wide screens the video follows the capped detail column instead of the whole window.
+        val liquidWidth = contentColumnWidthPx(binding.root.width)
+        val width = binding.playerContainer.width.takeIf { it > 0 } ?: liquidWidth
         val byRatio = (width.toLong() * 9 / 16).toInt()
         val maxByWindow = (resources.displayMetrics.heightPixels * 0.5f).toInt()
         // 下限同样受窗口上限约束，否则极矮的窗口里下限会反过来超过上限
@@ -820,7 +1093,7 @@ class VideoPlayerActivity : AppCompatActivity() {
         binding.fullScreenLockOverlay.isVisible = isFullScreen && restorePipLayout == null && locked
         binding.fullScreenUnlockButton.isVisible = isFullScreen && restorePipLayout == null && unlockPromptVisible
         if (!binding.fullScreenUnlockButton.isVisible) binding.root.removeCallbacks(unlockPromptHideRunnable)
-        val useController = !locked && restorePipLayout == null
+        val useController = !locked && restorePipLayout == null && activeSidePanel == null
         if (binding.playerView.useController != useController) binding.playerView.useController = useController
         binding.playerView.importantForAccessibility = if (locked) {
             View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
@@ -828,17 +1101,19 @@ class VideoPlayerActivity : AppCompatActivity() {
             View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
         }
         if (locked) {
+            playerGestureListener.cancel()
             binding.playerGestureFeedback.isVisible = false
             binding.root.removeCallbacks(gestureFeedbackHideRunnable)
         }
-        updateFullScreenTitleBar()
+        updatePlayerTopBars()
     }
 
-    private fun updateFullScreenTitleBar() {
-        binding.fullScreenTitleBar.isVisible = FullScreenControlVisibility.shouldShowTitleBar(
-            isFullScreen = isFullScreen,
-            controllerVisibility = controllerVisibility,
-        ) && restorePipLayout == null && fullscreenLockState.value == FullscreenLockState.Value.UNLOCKED
+    private fun updatePlayerTopBars() {
+        val visible = controllerVisibility == View.VISIBLE &&
+            restorePipLayout == null && fullscreenLockState.value == FullscreenLockState.Value.UNLOCKED
+        binding.playerTopBar.isVisible = visible && !isFullScreen
+        binding.fullScreenTitleBar.isVisible = visible &&
+            FullScreenControlVisibility.shouldShowTitleBar(isFullScreen, controllerVisibility)
     }
 
     override fun onUserLeaveHint() {
@@ -867,11 +1142,13 @@ class VideoPlayerActivity : AppCompatActivity() {
     @androidx.annotation.OptIn(UnstableApi::class)
     private fun preparePictureInPictureLayout() {
         if (restorePipLayout != null) return
+        playerGestureListener.cancel()
+        dismissPlayerSidePanel()
         sourceSheet?.dismiss()
         resetFullscreenLock()
         val hiddenViews = listOf(
             binding.playerTopBar,
-            binding.contentScroll,
+            binding.detailBody,
             binding.fullScreenTitleBar,
             binding.inAppMiniPlayer,
         )
@@ -894,7 +1171,7 @@ class VideoPlayerActivity : AppCompatActivity() {
             binding.playerView.useController = useController
             if (controllerWasVisible && useController) binding.playerView.showController()
             attachPlayerToCurrentSurface()
-            updateFullScreenTitleBar()
+            updatePlayerTopBars()
             ViewCompat.requestApplyInsets(page)
         }
         hiddenViews.forEach { it.isVisible = false }
@@ -1021,7 +1298,7 @@ class VideoPlayerActivity : AppCompatActivity() {
         resetFullscreenLock()
         isInAppMiniPlayerVisible = true
         binding.inAppMiniPlayer.isVisible = true
-        binding.contentScroll.isVisible = false
+        binding.detailBody.isVisible = false
         binding.playerContainer.isVisible = false
         playbackController.attach(binding.inAppMiniPlayerView)
         updateInAppMiniPlayPauseButton()
@@ -1049,7 +1326,7 @@ class VideoPlayerActivity : AppCompatActivity() {
         if (session != null) {
             val sessionDetail = session.detail
             if (session.offlineDownloadId != null) intent.putExtra(EXTRA_DOWNLOAD_ID, session.offlineDownloadId)
-            if (detail != sessionDetail) {
+            if (detail != sessionDetail && (offlineDownloadId != null || detailJob?.isActive != true)) {
                 detail = sessionDetail
                 renderDetail(sessionDetail)
             }
@@ -1062,6 +1339,7 @@ class VideoPlayerActivity : AppCompatActivity() {
         val currentDetail = detail ?: return
         val session = playbackController.activeSession?.takeIf { it.detail.mediaKey == currentDetail.mediaKey }
         val ownsEpisodeSelection = playbackController.requestedMediaKey == currentDetail.mediaKey
+        val previousEpisodeKey = selectedEpisode?.episodeKey
         selectedEpisode = playbackController.pendingEpisode
             ?.takeIf { ownsEpisodeSelection }
             ?: session?.episode
@@ -1069,25 +1347,66 @@ class VideoPlayerActivity : AppCompatActivity() {
         val downloadedEpisodeKeys = if (playbackController.isOffline) {
             AppGraph.downloadRepository.completed(currentDetail.mediaKey).mapTo(mutableSetOf()) { it.metadata!!.episode.episodeKey }
         } else null
+        episodeAdapter.setTitled(currentDetail.hasTitledEpisodes)
+        episodeAdapter.setSelectionEnabled(!playbackController.isLoading)
         episodeAdapter.submitList(
             currentDetail.episodes,
             selectedEpisode,
-            enabled = !playbackController.isLoading,
             downloadedEpisodeKeys = downloadedEpisodeKeys,
         )
-        // ScrollView can give wrap_content RecyclerViews a viewport-sized measurement.
-        // Reserve every grid row so the parent scrolls the complete episode list.
-        val rowHeight = resources.getDimensionPixelSize(R.dimen.dp_56) +
-            resources.getDimensionPixelSize(R.dimen.dp_8)
-        val gridHeight = ((currentDetail.episodes.size + 3) / 4) * rowHeight
-        if (binding.episodeRecycler.layoutParams.height != gridHeight) {
-            binding.episodeRecycler.layoutParams = binding.episodeRecycler.layoutParams.apply {
-                height = gridHeight
+        renderEpisodeStatus(currentDetail, downloadedEpisodeKeys)
+        if (selectedEpisode?.episodeKey != previousEpisodeKey) centerEpisodeRail()
+        val title = PlayerEpisodePresentation.title(currentDetail, selectedEpisode, getString(R.string.player_episode_title))
+        binding.fullScreenVideoTitle.text = title
+    }
+
+    /**
+     * 选集标题行右侧的状态。
+     *
+     * 只放选集自己的信息（已下载几集）：更新进度已经在标题下的概览行写过，
+     * 这里再写一遍就是同一事实说两次。
+     */
+    private fun renderEpisodeStatus(currentDetail: VideoDetail, downloadedKeys: Set<String>?) {
+        val loading = playbackController.isLoading
+        binding.episodeAllButton.isEnabled = !loading
+        if (loading) {
+            binding.episodeDownloadSummary.setText(R.string.video_stream_loading)
+            binding.episodeAllButton.contentDescription = getString(R.string.video_stream_loading)
+            return
+        }
+        val downloaded = downloadedKeys?.count { key -> currentDetail.episodes.any { it.episodeKey == key } } ?: 0
+        binding.episodeDownloadSummary.text = getString(
+            R.string.episode_download_summary,
+            downloaded,
+            currentDetail.episodes.size,
+        )
+        binding.episodeAllButton.contentDescription = getString(
+            R.string.episode_all_episodes,
+            currentDetail.episodes.size,
+        )
+    }
+
+    private fun showEpisodePicker() {
+        val currentDetail = detail ?: return
+        if (currentDetail.episodes.isEmpty() || playbackController.isLoading) return
+        val downloaded = if (playbackController.isOffline) {
+            AppGraph.downloadRepository.completed(currentDetail.mediaKey)
+                .mapNotNullTo(mutableSetOf()) { it.metadata?.episode?.episodeKey }
+        } else {
+            emptySet()
+        }
+        episodePicker?.dismiss()
+        episodePicker = EpisodePickerSheet.show(
+            this, currentDetail, selectedEpisode, downloaded, newSidePanel(), ::presentPlayerDialog,
+        ) { episode ->
+            if (playbackController.isLoading) {
+                Toast.makeText(this, R.string.video_stream_loading, Toast.LENGTH_SHORT).show()
+                false
+            } else {
+                selectEpisode(currentDetail, episode)
+                true
             }
         }
-        val title = PlayerEpisodePresentation.title(currentDetail, selectedEpisode, getString(R.string.player_episode_title))
-        binding.videoTitle.text = title
-        binding.fullScreenVideoTitle.text = title
     }
 
     private fun currentDestination(): PlaybackDestination = PlaybackPresentationPolicy.destinationWhenLeaving(
@@ -1111,6 +1430,10 @@ class VideoPlayerActivity : AppCompatActivity() {
             super.onStop()
             return
         }
+        playerGestureListener.cancel()
+        dismissPlayerSidePanel()
+        episodePicker?.dismiss()
+        episodePicker = null
         resetFullscreenLock()
         sleepTimerDialog?.dismiss()
         sleepTimerDialog = null
@@ -1150,6 +1473,8 @@ class VideoPlayerActivity : AppCompatActivity() {
         unregisterPositionListener()
         removeStateListener?.invoke()
         binding.root.removeCallbacks(gestureFeedbackHideRunnable)
+        speedPlayer?.removeListener(speedListener)
+        speedPlayer = null
         binding.playerView.player = null
         binding.inAppMiniPlayerView.player = null
         if (isFinishing && !playbackController.hasOverlayOwner &&
@@ -1178,22 +1503,52 @@ class VideoPlayerActivity : AppCompatActivity() {
         finish()
     }
 
-    private fun showGestureFeedback(text: String) {
+    private fun showGestureFeedback(text: String, nearTop: Boolean = false) {
         binding.playerGestureFeedback.text = text
         binding.playerGestureFeedback.isVisible = true
+        binding.playerGestureFeedback.doOnLayout { feedback ->
+            feedback.translationY = if (nearTop) 0f else
+                (binding.playerContainer.height / 3f - feedback.height / 2f).coerceAtLeast(0f) - feedback.top
+        }
+        renderNextEpisodeHint()
         binding.root.removeCallbacks(gestureFeedbackHideRunnable)
         binding.root.postDelayed(gestureFeedbackHideRunnable, GESTURE_FEEDBACK_HIDE_DELAY_MS)
-    }
-
-    private fun formatPosition(positionMs: Long): String {
-        val seconds = positionMs.coerceAtLeast(0L) / 1_000L
-        return "%02d:%02d".format(seconds / 60L, seconds % 60L)
     }
 
     private fun dpToPx(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
     private fun isLargeScreen(): Boolean =
         resources.configuration.smallestScreenWidthDp >= 600
+
+    /** Wide screens stay readable instead of stretching the synopsis to the full window. */
+    private fun applyDetailContentWidth() {
+        if (!isLargeScreen()) return
+        val target = contentColumnWidthPx(binding.root.width)
+        for (column in listOf(binding.contentColumn, binding.detailSkeleton.root, binding.detailError)) {
+            val params = column.layoutParams as FrameLayout.LayoutParams
+            if (params.width != target) {
+                params.width = target
+                column.layoutParams = params
+            }
+        }
+    }
+
+    /** Width of the detail column itself: capped on wide screens, full window otherwise. */
+    private fun contentColumnWidthPx(windowWidth: Int): Int {
+        val base = windowWidth.takeIf { it > 0 } ?: resources.displayMetrics.widthPixels
+        if (!isLargeScreen()) return base
+        val available = (base - dpToPx(32)).coerceAtLeast(1)
+        return resources.getDimensionPixelSize(R.dimen.content_max_width).coerceAtMost(available)
+    }
+
+    /** Episode cells keep room for the user's font scale without shrinking below the touch floor. */
+    private fun episodeSpans(): Int {
+        val fontScale = resources.configuration.fontScale.coerceIn(1f, 1.5f)
+        // The column carries 16dp horizontal padding on each side; measure the inner content width.
+        val available = contentColumnWidthPx(binding.root.width) - dpToPx(32)
+        val minCellWidth = (resources.getDimensionPixelSize(R.dimen.episode_cell_min_width) * fontScale).toInt()
+        return gridSpansFor(available, minCellWidth, minSpans = 2, maxSpans = 6)
+    }
 
     private fun resizeInAppMiniPlayer(requestedWidth: Int): Int {
         val mini = binding.inAppMiniPlayer
@@ -1227,73 +1582,136 @@ class VideoPlayerActivity : AppCompatActivity() {
 
     private inner class PlayerGestureTouchListener : View.OnTouchListener {
         private val audioManager by lazy { getSystemService(AUDIO_SERVICE) as AudioManager }
+        private val touchSlop = ViewConfiguration.get(this@VideoPlayerActivity).scaledTouchSlop
         private var downX = 0f
         private var downY = 0f
-        private var downAtMs = 0L
         private var startBrightness = 0
         private var startVolume = 0
-        private var startPositionMs = 0L
-        private var previewPositionMs = 0L
-        private var isVerticalGesture = false
-        private var isSeekGesture = false
+        private var moved = false
+        private var vertical = false
+        private var boosted = false
+        private var boostedPlayer: Player? = null
+        private var originalParameters: PlaybackParameters? = null
+        private var resumePaused = false
+        val isBoostingFromPause: Boolean get() = boostedPlayer != null && resumePaused
+        private var selectionAtBoost = -1L
+        private val boost = Runnable { startBoost() }
+        private val taps = GestureDetector(this@VideoPlayerActivity, object : GestureDetector.SimpleOnGestureListener() {
+            override fun onDown(event: MotionEvent): Boolean = true
+
+            @androidx.annotation.OptIn(UnstableApi::class)
+            override fun onSingleTapConfirmed(event: MotionEvent): Boolean =
+                if (!moved && !boosted && activeSidePanel == null) {
+                    val playerView = binding.playerView
+                    if (playerView.isControllerFullyVisible) playerView.hideController()
+                    else playerView.showController()
+                    true
+                } else false
+
+            @androidx.annotation.OptIn(UnstableApi::class)
+            override fun onDoubleTapEvent(event: MotionEvent): Boolean {
+                if (event.actionMasked != MotionEvent.ACTION_UP || moved || boosted || activeSidePanel != null ||
+                    event.eventTime - event.downTime >= PlayerGesturePolicy.BOOST_HOLD_MS ||
+                    maxOf(abs(event.x - downX), abs(event.y - downY)) > touchSlop
+                ) return false
+                if (!ownsPlaybackSelection() || !playbackController.isPrepared) return false
+                if (binding.playerView.player == null) return false
+                if (playbackController.isPlaybackEnded) return playbackController.replayCurrentEpisode()
+                playbackController.togglePlayPause()
+                return true
+            }
+        }).apply { setIsLongpressEnabled(false) }
 
         override fun onTouch(view: View, event: MotionEvent): Boolean {
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
                     downX = event.x
                     downY = event.y
-                    downAtMs = SystemClock.elapsedRealtime()
                     startBrightness = PlayerGesturePolicy.brightnessPercent(
                         window.attributes.screenBrightness,
                         Settings.System.getInt(contentResolver, Settings.System.SCREEN_BRIGHTNESS, DEFAULT_SYSTEM_BRIGHTNESS),
                     )
                     startVolume = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
-                    startPositionMs = playbackController.currentPositionMs
-                    previewPositionMs = startPositionMs
-                    isVerticalGesture = false
-                    isSeekGesture = false
-                    return false
+                    moved = false
+                    vertical = false
+                    boosted = false
+                    if (PlayerGesturePolicy.isBoostEdge(downX, view.width)) {
+                        view.postDelayed(boost, PlayerGesturePolicy.BOOST_HOLD_MS)
+                    }
                 }
-
                 MotionEvent.ACTION_MOVE -> {
                     val deltaX = event.x - downX
                     val deltaY = event.y - downY
-                    val movedDistance = maxOf(abs(deltaX), abs(deltaY))
-                    val touchSlop = ViewConfiguration.get(this@VideoPlayerActivity).scaledTouchSlop
-                    if (!isVerticalGesture && !isSeekGesture && PlayerGesturePolicy.isSeekLongPress(
-                            elapsedMs = SystemClock.elapsedRealtime() - downAtMs,
-                            movedPx = movedDistance,
-                            touchSlopPx = touchSlop,
-                        )
-                    ) {
-                        isSeekGesture = true
+                    if (maxOf(abs(deltaX), abs(deltaY)) > touchSlop) {
+                        moved = true
+                        view.removeCallbacks(boost)
                     }
-                    if (isSeekGesture) {
-                        val durationMs = playbackController.durationMs
-                        previewPositionMs = PlayerGesturePolicy.seekPreview(startPositionMs, deltaX, view.width, durationMs)
-                        showGestureFeedback(getString(R.string.player_gesture_seek, formatPosition(previewPositionMs)))
+                    if (!boosted && (vertical || moved && abs(deltaY) > abs(deltaX))) {
+                        vertical = true
+                        when (PlayerGesturePolicy.kindFor(downX, view.width)) {
+                            PlayerGestureKind.BRIGHTNESS -> updateWindowBrightness(deltaY, view.height)
+                            PlayerGestureKind.VOLUME -> updateMediaVolume(deltaY, view.height)
+                        }
+                    }
+                }
+                MotionEvent.ACTION_UP -> {
+                    view.removeCallbacks(boost)
+                    if (boosted) {
+                        endBoost()
+                        cancelTap(event)
                         return true
                     }
-                    if (abs(deltaY) <= touchSlop || abs(deltaY) < abs(deltaX)) return isVerticalGesture
-
-                    isVerticalGesture = true
-                    when (PlayerGesturePolicy.kindFor(downX, view.width)) {
-                        PlayerGestureKind.BRIGHTNESS -> updateWindowBrightness(deltaY, view.height)
-                        PlayerGestureKind.VOLUME -> updateMediaVolume(deltaY, view.height)
-                    }
+                }
+                MotionEvent.ACTION_CANCEL, MotionEvent.ACTION_POINTER_DOWN -> {
+                    cancel()
+                    cancelTap(event)
                     return true
                 }
-
-                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                    if (isSeekGesture && event.actionMasked == MotionEvent.ACTION_UP) {
-                        playbackController.seekTo(previewPositionMs)
-                    }
-                    val handled = isVerticalGesture || isSeekGesture
-                    if (handled) binding.root.postDelayed(gestureFeedbackHideRunnable, GESTURE_FEEDBACK_HIDE_DELAY_MS)
-                    return handled
-                }
             }
-            return false
+            taps.onTouchEvent(event)
+            return true
+        }
+
+        private fun cancelTap(event: MotionEvent) {
+            val cancellation = MotionEvent.obtain(event).apply { action = MotionEvent.ACTION_CANCEL }
+            taps.onTouchEvent(cancellation)
+            cancellation.recycle()
+        }
+
+        private fun startBoost() {
+            val player = binding.playerView.player ?: return
+            if (!ownsPlaybackSelection() || !playbackController.isPrepared || playbackController.isLoading ||
+                playbackController.hasPlaybackError || playbackController.isPlaybackEnded ||
+                !player.isCommandAvailable(Player.COMMAND_SET_SPEED_AND_PITCH)
+            ) return
+            boosted = true
+            boostedPlayer = player
+            originalParameters = player.playbackParameters
+            resumePaused = !player.playWhenReady
+            selectionAtBoost = playbackController.selectionToken
+            player.setPlaybackSpeed(2f)
+            if (resumePaused) playbackController.togglePlayPause()
+            showGestureFeedback(getString(R.string.player_gesture_boost), nearTop = true)
+            binding.root.removeCallbacks(gestureFeedbackHideRunnable)
+        }
+
+        private fun endBoost() {
+            val player = boostedPlayer ?: return
+            boostedPlayer = null
+            if (resumePaused && player === binding.playerView.player &&
+                selectionAtBoost == playbackController.selectionToken && ownsPlaybackSelection()
+            ) playbackController.pause()
+            originalParameters?.let { parameters ->
+                if (player.isCommandAvailable(Player.COMMAND_SET_SPEED_AND_PITCH)) player.playbackParameters = parameters
+            }
+            originalParameters = null
+            gestureFeedbackHideRunnable.run()
+        }
+
+        fun cancel() {
+            binding.playerView.removeCallbacks(boost)
+            moved = true
+            endBoost()
         }
 
         private fun updateWindowBrightness(deltaY: Float, height: Int) {
@@ -1312,6 +1730,7 @@ class VideoPlayerActivity : AppCompatActivity() {
     }
 
     companion object {
+        private const val TAG = "VideoPlayerActivity"
         private const val EXTRA_MEDIA_KEY = "mediaKey"
         private const val EXTRA_DOWNLOAD_ID = "offlineDownloadId"
         private const val EXTRA_AUTO_PLAY_ANIME = "autoPlayAnime"
@@ -1321,6 +1740,7 @@ class VideoPlayerActivity : AppCompatActivity() {
         private const val IN_APP_MINI_MARGIN_DP = 16
         private const val DEFAULT_SYSTEM_BRIGHTNESS = 128
         private const val GESTURE_FEEDBACK_HIDE_DELAY_MS = 1_500L
+
         fun offlineIntent(context: Context, taskId: String, mediaKey: String): Intent =
             intent(context, mediaKey).putExtra(EXTRA_DOWNLOAD_ID, taskId)
 

@@ -5,6 +5,7 @@ import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
+import java.net.URI
 import java.net.URL
 import javax.net.ssl.HttpsURLConnection
 
@@ -37,6 +38,25 @@ internal class HttpsAnimeTransport : AnimeTransport {
                 connection.disconnect()
             }
         }
+}
+
+/**
+ * Validates that a returned stream URL is directly downloadable: HTTPS, no credentials, and
+ * anchored at a progressive file so the download helper never follows an expired signed page.
+ *
+ * Throws [AnimeStreamNotDownloadable] rather than the generic "no source" error: the episode did
+ * resolve, the site just handed us a page instead of a media file.
+ */
+internal class AnimeStreamNotDownloadable : IOException("Anime stream is not a downloadable file")
+
+internal fun requireDownloadableStream(url: String?): String {
+    val uri = url?.takeIf(String::isNotBlank)?.let { runCatching { URI(it) }.getOrNull() }
+        ?: throw AnimeSourceUnavailable()
+    val path = uri.path.orEmpty()
+    val downloadable = uri.scheme == "https" && !uri.host.isNullOrBlank() && uri.userInfo == null &&
+        (path.endsWith(".m3u8", ignoreCase = true) || path.endsWith(".mp4", ignoreCase = true))
+    if (!downloadable) throw AnimeStreamNotDownloadable()
+    return url
 }
 
 internal fun JSONObject.text(key: String): String? =

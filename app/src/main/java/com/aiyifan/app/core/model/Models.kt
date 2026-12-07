@@ -70,6 +70,11 @@ data class VideoDetail(
     val coverUrl: String,
     val videoType: Int,
     val typeName: String? = null,
+    val genres: List<String> = emptyList(),
+    val region: String? = null,
+    val language: String? = null,
+    val score: String? = null,
+    val totalEpisodes: Int = 0,
     val director: String? = null,
     val actor: String? = null,
     val introduce: String? = null,
@@ -86,6 +91,15 @@ data class VideoDetail(
 ) {
     val defaultEpisode: Episode?
         get() = episodes.firstOrNull()
+
+    /**
+     * 剧集是否带可用标题。
+     *
+     * 番剧源自 Bangumi，episodeTitle 形如「1 · 初次相遇」；tripdata 的影视与短剧只给
+     * 「01」「02」这样的序号。选集界面用这一属性分配标题的空间。
+     */
+    val hasTitledEpisodes: Boolean
+        get() = episodes.any { EpisodeTitles.hasTitle(it.episodeTitle) }
 }
 
 data class WatchHistory(

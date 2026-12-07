@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 填充主按钮：品牌橙底 + 圆角，与 bg_button_outline 同一圆角阶梯。 -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android">
+    <solid android:color="@color/accent" />
+    <corners android:radius="@dimen/dp_12" />
+</shape>

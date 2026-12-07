@@ -14,6 +14,12 @@ class AutoSkipPreferenceStore(context: Context) {
         preferences.edit().putBoolean(KEY_AUTO_SKIP, enabled).apply()
     }
 
+    fun isAutoAdvanceEnabled(): Boolean = preferences.getBoolean(KEY_AUTO_ADVANCE, true)
+
+    fun setAutoAdvanceEnabled(enabled: Boolean) {
+        preferences.edit().putBoolean(KEY_AUTO_ADVANCE, enabled).apply()
+    }
+
     fun getSeriesTimes(mediaKey: String): SeriesSkipTimes = SeriesSkipTimes(
         introSeconds = preferences.getLong("series_intro:$mediaKey", 0L),
         outroSeconds = preferences.getLong("series_outro:$mediaKey", 0L),
@@ -30,6 +36,7 @@ class AutoSkipPreferenceStore(context: Context) {
 
     private companion object {
         const val PREFERENCES_NAME = "playback"
+        const val KEY_AUTO_ADVANCE = "auto_advance"
         const val KEY_AUTO_SKIP = "auto_skip_intro_outro"
     }
 }

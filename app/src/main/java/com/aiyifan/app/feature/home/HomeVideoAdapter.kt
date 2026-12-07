@@ -8,12 +8,14 @@ import com.aiyifan.app.R
 import com.aiyifan.app.core.model.VideoSummary
 import com.aiyifan.app.databinding.ItemHomeLoadingBinding
 import com.aiyifan.app.databinding.ItemHomeVideoBinding
-import com.bumptech.glide.Glide
+import com.aiyifan.app.core.ui.clipToRoundedOutline
+import com.bumptech.glide.RequestManager
 import com.bumptech.glide.Priority
 import com.bumptech.glide.load.engine.DiskCacheStrategy
 import com.bumptech.glide.load.resource.drawable.DrawableTransitionOptions
 
 class HomeVideoAdapter(
+    private val images: RequestManager,
     private val onClick: (VideoSummary) -> Unit,
 ) : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
     private val items = mutableListOf<HomeFeedItem>()
@@ -51,9 +53,12 @@ class HomeVideoAdapter(
     }
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder = when (viewType) {
-        CARD_VIEW_TYPE -> CardViewHolder(
-            ItemHomeVideoBinding.inflate(LayoutInflater.from(parent.context), parent, false), onClick,
-        )
+        CARD_VIEW_TYPE -> {
+            val binding = ItemHomeVideoBinding.inflate(LayoutInflater.from(parent.context), parent, false)
+            // 圆角海报靠代码裁剪：XML 的 android:clipToOutline 在 minSdk 24 上不生效
+            binding.cardPoster.clipToRoundedOutline()
+            CardViewHolder(images, binding, onClick)
+        }
         LOADING_VIEW_TYPE -> LoadingViewHolder(
             ItemHomeLoadingBinding.inflate(LayoutInflater.from(parent.context), parent, false),
         )
@@ -72,15 +77,26 @@ class HomeVideoAdapter(
 
     override fun getItemCount(): Int = items.size
 
+    override fun onViewRecycled(holder: RecyclerView.ViewHolder) {
+        if (holder is CardViewHolder) holder.recycle()
+        super.onViewRecycled(holder)
+    }
+
     private class CardViewHolder(
+        private val images: RequestManager,
         private val binding: ItemHomeVideoBinding,
         private val onClick: (VideoSummary) -> Unit,
     ) : RecyclerView.ViewHolder(binding.root) {
         fun bind(video: VideoSummary, isHighPriority: Boolean) {
-            bindCardPoster(binding.cardPoster, video.coverUrl, isHighPriority)
+            bindCardPoster(binding.cardPoster, video.coverUrl, isHighPriority, images)
             binding.cardTitle.text = video.title
             binding.cardMeta.text = video.updateStatus ?: listOfNotNull(video.year, video.area).joinToString(" / ")
             binding.root.setOnClickListener { onClick(video) }
+        }
+
+        fun recycle() {
+            binding.cardPoster.tag = null
+            images.clear(binding.cardPoster)
         }
     }
 
@@ -91,24 +107,25 @@ class HomeVideoAdapter(
         const val LOADING_VIEW_TYPE = 3
         const val HIGH_PRIORITY_ITEM_COUNT = 6
 
-        fun bindCardPoster(view: android.widget.ImageView, coverUrl: String, isHighPriority: Boolean) =
-            bindPoster(view, coverUrl, isHighPriority, HomePosterSizePolicy::card)
+        fun bindCardPoster(view: android.widget.ImageView, coverUrl: String, isHighPriority: Boolean, images: RequestManager) =
+            bindPoster(view, coverUrl, images, isHighPriority, HomePosterSizePolicy::card)
 
         private fun bindPoster(
             view: android.widget.ImageView,
             coverUrl: String,
+            images: RequestManager,
             isHighPriority: Boolean,
             sizeForWidth: (Int) -> HomeImageSize,
         ) {
             if (!canLoadPoster(view)) return
             view.tag = coverUrl
             if (coverUrl.isBlank()) {
-                Glide.with(view).clear(view)
+                images.clear(view)
             } else {
                 view.post {
                     if (view.tag != coverUrl || !canLoadPoster(view)) return@post
                     val size = sizeForWidth(view.width)
-                    Glide.with(view)
+                    images
                         .load(coverUrl)
                         .placeholder(R.drawable.bg_poster)
                         .error(R.drawable.bg_poster)

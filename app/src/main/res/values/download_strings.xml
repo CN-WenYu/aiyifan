@@ -19,6 +19,17 @@
     <string name="download_start">开始下载</string>
     <string name="download_preparing">正在添加 %1$d / %2$d 集</string>
     <string name="download_preparation_result">已添加 %1$d 集，已有 %2$d 集，失败 %3$d 集</string>
+    <!-- 结果态：先给结论，再按组列明细 -->
+    <string name="download_result_title">已加入下载队列</string>
+    <string name="download_result_count_added">%1$d 已添加</string>
+    <string name="download_result_count_failed">%1$d 失败</string>
+    <string name="download_result_count_existing">%1$d 已存在</string>
+    <string name="download_result_group_added">已加入队列</string>
+    <string name="download_result_group_failed">未添加</string>
+    <string name="download_result_state_added">已添加</string>
+    <string name="download_result_state_failed">无可用源</string>
+    <string name="download_result_failed_hint">失败的集数稍后可以重试，其余已在下载队列中。</string>
+    <string name="download_preparing_episode">正在解析：%1$s</string>
     <string name="download_preparation_hint">正在保存下载任务。网络满足条件后会自动准备并下载，退出页面不会取消已添加的任务。</string>
     <string name="download_sheet_acknowledge">知道了</string>
     <string name="download_preparation_failed">以下剧集未能准备，请检查网络或播放源后重试：%1$s</string>

@@ -52,7 +52,7 @@
                 android:clipToPadding="false"
                 android:paddingVertical="@dimen/dp_0" />
 
-            <androidx.recyclerview.widget.RecyclerView
+            <com.aiyifan.app.core.ui.PosterGridView
                 android:id="@+id/navigationRecycler"
                 android:layout_width="0dp"
                 android:layout_height="match_parent"
@@ -62,35 +62,37 @@
                 android:padding="@dimen/dp_0" />
         </LinearLayout>
 
-        <LinearLayout
+        <include
             android:id="@+id/navigationEmptyState"
+            layout="@layout/view_content_status"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center"
+            android:visibility="gone" />
+
+        <com.aiyifan.app.core.ui.SkeletonLayout
+            android:id="@+id/navigationSkeleton"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
-            android:gravity="center"
-            android:orientation="vertical"
-            android:padding="@dimen/dp_24"
+            android:accessibilityLiveRegion="polite"
+            android:contentDescription="@string/navigation_loading"
+            android:importantForAccessibility="yes"
+            android:orientation="horizontal"
             android:visibility="gone">
+            <androidx.recyclerview.widget.RecyclerView
+                android:id="@+id/navigationRailSkeleton"
+                android:layout_width="@dimen/dp_100"
+                android:layout_height="match_parent"
+                android:importantForAccessibility="noHideDescendants"
+                android:overScrollMode="never" />
 
-            <TextView
-                android:id="@+id/navigationEmptyText"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="@string/navigation_load_failed"
-                android:textColor="@color/text_secondary"
-                android:textSize="@dimen/sp_14" />
-
-            <Button
-                android:id="@+id/navigationRetryButton"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="@dimen/dp_12"
-                android:text="@string/navigation_retry" />
-        </LinearLayout>
-
-        <ProgressBar
-            android:id="@+id/navigationProgress"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_gravity="center" />
+            <com.aiyifan.app.core.ui.PosterGridView
+                android:id="@+id/navigationTagSkeleton"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:importantForAccessibility="noHideDescendants"
+                android:overScrollMode="never" />
+        </com.aiyifan.app.core.ui.SkeletonLayout>
     </FrameLayout>
 </LinearLayout>

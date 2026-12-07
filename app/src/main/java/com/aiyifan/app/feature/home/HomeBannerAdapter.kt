@@ -6,22 +6,26 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.LinearLayout
+import androidx.core.view.isVisible
 import androidx.recyclerview.widget.RecyclerView
 import androidx.viewpager2.widget.ViewPager2
 import com.aiyifan.app.R
 import com.aiyifan.app.core.model.VideoSummary
 import com.aiyifan.app.databinding.ItemHomeBannerBinding
 import com.aiyifan.app.databinding.ItemHomeBannerPageBinding
-import com.bumptech.glide.Glide
+import com.aiyifan.app.core.ui.clipToRoundedOutline
+import com.bumptech.glide.RequestManager
 import com.bumptech.glide.Priority
 import com.bumptech.glide.load.engine.DiskCacheStrategy
 import com.bumptech.glide.load.resource.drawable.DrawableTransitionOptions
 
 class HomeBannerAdapter(
+    private val images: RequestManager,
     private val onClick: (VideoSummary) -> Unit,
 ) : RecyclerView.Adapter<HomeBannerAdapter.BannerViewHolder>() {
     private var videos = emptyList<VideoSummary>()
     private var isBannerVisible = true
+    private var skeletonVisible = false
     private var currentBannerHolder: BannerViewHolder? = null
 
     fun submitList(videos: List<VideoSummary>) {
@@ -34,16 +38,23 @@ class HomeBannerAdapter(
         currentBannerHolder?.setFragmentVisible(isVisible)
     }
 
-    override fun getItemCount(): Int = if (videos.isEmpty()) 0 else 1
+    fun showSkeleton(visible: Boolean) {
+        if (skeletonVisible == visible) return
+        skeletonVisible = visible
+        notifyDataSetChanged()
+    }
+
+    override fun getItemCount(): Int = if (videos.isNotEmpty() || skeletonVisible) 1 else 0
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): BannerViewHolder = BannerViewHolder(
-        ItemHomeBannerBinding.inflate(LayoutInflater.from(parent.context), parent, false), onClick,
+        images, ItemHomeBannerBinding.inflate(LayoutInflater.from(parent.context), parent, false), onClick,
     )
 
     override fun onBindViewHolder(holder: BannerViewHolder, position: Int) {
         currentBannerHolder?.takeIf { it !== holder }?.cancelAutoScroll()
         currentBannerHolder = holder
         holder.bind(videos, isBannerVisible)
+        holder.showSkeleton(skeletonVisible && videos.isEmpty())
     }
 
     override fun onViewRecycled(holder: BannerViewHolder) {
@@ -65,10 +76,11 @@ class HomeBannerAdapter(
     }
 
     class BannerViewHolder(
+        private val images: RequestManager,
         private val binding: ItemHomeBannerBinding,
         private val onClick: (VideoSummary) -> Unit,
     ) : RecyclerView.ViewHolder(binding.root) {
-        private val pageAdapter = BannerPageAdapter(onClick)
+        private val pageAdapter = BannerPageAdapter(images, onClick)
         private var videos = emptyList<VideoSummary>()
         private var isAttached = false
         private var isFragmentVisible = true
@@ -106,6 +118,11 @@ class HomeBannerAdapter(
             binding.bannerPager.setCurrentItem(0, false)
             updateIndicator(0)
             scheduleAutoScroll()
+        }
+
+        fun showSkeleton(visible: Boolean) {
+            binding.homeBannerSkeleton.isVisible = visible
+            binding.bannerPager.isVisible = !visible
         }
 
         fun setAttached(isAttached: Boolean, isFragmentVisible: Boolean) {
@@ -173,6 +190,7 @@ class HomeBannerAdapter(
     }
 
     private class BannerPageAdapter(
+        private val images: RequestManager,
         private val onClick: (VideoSummary) -> Unit,
     ) : RecyclerView.Adapter<BannerPageViewHolder>() {
         private var videos = emptyList<VideoSummary>()
@@ -182,27 +200,39 @@ class HomeBannerAdapter(
             notifyDataSetChanged()
         }
 
-        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): BannerPageViewHolder =
-            BannerPageViewHolder(
-                ItemHomeBannerPageBinding.inflate(LayoutInflater.from(parent.context), parent, false),
-                onClick,
-            )
+        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): BannerPageViewHolder {
+            val binding = ItemHomeBannerPageBinding.inflate(LayoutInflater.from(parent.context), parent, false)
+            // 圆角海报靠代码裁剪：XML 的 android:clipToOutline 在 minSdk 24 上不生效
+            binding.bannerPagePoster.clipToRoundedOutline()
+            return BannerPageViewHolder(images, binding, onClick)
+        }
 
         override fun onBindViewHolder(holder: BannerPageViewHolder, position: Int) {
             holder.bind(videos[position])
+        }
+
+        override fun onViewRecycled(holder: BannerPageViewHolder) {
+            holder.recycle()
+            super.onViewRecycled(holder)
         }
 
         override fun getItemCount(): Int = videos.size
     }
 
     private class BannerPageViewHolder(
+        private val images: RequestManager,
         private val binding: ItemHomeBannerPageBinding,
         private val onClick: (VideoSummary) -> Unit,
     ) : RecyclerView.ViewHolder(binding.root) {
         fun bind(video: VideoSummary) {
-            bindBannerPoster(binding.bannerPagePoster, video.coverUrl)
+            bindBannerPoster(binding.bannerPagePoster, video.coverUrl, images)
             binding.bannerPageTitle.text = video.title
             binding.root.setOnClickListener { onClick(video) }
+        }
+
+        fun recycle() {
+            binding.bannerPagePoster.tag = null
+            images.clear(binding.bannerPagePoster)
         }
     }
     private companion object {
@@ -211,23 +241,25 @@ class HomeBannerAdapter(
         fun bindBannerPoster(
             view: android.widget.ImageView,
             coverUrl: String,
-        ) = bindPoster(view, coverUrl, isHighPriority = true, HomePosterSizePolicy::banner)
+            images: RequestManager,
+        ) = bindPoster(view, coverUrl, images, isHighPriority = true, HomePosterSizePolicy::banner)
 
         private fun bindPoster(
             view: android.widget.ImageView,
             coverUrl: String,
+            images: RequestManager,
             isHighPriority: Boolean,
             sizeForWidth: (Int) -> HomeImageSize,
         ) {
             if (!canLoadPoster(view)) return
             view.tag = coverUrl
             if (coverUrl.isBlank()) {
-                Glide.with(view).clear(view)
+                images.clear(view)
             } else {
                 view.post {
                     if (view.tag != coverUrl || !canLoadPoster(view)) return@post
                     val size = sizeForWidth(view.width)
-                    Glide.with(view)
+                    images
                         .load(coverUrl)
                         .placeholder(R.drawable.bg_poster)
                         .error(R.drawable.bg_poster)

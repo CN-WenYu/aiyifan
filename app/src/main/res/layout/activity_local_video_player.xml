@@ -67,7 +67,9 @@
         <Button
             android:id="@+id/localSpeedButton"
             android:layout_width="wrap_content"
-            android:layout_height="@dimen/dp_44"
+            android:layout_height="wrap_content"
+            android:minHeight="@dimen/dp_48"
+            android:layout_marginStart="@dimen/dp_16"
             android:layout_marginEnd="@dimen/dp_8"
             android:background="@drawable/bg_button_outline"
             android:minWidth="0dp"
@@ -87,6 +89,7 @@
         <ImageButton
             android:id="@+id/localFullScreenLockButton"
             app:tint="@color/text_primary"
+            android:layout_marginStart="@dimen/dp_8"
             android:layout_width="@dimen/dp_56"
             android:layout_height="match_parent"
             android:background="@android:color/transparent"

@@ -9,12 +9,9 @@ import com.aiyifan.app.core.data.AppGraph
 import android.view.ViewGroup
 import androidx.core.view.updateLayoutParams
 import androidx.core.view.isVisible
-import com.aiyifan.app.core.ui.createAppBottomSheet
-import com.aiyifan.app.core.ui.setAppSheetContent
-import com.aiyifan.app.core.ui.setupPageSystemBars
+import com.aiyifan.app.core.ui.AppBottomSheetDialog
 import com.aiyifan.app.databinding.SheetDownloadSelectionBinding
 import com.google.android.material.bottomsheet.BottomSheetBehavior
-import com.google.android.material.bottomsheet.BottomSheetDialog
 
 /** Capture exactly the requested IDs. No metadata probe or network action precedes consent. */
 internal fun AppCompatActivity.confirmDownloadNetwork(ids: Set<String>, eligible: (String) -> Boolean = { true }, start: (allowOnce: Boolean) -> Unit) {
@@ -24,17 +21,16 @@ internal fun AppCompatActivity.confirmDownloadNetwork(ids: Set<String>, eligible
         start(false)
         return
     }
-    val dialog = createAppBottomSheet()
+    val dialog = AppBottomSheetDialog(this)
     val binding = SheetDownloadSelectionBinding.inflate(dialog.layoutInflater)
     dialog.setAppSheetContent(binding.root)
     bindDownloadConsent(binding, dialog, ids, eligible, start)
     dialog.show()
-    dialog.window?.setupPageSystemBars()
 }
 
 internal fun AppCompatActivity.bindDownloadConsent(
     binding: SheetDownloadSelectionBinding,
-    dialog: BottomSheetDialog,
+    dialog: AppBottomSheetDialog,
     ids: Set<String>,
     eligible: (String) -> Boolean = { true },
     start: (allowOnce: Boolean) -> Unit,
@@ -63,7 +59,7 @@ internal fun AppCompatActivity.bindDownloadConsent(
     binding.selectionSummary.text = message
     binding.primaryButton.isEnabled = true
     binding.primaryButton.setText(R.string.download_data_once)
-    binding.primaryButton.setOnClickListener { dialog.dismiss(); start(true) }
+    binding.primaryButton.setOnClickListener { dialog.dismissAfter { start(true) } }
     // The selection and result pages share these views. Match their geometry only for consent.
     for (button in listOf(binding.secondaryButton, binding.wifiOnlyButton)) {
         button.updateLayoutParams<ViewGroup.MarginLayoutParams> {
@@ -81,14 +77,16 @@ internal fun AppCompatActivity.bindDownloadConsent(
     binding.secondaryButton.setTextColor(getColor(R.color.text_primary))
     binding.secondaryButton.backgroundTintList = getColorStateList(R.color.field_bg)
     binding.secondaryButton.setOnClickListener {
-        dialog.dismiss()
-        repository.setMobileDataAllowed(true)
-        start(false)
+        dialog.dismissAfter {
+            repository.setMobileDataAllowed(true)
+            start(false)
+        }
     }
     binding.wifiOnlyButton.isVisible = true
     binding.wifiOnlyButton.setOnClickListener {
-        dialog.dismiss()
-        repository.clearOnce(ids.filter(eligible))
-        start(false)
+        dialog.dismissAfter {
+            repository.clearOnce(ids.filter(eligible))
+            start(false)
+        }
     }
 }

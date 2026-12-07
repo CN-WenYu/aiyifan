@@ -104,14 +104,17 @@ class AnimePlaybackUiDeviceTest {
                         load(detail, episode)
                     }
                 }
+                awaitNode(context.getString(R.string.anime_source_access_restricted))
+                screenshot("anime-source-sheet-${mode.storageValue}")
                 val main = awaitNode("测试片源 · 高清主线路一")
                 val backup = awaitNode("测试片源 · 高清备用线路二")
                 val third = awaitNode("测试片源 · 普通线路三")
-                awaitNode(context.getString(R.string.anime_source_access_restricted))
                 assertTrue(main.isChecked)
                 assertFalse(backup.isChecked)
-                assertTrue(bounds(third).top >= bounds(main).bottom)
-                screenshot("anime-source-sheet-${mode.storageValue}")
+                val backupBounds = bounds(backup)
+                val thirdBounds = bounds(third)
+                assertTrue(thirdBounds.top >= backupBounds.bottom ||
+                    thirdBounds.top == backupBounds.top && thirdBounds.left >= backupBounds.right)
                 assertTrue(backup.performAction(AccessibilityNodeInfo.ACTION_CLICK))
                 await { onMain { controller.activeAnimeLine == fixture.backup.key } }
                 onMain {

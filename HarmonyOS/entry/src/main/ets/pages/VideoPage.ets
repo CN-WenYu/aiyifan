@@ -75,10 +75,10 @@ struct VideoPage {
   }
   build() {
     Column() {
-      Row() {
-        Button('返回').onClick(() => router.back());
-        Text(this.detail.title).fontSize(19).fontColor('#FFFFFF').maxLines(2).layoutWeight(1).margin({left:12});
-      }.width('100%').padding(16);
+      Row({ space: 8 }) {
+        Button('返回').constraintSize({ minWidth: 48, minHeight: 48 }).onClick(() => router.back());
+        Text(this.detail.title).fontSize(19).fontColor('#FFFFFF').maxLines(2).layoutWeight(1);
+      }.width('100%').padding({ left: 16, right: 16, top: 4, bottom: 4 });
       if (this.source) {
         Video({src:this.source, controller:this.controller})
           .width('100%').height(240).autoPlay(true).controls(true)
@@ -95,16 +95,21 @@ struct VideoPage {
           .onError(() => { this.message = '视频播放失败，请重新选择剧集重试'; });
       }
       Scroll() {
-        Column({space:14}) {
-          if (this.detail.mediaKey) { Button(this.favorite ? '取消收藏' : '收藏').onClick(() => this.toggleFavorite()); }
+        Column({ space: 8 }) {
+          if (this.detail.mediaKey) {
+            Button(this.favorite ? '取消收藏' : '收藏').constraintSize({ minHeight: 48 }).onClick(() => this.toggleFavorite());
+          }
           if (this.message) { Text(this.message).fontColor('#E6B85C').fontSize(15); }
-          if (this.message.startsWith('详情加载失败')) { Button('重新加载').enabled(!this.loading).onClick(() => this.loadDetail()); }
+          if (this.message.startsWith('详情加载失败')) {
+            Button('重新加载').constraintSize({ minHeight: 48 }).enabled(!this.loading).onClick(() => this.loadDetail());
+          }
           Text(this.detail.description || '暂无简介').fontColor('#B7BAC4').fontSize(14).width('100%');
-          Text('选集').fontSize(20).fontColor('#FFFFFF').width('100%');
+          Text('选集').fontSize(20).fontColor('#FFFFFF').width('100%').margin({ top: 16 });
           Flex({wrap:FlexWrap.Wrap}) {
             ForEach(this.detail.episodes, (episode: CatalogEpisode) => {
               Button(episode.title)
-                .fontSize(14).margin(4)
+                .fontSize(14).constraintSize({ minWidth: 48, minHeight: 48 })
+                .margin({ right: 8, bottom: 8 })
                 .backgroundColor(this.selectedKey === episode.episodeKey ? '#84611E' : '#2A2C33')
                 .fontColor('#FFFFFF')
                 .onClick(() => this.selectEpisode(episode));
