@@ -6,7 +6,6 @@ import com.github.megatronking.stringfog.plugin.kg.RandomKeyGenerator
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
-    id("org.jetbrains.kotlin.kapt")
     id("com.bytedance.android.aabResGuard")
     id("stringfog")
 }
@@ -146,7 +145,6 @@ dependencies {
     implementation("org.jsoup:jsoup:1.19.1")
     implementation("androidx.media3:media3-exoplayer-dash:1.4.1")
     implementation("androidx.media3:media3-datasource-okhttp:1.4.1")
-    kapt("com.github.bumptech.glide:compiler:4.16.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
     implementation("org.json:json:20240303")
 
