@@ -36,12 +36,15 @@ import com.aiyifan.app.core.ui.SearchPageState
 import com.aiyifan.app.core.ui.SearchResultAdapter
 import com.aiyifan.app.core.ui.SearchSuggestionAdapter
 import com.aiyifan.app.core.ui.applySystemBarsPadding
+import com.aiyifan.app.core.ui.panelEasing
+import com.aiyifan.app.core.ui.panelMotionEnabled
 import com.aiyifan.app.core.ui.setupEdgeToEdge
 import com.aiyifan.app.databinding.ActivitySearchBinding
 import com.aiyifan.app.feature.video.VideoPlayerActivity
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import org.json.JSONArray
 
@@ -60,7 +63,7 @@ class SearchActivity : AppCompatActivity() {
     private var searchRequestVersion = 0L
     private var historyExpanded = false
     private var preferredSource = AnimeSearchSource(BANGUMI_SOURCE_ID, "")
-    private var displayedSource = preferredSource
+    private val displayedSourceId = MutableStateFlow(BANGUMI_SOURCE_ID)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         if (StartupSession.mode != AppMode.ONLINE) {
@@ -82,12 +85,12 @@ class SearchActivity : AppCompatActivity() {
                 savedInstanceState?.getString(STATE_SOURCE_NAME) ?: getString(R.string.anime_source_bangumi),
             )
             binding.animeSearchSource.isVisible = true
-            renderSource()
+            renderSource(animate = false)
             binding.animeSearchSource.setOnClickListener {
-                showAnimeSources(displayedSource.id, includeBangumi = true, onUpdated = {
+                showAnimeSources(displayedSourceId, onUpdated = {
                     if (preferredSource.id != BANGUMI_SOURCE_ID && binding.searchEdit.text.isNotBlank()) executeSearch()
                 }) { id, name ->
-                    if (id != preferredSource.id || id != displayedSource.id) {
+                    if (id != preferredSource.id || id != displayedSourceId.value) {
                         preferredSource = AnimeSearchSource(id, name)
                         renderSource()
                         if (binding.searchEdit.text.isNotBlank()) executeSearch()
@@ -100,9 +103,20 @@ class SearchActivity : AppCompatActivity() {
         renderInitialState()
     }
 
-    private fun renderSource(source: AnimeSearchSource = preferredSource) {
-        displayedSource = source
-        binding.animeSearchSource.text = getString(R.string.anime_source_label, source.name)
+    private fun renderSource(source: AnimeSearchSource = preferredSource, animate: Boolean = true) {
+        val button = binding.animeSearchSource
+        val label = getString(R.string.anime_source_label, source.name)
+        val changed = displayedSourceId.value != source.id || button.text.toString() != label
+        displayedSourceId.value = source.id
+        if (!changed) return
+        button.animate().cancel()
+        button.text = label
+        if (animate && button.isLaidOut && panelMotionEnabled()) {
+            button.alpha = 0.65f
+            button.animate().alpha(1f).setDuration(180L).setInterpolator(panelEasing).start()
+        } else {
+            button.alpha = 1f
+        }
     }
 
     override fun onSaveInstanceState(outState: Bundle) {

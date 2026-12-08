@@ -56,3 +56,15 @@ adb shell am instrument -w -e class "'com.aiyifan.app.feature.anime.AnimeSources
 | --- | --- | --- |
 | 手机 | [搜索稀饭动漫 NEXT](../../artifacts/search-results/active-source/aiyifan-pip-api37/phone/light/anime-search-fallback-loading.png) · [搜索 Bangumi](../../artifacts/search-results/active-source/aiyifan-pip-api37/phone/light/anime-search-fallback-reverse-loading.png) | [搜索稀饭动漫 NEXT](../../artifacts/search-results/active-source/aiyifan-pip-api37/phone/dark/anime-search-fallback-loading.png) · [搜索 Bangumi](../../artifacts/search-results/active-source/aiyifan-pip-api37/phone/dark/anime-search-fallback-reverse-loading.png) |
 | 平板布局 | [搜索稀饭动漫 NEXT](../../artifacts/search-results/active-source/aiyifan-pip-api37/tablet-layout/light/anime-search-fallback-loading.png) · [搜索 Bangumi](../../artifacts/search-results/active-source/aiyifan-pip-api37/tablet-layout/light/anime-search-fallback-reverse-loading.png) | [搜索稀饭动漫 NEXT](../../artifacts/search-results/active-source/aiyifan-pip-api37/tablet-layout/dark/anime-search-fallback-loading.png) · [搜索 Bangumi](../../artifacts/search-results/active-source/aiyifan-pip-api37/tablet-layout/dark/anime-search-fallback-reverse-loading.png) |
+
+## 4. 片源面板与切换动画
+
+在 Android Studio 已有的 Aiyifan PiP API37 模拟器上，搜索页通过手机和 720dp 平板布局的浅色、深色验收。复用 #2 的受控用例，核对自动换源、弹层选中态、手动切到 Bangumi 后重新搜索，以及弹层滑入滑出和按钮淡入。播放页的浅色、深色片源面板及切换回归通过。 [换源录屏](../../artifacts/search-results/source-sheet/aiyifan-pip-api37/phone/light/source-switch-motion.mp4)
+
+调试包和设备测试包构建通过。29 项相关单测通过。Android Lint 为 0 个错误、231 个警告。
+
+| 配置 | 浅色截图 | 深色截图 |
+| --- | --- | --- |
+| 搜索手机 | [片源入口](../../artifacts/search-results/source-sheet/aiyifan-pip-api37/phone/light/anime-search-fallback-loading.png) · [选择面板](../../artifacts/search-results/source-sheet/aiyifan-pip-api37/phone/light/anime-search-source-sheet.png) | [片源入口](../../artifacts/search-results/source-sheet/aiyifan-pip-api37/phone/dark/anime-search-fallback-loading.png) · [选择面板](../../artifacts/search-results/source-sheet/aiyifan-pip-api37/phone/dark/anime-search-source-sheet.png) |
+| 搜索平板 | [片源入口](../../artifacts/search-results/source-sheet/aiyifan-pip-api37/tablet-layout/light/anime-search-fallback-loading.png) · [选择面板](../../artifacts/search-results/source-sheet/aiyifan-pip-api37/tablet-layout/light/anime-search-source-sheet.png) | [片源入口](../../artifacts/search-results/source-sheet/aiyifan-pip-api37/tablet-layout/dark/anime-search-fallback-loading.png) · [选择面板](../../artifacts/search-results/source-sheet/aiyifan-pip-api37/tablet-layout/dark/anime-search-source-sheet.png) |
+| 播放手机 | [片源面板](../../artifacts/search-results/source-sheet/aiyifan-pip-api37/phone/light/anime-source-sheet-light.png) | [片源面板](../../artifacts/search-results/source-sheet/aiyifan-pip-api37/phone/dark/anime-source-sheet-dark.png) |

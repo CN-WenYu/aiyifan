@@ -22,7 +22,7 @@ import com.aiyifan.app.core.ui.AppBottomSheetDialog
 import com.aiyifan.app.databinding.ItemAnimePlaybackSourceBinding
 import com.aiyifan.app.databinding.SheetAnimePlaybackSourcesBinding
 import com.aiyifan.app.feature.anime.confirmAnimeSourceUpdate
-import com.bumptech.glide.Glide
+import com.aiyifan.app.feature.anime.bindAnimeSourceSite
 import com.google.android.material.button.MaterialButton
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -110,13 +110,7 @@ internal class AnimePlaybackSourceSheet(
             binding.sourceStatus.isVisible = false
             sites.forEach { site ->
                 val row = ItemAnimePlaybackSourceBinding.inflate(inflater, binding.sourceRows, true)
-                row.siteName.text = site.name
-                site.iconUrl?.let { url ->
-                    Glide.with(activity).load(url)
-                        .placeholder(R.drawable.ic_anime_playback_site)
-                        .error(R.drawable.ic_anime_playback_site)
-                        .into(row.siteIcon)
-                }
+                row.bindAnimeSourceSite(site.name, site.iconUrl)
                 if (query == null || episode == null) {
                     showStatus(row.sourceLines, R.string.anime_source_waiting_for_episode)
                     return@forEach

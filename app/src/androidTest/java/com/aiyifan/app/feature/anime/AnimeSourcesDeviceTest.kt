@@ -203,9 +203,10 @@ class AnimeSourcesDeviceTest {
                     activity.findViewById<EditText>(R.id.searchEdit).setText("手动选择")
                     activity.findViewById<View>(R.id.anime_search_source).performClick()
                 }
-                val bangumiRow = awaitText(bangumiName, 6_000)
-                assertEquals(bangumiName, bangumiRow.text.toString())
-                assertTrue(bangumiRow.performAction(AccessibilityNodeInfo.ACTION_CLICK))
+                val selectedChoice = getSearchSourceChoice(xifanName)
+                assertTrue(awaitText(selectedChoice, 6_000).isChecked)
+                screenshot("anime-search-source-sheet", context.getString(R.string.anime_playback_sources))
+                click(getSearchSourceChoice(bangumiName))
                 awaitText(manualTitle, 6_000)
                 awaitText(bangumiLabel, 6_000)
                 assertEquals(BANGUMI_SOURCE_ID to "手动选择", requests.last())
@@ -238,7 +239,7 @@ class AnimeSourcesDeviceTest {
             }
             ActivityScenario.launch<SearchActivity>(SearchActivity.animeIntent(context)).use { scenario ->
                 scenario.onActivity { it.findViewById<View>(R.id.anime_search_source).performClick() }
-                click(source.name)
+                click(getSearchSourceChoice(source.name))
                 awaitText(context.getString(R.string.anime_source_label, source.name), 6_000)
                 submitSearch(scenario, "钢之炼金术师")
                 verifySearchResult(scenario, 0, "2009", 64, "anime-search-2009")
@@ -447,6 +448,9 @@ class AnimeSourcesDeviceTest {
         val node = awaitText(text, 6_000)
         assertTrue(node.performAction(AccessibilityNodeInfo.ACTION_CLICK))
     }
+
+    private fun getSearchSourceChoice(name: String): String =
+        context.getString(R.string.anime_search_source_select_description, name)
 
     private fun screenshot(name: String, text: String, timeout: Long = 6_000) {
         awaitText(text, timeout)
