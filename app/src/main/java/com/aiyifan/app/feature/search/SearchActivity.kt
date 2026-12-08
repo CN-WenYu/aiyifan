@@ -59,8 +59,8 @@ class SearchActivity : AppCompatActivity() {
     private var resultDetailsLoader: SearchResultDetailsLoader? = null
     private var searchRequestVersion = 0L
     private var historyExpanded = false
-    private var sourceId = BANGUMI_SOURCE_ID
-    private var sourceName = ""
+    private var preferredSource = AnimeSearchSource(BANGUMI_SOURCE_ID, "")
+    private var displayedSource = preferredSource
 
     override fun onCreate(savedInstanceState: Bundle?) {
         if (StartupSession.mode != AppMode.ONLINE) {
@@ -77,17 +77,18 @@ class SearchActivity : AppCompatActivity() {
 
         if (anime) {
             binding.searchEdit.setHint(R.string.anime_search_hint)
-            sourceId = savedInstanceState?.getString(STATE_SOURCE) ?: BANGUMI_SOURCE_ID
-            sourceName = savedInstanceState?.getString(STATE_SOURCE_NAME) ?: getString(R.string.anime_source_bangumi)
+            preferredSource = AnimeSearchSource(
+                savedInstanceState?.getString(STATE_SOURCE) ?: BANGUMI_SOURCE_ID,
+                savedInstanceState?.getString(STATE_SOURCE_NAME) ?: getString(R.string.anime_source_bangumi),
+            )
             binding.animeSearchSource.isVisible = true
             renderSource()
             binding.animeSearchSource.setOnClickListener {
-                showAnimeSources(sourceId, includeBangumi = true, onUpdated = {
-                    if (sourceId != BANGUMI_SOURCE_ID && binding.searchEdit.text.isNotBlank()) executeSearch()
+                showAnimeSources(displayedSource.id, includeBangumi = true, onUpdated = {
+                    if (preferredSource.id != BANGUMI_SOURCE_ID && binding.searchEdit.text.isNotBlank()) executeSearch()
                 }) { id, name ->
-                    if (id != sourceId) {
-                        sourceId = id
-                        sourceName = name
+                    if (id != preferredSource.id || id != displayedSource.id) {
+                        preferredSource = AnimeSearchSource(id, name)
                         renderSource()
                         if (binding.searchEdit.text.isNotBlank()) executeSearch()
                     }
@@ -99,14 +100,15 @@ class SearchActivity : AppCompatActivity() {
         renderInitialState()
     }
 
-    private fun renderSource() {
-        binding.animeSearchSource.text = getString(R.string.anime_source_label, sourceName)
+    private fun renderSource(source: AnimeSearchSource = preferredSource) {
+        displayedSource = source
+        binding.animeSearchSource.text = getString(R.string.anime_source_label, source.name)
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
-        outState.putString(STATE_SOURCE, sourceId)
-        outState.putString(STATE_SOURCE_NAME, sourceName)
+        outState.putString(STATE_SOURCE, preferredSource.id)
+        outState.putString(STATE_SOURCE_NAME, preferredSource.name)
     }
 
     private fun setupLists() {
@@ -169,6 +171,7 @@ class SearchActivity : AppCompatActivity() {
         searchJob?.cancel()
         clearResultDetails()
         searchRequestVersion++
+        if (anime) renderSource()
         if (keyword.isBlank()) {
             renderInitialState()
             return
@@ -206,7 +209,7 @@ class SearchActivity : AppCompatActivity() {
         searchJob?.cancel()
         clearResultDetails()
         val requestVersion = ++searchRequestVersion
-        val selectedSource = AnimeSearchSource(sourceId, sourceName)
+        val selectedSource = preferredSource
         binding.initialScroll.isVisible = false
         binding.suggestionRecycler.isVisible = false
         renderSearchState(SearchPageState.Loading)
@@ -215,19 +218,18 @@ class SearchActivity : AppCompatActivity() {
                 if (anime) {
                     val hit = AppGraph.animeCatalog.searchWithFallback(
                         keyword, selectedSource, getString(R.string.anime_source_bangumi), retrySourceInitialization,
-                    )
+                    ) { source ->
+                        if (isCurrentSearch(requestVersion)) renderSource(source)
+                    }
                     hit?.videos.orEmpty() to hit?.source
                 } else {
                     AppGraph.catalogRepository.searchVideos(keyword) to null
                 }
             }
                 .onSuccess { (results, matchedSource) ->
-                    if (requestVersion != searchRequestVersion || isFinishing) return@onSuccess
-                    if (matchedSource != null && matchedSource != selectedSource) {
-                        sourceId = matchedSource.id
-                        sourceName = matchedSource.name
-                        renderSource()
-                    }
+                    if (!isCurrentSearch(requestVersion)) return@onSuccess
+                    if (matchedSource != null) preferredSource = matchedSource
+                    if (anime) renderSource()
                     saveKeyword(keyword)
                     renderSearchState(
                         if (results.isEmpty()) SearchPageState.Empty else SearchPageState.Success,
@@ -236,7 +238,8 @@ class SearchActivity : AppCompatActivity() {
                 }
                 .onFailure { error ->
                     if (error is CancellationException) throw error
-                    if (requestVersion == searchRequestVersion && !isFinishing) {
+                    if (isCurrentSearch(requestVersion)) {
+                        if (anime) renderSource()
                         renderSearchState(
                             SearchPageState.Failure,
                             failure = if (error is AnimeConfigMissing) R.string.anime_source_missing else R.string.search_results_failed,
@@ -245,6 +248,9 @@ class SearchActivity : AppCompatActivity() {
                 }
         }
     }
+
+    private fun isCurrentSearch(requestVersion: Long): Boolean =
+        requestVersion == searchRequestVersion && !isFinishing
 
     private fun renderSearchState(
         state: SearchPageState,

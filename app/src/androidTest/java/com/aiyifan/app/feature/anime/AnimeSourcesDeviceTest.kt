@@ -101,6 +101,7 @@ class AnimeSourcesDeviceTest {
                         }
                         "继续搜索" -> """[{"id":43,"title":"$nextTitle"}]"""
                         "较慢搜索" -> "[]"
+                        "全部为空" -> "[]"
                         "最新搜索" -> """[{"id":44,"title":"$latestTitle"}]"""
                         else -> error("Unexpected Xifan query: $keyword")
                     }
@@ -120,6 +121,7 @@ class AnimeSourcesDeviceTest {
                     requests += BANGUMI_SOURCE_ID to keyword
                     when (keyword) {
                         "换源测试" -> """{"data":[]}"""
+                        "全部为空" -> """{"data":[]}"""
                         "较慢搜索" -> withContext(NonCancellable) {
                             staleStarted.complete(Unit)
                             finishStale.await()
@@ -167,12 +169,15 @@ class AnimeSourcesDeviceTest {
                 scenario.onActivity {
                     assertTrue(it.findViewById<View>(R.id.searchSkeleton).isShown)
                     assertTrue(!it.findViewById<View>(R.id.searchStatus).isShown)
+                    assertEquals(xifanLabel, it.findViewById<TextView>(R.id.anime_search_source).text.toString())
                 }
-                screenshot("anime-search-fallback-loading", bangumiLabel)
+                screenshot("anime-search-fallback-loading", xifanLabel)
 
                 finishFallback.complete(Unit)
-                awaitText(xifanLabel, 6_000)
                 screenshot("anime-search-fallback-hit", fallbackTitle)
+                scenario.onActivity {
+                    assertEquals(xifanLabel, it.findViewById<TextView>(R.id.anime_search_source).text.toString())
+                }
 
                 submitSearch(scenario, "继续搜索")
                 awaitText(nextTitle, 6_000)
@@ -181,6 +186,7 @@ class AnimeSourcesDeviceTest {
 
                 submitSearch(scenario, "较慢搜索")
                 runBlocking { withTimeout(6_000) { staleStarted.await() } }
+                screenshot("anime-search-fallback-reverse-loading", bangumiLabel)
                 submitSearch(scenario, "最新搜索")
                 awaitText(latestTitle, 6_000)
                 finishStale.complete(Unit)
@@ -188,6 +194,10 @@ class AnimeSourcesDeviceTest {
                 screenshot("anime-search-fallback-latest", latestTitle)
                 awaitText(xifanLabel, 6_000)
                 assertEquals(null, find(staleTitle))
+
+                submitSearch(scenario, "全部为空")
+                awaitText(context.getString(R.string.anime_search_empty), 6_000)
+                awaitText(xifanLabel, 6_000)
 
                 scenario.onActivity { activity ->
                     activity.findViewById<EditText>(R.id.searchEdit).setText("手动选择")

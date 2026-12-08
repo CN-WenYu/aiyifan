@@ -52,6 +52,7 @@ internal class AnimeCatalog(
         preferred: AnimeSearchSource,
         bangumiName: String,
         retrySourceInitialization: Boolean = false,
+        onSourceAttempt: (AnimeSearchSource) -> Unit = {},
     ): AnimeSearchResult? {
         val query = keyword.trim()
         if (query.isEmpty()) return null
@@ -60,6 +61,7 @@ internal class AnimeCatalog(
 
         suspend fun searchSource(source: AnimeSearchSource): AnimeSearchResult? {
             context.ensureActive()
+            onSourceAttempt(source)
             return try {
                 search(query, source.id).takeIf { it.isNotEmpty() }?.let { AnimeSearchResult(source, it) }
             } catch (error: CancellationException) {

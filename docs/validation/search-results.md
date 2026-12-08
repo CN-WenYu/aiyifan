@@ -43,3 +43,16 @@ adb shell am instrument -w -e class "'com.aiyifan.app.feature.anime.AnimeSources
 | --- | --- | --- |
 | 手机 | [等待换源](../../artifacts/search-results/auto-source/pixel-7a-api37/phone/light/anime-search-fallback-loading.png) · [命中结果](../../artifacts/search-results/auto-source/pixel-7a-api37/phone/light/anime-search-fallback-hit.png) · [最新结果](../../artifacts/search-results/auto-source/pixel-7a-api37/phone/light/anime-search-fallback-latest.png) | [等待换源](../../artifacts/search-results/auto-source/pixel-7a-api37/phone/dark/anime-search-fallback-loading.png) · [命中结果](../../artifacts/search-results/auto-source/pixel-7a-api37/phone/dark/anime-search-fallback-hit.png) · [最新结果](../../artifacts/search-results/auto-source/pixel-7a-api37/phone/dark/anime-search-fallback-latest.png) |
 | 平板布局 | [等待换源](../../artifacts/search-results/auto-source/pixel-7a-api37/tablet-layout/light/anime-search-fallback-loading.png) · [命中结果](../../artifacts/search-results/auto-source/pixel-7a-api37/tablet-layout/light/anime-search-fallback-hit.png) · [最新结果](../../artifacts/search-results/auto-source/pixel-7a-api37/tablet-layout/light/anime-search-fallback-latest.png) | [等待换源](../../artifacts/search-results/auto-source/pixel-7a-api37/tablet-layout/dark/anime-search-fallback-loading.png) · [命中结果](../../artifacts/search-results/auto-source/pixel-7a-api37/tablet-layout/dark/anime-search-fallback-hit.png) · [最新结果](../../artifacts/search-results/auto-source/pixel-7a-api37/tablet-layout/dark/anime-search-fallback-latest.png) |
+
+## 3. 加载中同步片源标签
+
+2026-12-08 在 Android Studio 已有的 Aiyifan PiP API37 模拟器上复用 #2 的受控搜索用例。手机为 1080×2400、420 dpi，平板布局为 1080×1728、240 dpi。两种布局的浅色和深色用例均通过。
+
+- 等稀饭动漫 NEXT 返回时，顶部已显示「片源 · 稀饭动漫 NEXT」，结果区仍显示搜索骨架。反向换源时，等待 Bangumi 返回期间顶部已显示「片源 · Bangumi」。
+- 当前源命中后保留该源。所有片源均为空时，空态和上次命中的片源一同显示。旧请求返回后，顶部片源和结果列表仍对应最新搜索。
+- 调试包和设备测试包构建通过。53 项相关单测通过，Android Lint 为 0 个错误、232 个警告。
+
+| 配置 | 浅色截图 | 深色截图 |
+| --- | --- | --- |
+| 手机 | [搜索稀饭动漫 NEXT](../../artifacts/search-results/active-source/aiyifan-pip-api37/phone/light/anime-search-fallback-loading.png) · [搜索 Bangumi](../../artifacts/search-results/active-source/aiyifan-pip-api37/phone/light/anime-search-fallback-reverse-loading.png) | [搜索稀饭动漫 NEXT](../../artifacts/search-results/active-source/aiyifan-pip-api37/phone/dark/anime-search-fallback-loading.png) · [搜索 Bangumi](../../artifacts/search-results/active-source/aiyifan-pip-api37/phone/dark/anime-search-fallback-reverse-loading.png) |
+| 平板布局 | [搜索稀饭动漫 NEXT](../../artifacts/search-results/active-source/aiyifan-pip-api37/tablet-layout/light/anime-search-fallback-loading.png) · [搜索 Bangumi](../../artifacts/search-results/active-source/aiyifan-pip-api37/tablet-layout/light/anime-search-fallback-reverse-loading.png) | [搜索稀饭动漫 NEXT](../../artifacts/search-results/active-source/aiyifan-pip-api37/tablet-layout/dark/anime-search-fallback-loading.png) · [搜索 Bangumi](../../artifacts/search-results/active-source/aiyifan-pip-api37/tablet-layout/dark/anime-search-fallback-reverse-loading.png) |
