@@ -97,6 +97,18 @@ android {
 
     testOptions {
         unitTests.isIncludeAndroidResources = true
+        unitTests.all {
+            // Robolectric 的 android-all jar 合计约 400MB，Maven Central 对大文件按来源 IP
+            // 限流（429），默认解析会让整套单测失败。jar 放在本机目录后离线读取，
+            // 目录由 -ProbolectricDepsDir=<path> 或环境变量 ROBOLECTRIC_DEPS_DIR 指定。
+            val depsDir = robolectricDepsDir()
+            if (depsDir != null) {
+                it.systemProperty("robolectric.offline", "true")
+                it.systemProperty("robolectric.dependency.dir", depsDir.absolutePath)
+            }
+            // 用例之间无共享可变全局状态：Gradle 的 fork 是独立 JVM，实测失败集与串行一致。
+            it.maxParallelForks = (Runtime.getRuntime().availableProcessors() / 2).coerceIn(2, 4)
+        }
     }
 
     sourceSets {
@@ -109,6 +121,18 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
+}
+
+/**
+ * Robolectric 的 android-all jar 体积大（合计约 400MB），且 Maven Central 会按来源 IP
+ * 限流。jar 由本机准备一次，之后测试 JVM 离线读取；未配置时退回 Robolectric 默认行为。
+ * 准备方式见 [Android 开发指南](../../docs/android-development.md)。
+ */
+fun robolectricDepsDir(): File? {
+    val configured = providers.gradleProperty("robolectricDepsDir").orNull
+        ?: providers.environmentVariable("ROBOLECTRIC_DEPS_DIR").orNull
+        ?: return null
+    return file(configured).takeIf { it.isDirectory }
 }
 
 tasks.configureEach {

@@ -40,7 +40,7 @@ class VideoPlaybackControllerTest {
             }
         }
         val engine = FakePlaybackEngine()
-        val controller = VideoPlaybackController(engine, repository, FakePlaybackSession())
+        val controller = VideoPlaybackController(engine, repository, FakePlaybackSession(), animeRecoveryDelayMs = 0L)
         controller.openVideo(detail.mediaKey)
         assertTrue(controller.loadEpisode(detail, episode) is EpisodeSwitchResult.Switched)
         engine.hasPlaybackError = true
@@ -65,7 +65,7 @@ class VideoPlaybackControllerTest {
             }
         }
         val engine = FakePlaybackEngine()
-        val controller = VideoPlaybackController(engine, repository, FakePlaybackSession())
+        val controller = VideoPlaybackController(engine, repository, FakePlaybackSession(), animeRecoveryDelayMs = 0L)
         controller.openVideo(detail.mediaKey)
         assertTrue(controller.loadEpisode(detail, episode) is EpisodeSwitchResult.Switched)
 
@@ -86,7 +86,7 @@ class VideoPlaybackControllerTest {
         val detail = sampleDetail(listOf(episode)).copy(mediaKey = "bangumi:14")
         val engine = FakePlaybackEngine()
         val sources = TestAnimePlaybackSources()
-        val controller = VideoPlaybackController(engine, FakeCatalogRepository(), FakePlaybackSession(), animeSources = sources)
+        val controller = VideoPlaybackController(engine, FakeCatalogRepository(), FakePlaybackSession(), animeSources = sources, animeRecoveryDelayMs = 0L)
         controller.openVideo(detail.mediaKey)
         assertTrue(controller.loadEpisode(detail, episode) is EpisodeSwitchResult.Switched)
         val successful = sources.attempts.single()
@@ -96,7 +96,7 @@ class VideoPlaybackControllerTest {
         val lookups = sources.lookups.toList()
         controller.release()
         val reopenedEngine = FakePlaybackEngine()
-        val reopened = VideoPlaybackController(reopenedEngine, FakeCatalogRepository(), FakePlaybackSession(), animeSources = sources)
+        val reopened = VideoPlaybackController(reopenedEngine, FakeCatalogRepository(), FakePlaybackSession(), animeSources = sources, animeRecoveryDelayMs = 0L)
         reopened.openVideo(detail.mediaKey)
 
         assertTrue(reopened.loadEpisode(detail, episode, 1_200) is EpisodeSwitchResult.Switched)
@@ -133,7 +133,7 @@ class VideoPlaybackControllerTest {
         val detail = sampleDetail(episodes).copy(mediaKey = "bangumi:14")
         val engine = FakePlaybackEngine()
         val sources = TestAnimePlaybackSources()
-        val controller = VideoPlaybackController(engine, FakeCatalogRepository(), FakePlaybackSession(), animeSources = sources)
+        val controller = VideoPlaybackController(engine, FakeCatalogRepository(), FakePlaybackSession(), animeSources = sources, animeRecoveryDelayMs = 0L)
         controller.openVideo(detail.mediaKey)
         val stages = mutableListOf<AnimePlaybackStage?>()
         controller.addStateListener { stages += controller.animePlaybackStage }
@@ -151,7 +151,7 @@ class VideoPlaybackControllerTest {
         val episode = sampleEpisode(key = "bangumi:42")
         val detail = sampleDetail(listOf(episode)).copy(mediaKey = "bangumi:14")
         val sources = TestAnimePlaybackSources().apply { onLookup = { awaitCancellation() } }
-        val controller = VideoPlaybackController(FakePlaybackEngine(), FakeCatalogRepository(), FakePlaybackSession(), animeSources = sources)
+        val controller = VideoPlaybackController(FakePlaybackEngine(), FakeCatalogRepository(), FakePlaybackSession(), animeSources = sources, animeRecoveryDelayMs = 0L)
         controller.openVideo(detail.mediaKey)
         val auto = async(start = CoroutineStart.UNDISPATCHED) { controller.loadEpisode(detail, episode) }
         assertEquals(AnimePlaybackStage.Matching, controller.animePlaybackStage)
@@ -172,8 +172,7 @@ class VideoPlaybackControllerTest {
             onStream = { if (it == first) awaitCancellation() }
         }
         val controller = VideoPlaybackController(
-            FakePlaybackEngine(), FakeCatalogRepository(), FakePlaybackSession(), animeSources = sources,
-        )
+            FakePlaybackEngine(), FakeCatalogRepository(), FakePlaybackSession(), animeSources = sources, animeRecoveryDelayMs = 0L)
         controller.openVideo(detail.mediaKey)
         try {
             val auto = async(start = CoroutineStart.UNDISPATCHED) { controller.loadEpisode(detail, episode) }
@@ -199,8 +198,7 @@ class VideoPlaybackControllerTest {
             onLookup = { if (it == first.key.siteId) awaitCancellation() }
         }
         val controller = VideoPlaybackController(
-            FakePlaybackEngine(), FakeCatalogRepository(), FakePlaybackSession(), animeSources = sources,
-        )
+            FakePlaybackEngine(), FakeCatalogRepository(), FakePlaybackSession(), animeSources = sources, animeRecoveryDelayMs = 0L)
         controller.openVideo(detail.mediaKey)
         try {
             val result = withTimeout(1_000) { controller.loadEpisode(detail, episode) }
@@ -217,8 +215,7 @@ class VideoPlaybackControllerTest {
         val detail = sampleDetail(listOf(episode)).copy(mediaKey = "bangumi:14")
         val sources = TestAnimePlaybackSources().apply { rateLimitedLines += first }
         val controller = VideoPlaybackController(
-            FakePlaybackEngine(), FakeCatalogRepository(), FakePlaybackSession(), animeSources = sources,
-        )
+            FakePlaybackEngine(), FakeCatalogRepository(), FakePlaybackSession(), animeSources = sources, animeRecoveryDelayMs = 0L)
         controller.openVideo(detail.mediaKey)
 
         val result = controller.loadEpisode(detail, episode, sourceId = sources.first.key.siteId)
@@ -235,8 +232,7 @@ class VideoPlaybackControllerTest {
         val detail = sampleDetail(listOf(episode)).copy(mediaKey = "bangumi:14")
         val sources = TestAnimePlaybackSources().apply { failedLines += other }
         val controller = VideoPlaybackController(
-            FakePlaybackEngine(), FakeCatalogRepository(), FakePlaybackSession(), animeSources = sources,
-        )
+            FakePlaybackEngine(), FakeCatalogRepository(), FakePlaybackSession(), animeSources = sources, animeRecoveryDelayMs = 0L)
         controller.openVideo(detail.mediaKey)
 
         val result = controller.switchAnimeLine(detail, episode, sources.other)
@@ -253,8 +249,7 @@ class VideoPlaybackControllerTest {
         val engine = FakePlaybackEngine()
         val sources = TestAnimePlaybackSources()
         val controller = VideoPlaybackController(
-            engine, FakeCatalogRepository(), FakePlaybackSession(), animeSources = sources,
-        )
+            engine, FakeCatalogRepository(), FakePlaybackSession(), animeSources = sources, animeRecoveryDelayMs = 0L)
         controller.openVideo(detail.mediaKey)
         controller.loadEpisode(detail, episode, sourceId = sources.first.key.siteId)
         sources.failedLines += sources.backup
@@ -378,8 +373,7 @@ class VideoPlaybackControllerTest {
             failedLines += other
         }
         val controller = VideoPlaybackController(
-            FakePlaybackEngine(), FakeCatalogRepository(), FakePlaybackSession(), animeSources = sources,
-        )
+            FakePlaybackEngine(), FakeCatalogRepository(), FakePlaybackSession(), animeSources = sources, animeRecoveryDelayMs = 0L)
         controller.openVideo(detail.mediaKey)
 
         val result = controller.loadEpisode(detail, episode, sourceId = sources.first.key.siteId)
@@ -404,8 +398,7 @@ class VideoPlaybackControllerTest {
         }
         val controller = VideoPlaybackController(
             FakePlaybackEngine(), FakeCatalogRepository(), FakePlaybackSession(),
-            animeSources = sources, animeStartupTimeoutMs = 5L, animeResolveTimeoutMs = 500L,
-        )
+            animeSources = sources, animeStartupTimeoutMs = 5L, animeResolveTimeoutMs = 500L, animeRecoveryDelayMs = 0L)
         controller.openVideo(detail.mediaKey)
 
         val result = controller.loadEpisode(detail, episode, sourceId = sources.first.key.siteId)
@@ -426,8 +419,7 @@ class VideoPlaybackControllerTest {
         }
         val controller = VideoPlaybackController(
             engine, FakeCatalogRepository(), FakePlaybackSession(),
-            animeSources = sources, animeStartupTimeoutMs = 50L,
-        )
+            animeSources = sources, animeStartupTimeoutMs = 50L, animeRecoveryDelayMs = 0L)
         controller.openVideo(detail.mediaKey)
 
         val result = controller.loadEpisode(detail, episode, 17_000L, sourceId = "first")
@@ -449,8 +441,7 @@ class VideoPlaybackControllerTest {
         val engine = FakePlaybackEngine()
         val sources = TestAnimePlaybackSources()
         val controller = VideoPlaybackController(
-            engine, FakeCatalogRepository(), FakePlaybackSession(), animeSources = sources,
-        )
+            engine, FakeCatalogRepository(), FakePlaybackSession(), animeSources = sources, animeRecoveryDelayMs = 0L)
         controller.openVideo(detail.mediaKey)
         controller.loadEpisode(detail, firstEpisode, sourceId = "first")
         controller.pause()
@@ -480,7 +471,7 @@ class VideoPlaybackControllerTest {
         val engine = FakePlaybackEngine()
         val sources = TestAnimePlaybackSources()
         sources.failedLines += listOf(sources.first, sources.backup, sources.other)
-        val controller = VideoPlaybackController(engine, FakeCatalogRepository(), FakePlaybackSession(), animeSources = sources)
+        val controller = VideoPlaybackController(engine, FakeCatalogRepository(), FakePlaybackSession(), animeSources = sources, animeRecoveryDelayMs = 0L)
         controller.openVideo(detail.mediaKey)
 
         assertEquals(EpisodeSwitchResult.Failed, controller.loadEpisode(detail, episode, 8_000L))
@@ -504,8 +495,7 @@ class VideoPlaybackControllerTest {
         sources.episodeLines[episodes[1].episodeKey] = listOf(sources.first, sources.backup, secondEpisodeLine)
         sources.episodeLines[episodes[2].episodeKey] = listOf(sources.first, sources.backup, thirdEpisodeLine)
         val controller = VideoPlaybackController(
-            FakePlaybackEngine(), FakeCatalogRepository(), FakePlaybackSession(), animeSources = sources,
-        )
+            FakePlaybackEngine(), FakeCatalogRepository(), FakePlaybackSession(), animeSources = sources, animeRecoveryDelayMs = 0L)
         controller.openVideo(detail.mediaKey)
         controller.switchAnimeLine(detail, episodes[0], sources.first)
         sources.failedLines += listOf(sources.first, sources.backup)
@@ -531,7 +521,7 @@ class VideoPlaybackControllerTest {
         val sources = TestAnimePlaybackSources()
         val otherBackup = AnimePlaybackLine(AnimeLineKey("other", "backup"), "other-episode-3-backup")
         sources.episodeLines[episodes[2].episodeKey] = listOf(sources.first, sources.backup, otherBackup)
-        val controller = VideoPlaybackController(engine, FakeCatalogRepository(), FakePlaybackSession(), animeSources = sources)
+        val controller = VideoPlaybackController(engine, FakeCatalogRepository(), FakePlaybackSession(), animeSources = sources, animeRecoveryDelayMs = 0L)
         controller.openVideo(detail.mediaKey)
         controller.switchAnimeLine(detail, episodes[0], sources.first)
         sources.failedLines += listOf(sources.first, sources.backup)
@@ -555,7 +545,7 @@ class VideoPlaybackControllerTest {
         val detail = sampleDetail(episodes).copy(mediaKey = "bangumi:14")
         val engine = FakePlaybackEngine()
         val sources = TestAnimePlaybackSources()
-        val controller = VideoPlaybackController(engine, FakeCatalogRepository(), FakePlaybackSession(), animeSources = sources)
+        val controller = VideoPlaybackController(engine, FakeCatalogRepository(), FakePlaybackSession(), animeSources = sources, animeRecoveryDelayMs = 0L)
         controller.openVideo(detail.mediaKey)
         controller.switchAnimeLine(detail, episodes[0], sources.first)
         sources.failedLines += listOf(sources.first, sources.backup)
@@ -582,7 +572,7 @@ class VideoPlaybackControllerTest {
         val detail = sampleDetail(episodes).copy(mediaKey = "bangumi:14")
         val engine = FakePlaybackEngine()
         val sources = TestAnimePlaybackSources()
-        val controller = VideoPlaybackController(engine, FakeCatalogRepository(), FakePlaybackSession(), animeSources = sources)
+        val controller = VideoPlaybackController(engine, FakeCatalogRepository(), FakePlaybackSession(), animeSources = sources, animeRecoveryDelayMs = 0L)
         controller.openVideo(detail.mediaKey)
         controller.loadEpisode(detail, episodes[1])
         controller.pause()
@@ -601,7 +591,7 @@ class VideoPlaybackControllerTest {
         val engine = FakePlaybackEngine()
         engine.onPrepare = { engine.isReady = false }
         val sources = TestAnimePlaybackSources()
-        val controller = VideoPlaybackController(engine, FakeCatalogRepository(), FakePlaybackSession(), animeSources = sources)
+        val controller = VideoPlaybackController(engine, FakeCatalogRepository(), FakePlaybackSession(), animeSources = sources, animeRecoveryDelayMs = 0L)
         controller.openVideo(detail.mediaKey)
 
         val oldRequest = async(start = CoroutineStart.UNDISPATCHED) { controller.loadEpisode(detail, episode) }
@@ -668,7 +658,7 @@ class VideoPlaybackControllerTest {
     @Test
     fun `online playback errors are observable by presentation listeners`() {
         val engine = FakePlaybackEngine()
-        val controller = VideoPlaybackController(engine, FakeCatalogRepository(), FakePlaybackSession())
+        val controller = VideoPlaybackController(engine, FakeCatalogRepository(), FakePlaybackSession(), animeRecoveryDelayMs = 0L)
         val errors = mutableListOf<Boolean>()
         controller.addStateListener { errors += controller.hasPlaybackError }
         engine.hasPlaybackError = true
@@ -687,7 +677,7 @@ class VideoPlaybackControllerTest {
         val repository = object : CatalogRepository by FakeCatalogRepository() {
             override suspend fun resolvePlayback(detail: VideoDetail, episode: Episode, forceRefresh: Boolean) = gate.await()
         }
-        val controller = VideoPlaybackController(FakePlaybackEngine(), repository, FakePlaybackSession())
+        val controller = VideoPlaybackController(FakePlaybackEngine(), repository, FakePlaybackSession(), animeRecoveryDelayMs = 0L)
         val detail = sampleDetail(listOf(first, second))
         controller.prepare(detail, first)
         val selections = mutableListOf<String?>()
@@ -720,7 +710,7 @@ class VideoPlaybackControllerTest {
             }
         }
         val engine = FakePlaybackEngine()
-        val controller = VideoPlaybackController(engine, repository, FakePlaybackSession())
+        val controller = VideoPlaybackController(engine, repository, FakePlaybackSession(), animeRecoveryDelayMs = 0L)
         controller.openVideo(detail.mediaKey)
 
         assertEquals(EpisodeSwitchResult.Failed, controller.loadEpisode(detail, episode, 17_000L))
@@ -740,7 +730,7 @@ class VideoPlaybackControllerTest {
         val repository = object : CatalogRepository by FakeCatalogRepository() {
             override suspend fun resolvePlayback(detail: VideoDetail, episode: Episode, forceRefresh: Boolean) = gate.await()
         }
-        val controller = VideoPlaybackController(FakePlaybackEngine(), repository, FakePlaybackSession())
+        val controller = VideoPlaybackController(FakePlaybackEngine(), repository, FakePlaybackSession(), animeRecoveryDelayMs = 0L)
         val detail = sampleDetail(listOf(first, second))
         controller.prepare(detail, first)
         val request = async(start = CoroutineStart.UNDISPATCHED) { controller.loadEpisode(detail, second) }
@@ -755,7 +745,7 @@ class VideoPlaybackControllerTest {
     fun `successful selection clears pending before publishing new session`() = runBlocking {
         val first = sampleEpisode(key = "first")
         val second = sampleEpisode(key = "second")
-        val controller = VideoPlaybackController(FakePlaybackEngine(), FakeCatalogRepository(), FakePlaybackSession())
+        val controller = VideoPlaybackController(FakePlaybackEngine(), FakeCatalogRepository(), FakePlaybackSession(), animeRecoveryDelayMs = 0L)
         val detail = sampleDetail(listOf(first, second))
         controller.prepare(detail, first)
         controller.loadEpisode(detail, second)
@@ -770,7 +760,7 @@ class VideoPlaybackControllerTest {
         val repository = object : CatalogRepository by FakeCatalogRepository() {
             override suspend fun resolvePlayback(detail: VideoDetail, episode: Episode, forceRefresh: Boolean) = gate.await()
         }
-        val controller = VideoPlaybackController(FakePlaybackEngine(), repository, FakePlaybackSession())
+        val controller = VideoPlaybackController(FakePlaybackEngine(), repository, FakePlaybackSession(), animeRecoveryDelayMs = 0L)
         val episode = sampleEpisode()
         controller.openVideo("video-1")
         val request = async(start = CoroutineStart.UNDISPATCHED) { controller.loadEpisode(sampleDetail(), episode) }
@@ -786,7 +776,7 @@ class VideoPlaybackControllerTest {
     fun `relative seek clamps both ends and persists each change while paused`() = kotlinx.coroutines.runBlocking<Unit> {
         val repository = FakeCatalogRepository()
         val engine = FakePlaybackEngine(currentPosition = 5_000L, duration = 25_000L)
-        val controller = VideoPlaybackController(engine, repository, FakePlaybackSession())
+        val controller = VideoPlaybackController(engine, repository, FakePlaybackSession(), animeRecoveryDelayMs = 0L)
         controller.prepare(sampleDetail(), sampleEpisode(), shouldPlay = false)
         controller.seekBy(-10_000L)
         assertEquals(0L, engine.currentPosition)
@@ -806,7 +796,7 @@ class VideoPlaybackControllerTest {
             override suspend fun resolvePlayback(detail: VideoDetail, episode: Episode, forceRefresh: Boolean) = gate.await()
         }
         val engine = FakePlaybackEngine(currentPosition = 5_000L, duration = 25_000L)
-        val controller = VideoPlaybackController(engine, repository, FakePlaybackSession())
+        val controller = VideoPlaybackController(engine, repository, FakePlaybackSession(), animeRecoveryDelayMs = 0L)
         controller.seekBy(10_000L)
         assertEquals(5_000L, engine.currentPosition)
         controller.prepare(sampleDetail(), sampleEpisode())
@@ -836,7 +826,7 @@ class VideoPlaybackControllerTest {
             override suspend fun resolvePlayback(detail: VideoDetail, episode: Episode, forceRefresh: Boolean) =
                 episode.copy(episodeKey = "stream-${episode.episodeKey}", uniqueId = 999)
         }
-        val controller = VideoPlaybackController(FakePlaybackEngine(), repository, FakePlaybackSession())
+        val controller = VideoPlaybackController(FakePlaybackEngine(), repository, FakePlaybackSession(), animeRecoveryDelayMs = 0L)
         val detail = sampleDetail(listOf(first, second))
 
         controller.loadEpisode(detail, first)
@@ -853,7 +843,7 @@ class VideoPlaybackControllerTest {
     fun `release only reaches the engine and session once`() {
         val engine = FakePlaybackEngine()
         val session = FakePlaybackSession()
-        val controller = VideoPlaybackController(engine, FakeCatalogRepository(), session)
+        val controller = VideoPlaybackController(engine, FakeCatalogRepository(), session, animeRecoveryDelayMs = 0L)
 
         controller.release()
         controller.release()
@@ -867,7 +857,7 @@ class VideoPlaybackControllerTest {
         val engines = mutableListOf<FakePlaybackEngine>()
         val provider = VideoPlaybackControllerProvider {
             FakePlaybackEngine().also(engines::add).let { engine ->
-                VideoPlaybackController(engine, FakeCatalogRepository(), FakePlaybackSession())
+                VideoPlaybackController(engine, FakeCatalogRepository(), FakePlaybackSession(), animeRecoveryDelayMs = 0L)
             }
         }
 
@@ -882,7 +872,7 @@ class VideoPlaybackControllerTest {
     @Test
     fun `prepare rejects an episode without a media url`() {
         val engine = FakePlaybackEngine()
-        val controller = VideoPlaybackController(engine, FakeCatalogRepository(), FakePlaybackSession())
+        val controller = VideoPlaybackController(engine, FakeCatalogRepository(), FakePlaybackSession(), animeRecoveryDelayMs = 0L)
 
         val prepared = controller.prepare(sampleDetail(), sampleEpisode(mediaUrl = "  "))
 
@@ -897,7 +887,7 @@ class VideoPlaybackControllerTest {
         val engine = FakePlaybackEngine(currentPosition = 12_345L, duration = 67_890L)
         val detail = sampleDetail()
         val episode = sampleEpisode()
-        val controller = VideoPlaybackController(engine, repository, FakePlaybackSession())
+        val controller = VideoPlaybackController(engine, repository, FakePlaybackSession(), animeRecoveryDelayMs = 0L)
 
         assertTrue(controller.prepare(detail, episode))
         controller.saveHistory()
@@ -912,7 +902,7 @@ class VideoPlaybackControllerTest {
     @Test
     fun `prepare resumes from the supplied playback position`() {
         val engine = FakePlaybackEngine()
-        val controller = VideoPlaybackController(engine, FakeCatalogRepository(), FakePlaybackSession())
+        val controller = VideoPlaybackController(engine, FakeCatalogRepository(), FakePlaybackSession(), animeRecoveryDelayMs = 0L)
 
         assertTrue(controller.prepare(sampleDetail(), sampleEpisode(), startPositionMs = 12_345L))
 
@@ -922,7 +912,7 @@ class VideoPlaybackControllerTest {
     @Test
     fun `prepare keeps playback paused when requested`() {
         val engine = FakePlaybackEngine()
-        val controller = VideoPlaybackController(engine, FakeCatalogRepository(), FakePlaybackSession())
+        val controller = VideoPlaybackController(engine, FakeCatalogRepository(), FakePlaybackSession(), animeRecoveryDelayMs = 0L)
 
         assertTrue(controller.prepare(sampleDetail(), sampleEpisode(), startPositionMs = 12_345L, shouldPlay = false))
 
@@ -933,7 +923,7 @@ class VideoPlaybackControllerTest {
     @Test
     fun `position listener receives playback progress from the engine`() {
         val engine = FakePlaybackEngine()
-        val controller = VideoPlaybackController(engine, FakeCatalogRepository(), FakePlaybackSession())
+        val controller = VideoPlaybackController(engine, FakeCatalogRepository(), FakePlaybackSession(), animeRecoveryDelayMs = 0L)
         val positions = mutableListOf<Long>()
 
         controller.addPositionListener(positions::add)
@@ -946,7 +936,7 @@ class VideoPlaybackControllerTest {
     fun `prepared episode is exposed as the active playback session`() {
         val detail = sampleDetail()
         val episode = sampleEpisode()
-        val controller = VideoPlaybackController(FakePlaybackEngine(), FakeCatalogRepository(), FakePlaybackSession())
+        val controller = VideoPlaybackController(FakePlaybackEngine(), FakeCatalogRepository(), FakePlaybackSession(), animeRecoveryDelayMs = 0L)
 
         assertTrue(controller.prepare(detail, episode))
 
@@ -957,7 +947,7 @@ class VideoPlaybackControllerTest {
     fun `next episode resolves before replacing the active playback session`() = runBlocking {
         val first = sampleEpisode(key = "episode-1")
         val second = sampleEpisode(key = "episode-2")
-        val controller = VideoPlaybackController(FakePlaybackEngine(), FakeCatalogRepository(), FakePlaybackSession())
+        val controller = VideoPlaybackController(FakePlaybackEngine(), FakeCatalogRepository(), FakePlaybackSession(), animeRecoveryDelayMs = 0L)
 
         assertTrue(controller.prepare(sampleDetail(episodes = listOf(first, second)), first))
 
@@ -970,7 +960,7 @@ class VideoPlaybackControllerTest {
         val first = sampleEpisode(key = "episode-1")
         val second = sampleEpisode(key = "episode-2")
         val engine = FakePlaybackEngine()
-        val controller = VideoPlaybackController(engine, FakeCatalogRepository(), FakePlaybackSession())
+        val controller = VideoPlaybackController(engine, FakeCatalogRepository(), FakePlaybackSession(), animeRecoveryDelayMs = 0L)
         val detail = sampleDetail(episodes = listOf(first, second))
         controller.prepare(detail, first)
         engine.hasEnded = true
@@ -984,7 +974,7 @@ class VideoPlaybackControllerTest {
     fun `ended final episode does not advance`() = runBlocking {
         val final = sampleEpisode(key = "episode-final")
         val engine = FakePlaybackEngine()
-        val controller = VideoPlaybackController(engine, FakeCatalogRepository(), FakePlaybackSession())
+        val controller = VideoPlaybackController(engine, FakeCatalogRepository(), FakePlaybackSession(), animeRecoveryDelayMs = 0L)
         controller.prepare(sampleDetail(episodes = listOf(final)), final)
         engine.hasEnded = true
 
@@ -1001,8 +991,7 @@ class VideoPlaybackControllerTest {
         val controller = VideoPlaybackController(
             engine, FakeCatalogRepository(), FakePlaybackSession(),
             skipIntro = { true },
-            seriesSkipTimes = { customTimes },
-        )
+            seriesSkipTimes = { customTimes }, animeRecoveryDelayMs = 0L)
         controller.prepare(detail, episode, shouldPlay = false)
         engine.currentPosition = engine.duration
         engine.hasEnded = true
@@ -1026,7 +1015,7 @@ class VideoPlaybackControllerTest {
             }
         }
         val engine = FakePlaybackEngine()
-        val controller = VideoPlaybackController(engine, repository, FakePlaybackSession())
+        val controller = VideoPlaybackController(engine, repository, FakePlaybackSession(), animeRecoveryDelayMs = 0L)
         controller.prepare(sampleDetail(listOf(first, second)), first)
         engine.hasEnded = true
 
@@ -1041,7 +1030,7 @@ class VideoPlaybackControllerTest {
     fun `automatic advance waits for playback end and allows each subsequent episode`() = runBlocking {
         val episodes = (1..3).map { sampleEpisode(key = "episode-$it") }
         val engine = FakePlaybackEngine()
-        val controller = VideoPlaybackController(engine, FakeCatalogRepository(), FakePlaybackSession())
+        val controller = VideoPlaybackController(engine, FakeCatalogRepository(), FakePlaybackSession(), animeRecoveryDelayMs = 0L)
         controller.prepare(sampleDetail(episodes), episodes.first())
         assertEquals(EpisodeSwitchResult.Unavailable, controller.advanceToNextEpisodeIfEnded())
         engine.hasEnded = true
@@ -1064,7 +1053,7 @@ class VideoPlaybackControllerTest {
             }
         }
         val engine = FakePlaybackEngine()
-        val controller = VideoPlaybackController(engine, repository, FakePlaybackSession())
+        val controller = VideoPlaybackController(engine, repository, FakePlaybackSession(), animeRecoveryDelayMs = 0L)
         val detail = sampleDetail(episodes)
         controller.prepare(detail, episodes.first())
         val outro = async(start = CoroutineStart.UNDISPATCHED) { controller.loadEpisode(detail, episodes[1]) }
@@ -1081,7 +1070,7 @@ class VideoPlaybackControllerTest {
         val episodes = (1..2).map { sampleEpisode(key = "episode-$it") }
         val repository = FakeCatalogRepository().apply { resolvePlaybackFailure = IllegalStateException("network") }
         val engine = FakePlaybackEngine()
-        val controller = VideoPlaybackController(engine, repository, FakePlaybackSession())
+        val controller = VideoPlaybackController(engine, repository, FakePlaybackSession(), animeRecoveryDelayMs = 0L)
         controller.prepare(sampleDetail(episodes), episodes.first())
         engine.hasEnded = true
         assertEquals(EpisodeSwitchResult.Failed, controller.advanceToNextEpisodeIfEnded())
@@ -1100,7 +1089,7 @@ class VideoPlaybackControllerTest {
             override suspend fun resolvePlayback(detail: VideoDetail, episode: Episode, forceRefresh: Boolean) = gate.await()
         }
         val engine = FakePlaybackEngine()
-        val controller = VideoPlaybackController(engine, repository, FakePlaybackSession())
+        val controller = VideoPlaybackController(engine, repository, FakePlaybackSession(), animeRecoveryDelayMs = 0L)
         controller.prepare(sampleDetail(episodes), episodes.first())
         engine.hasEnded = true
         val request = async(start = CoroutineStart.UNDISPATCHED) { controller.advanceToNextEpisodeIfEnded() }
@@ -1119,7 +1108,7 @@ class VideoPlaybackControllerTest {
         val repository = FakeCatalogRepository().apply {
             resolvePlaybackFailure = IllegalStateException("network")
         }
-        val controller = VideoPlaybackController(FakePlaybackEngine(), repository, FakePlaybackSession())
+        val controller = VideoPlaybackController(FakePlaybackEngine(), repository, FakePlaybackSession(), animeRecoveryDelayMs = 0L)
 
         assertTrue(controller.prepare(sampleDetail(episodes = listOf(first, second)), first))
 
@@ -1133,7 +1122,7 @@ class VideoPlaybackControllerTest {
         val second = sampleEpisode(key = "second")
         val repository = FakeCatalogRepository()
         val engine = FakePlaybackEngine(currentPosition = 42_000L, duration = 100_000L)
-        val controller = VideoPlaybackController(engine, repository, FakePlaybackSession())
+        val controller = VideoPlaybackController(engine, repository, FakePlaybackSession(), animeRecoveryDelayMs = 0L)
         controller.prepare(sampleDetail(listOf(first, second)), first)
 
         controller.switchEpisode(1)
@@ -1144,7 +1133,7 @@ class VideoPlaybackControllerTest {
 
     @Test
     fun `unknown active episode cannot jump to the first episode`() = runBlocking {
-        val controller = VideoPlaybackController(FakePlaybackEngine(), FakeCatalogRepository(), FakePlaybackSession())
+        val controller = VideoPlaybackController(FakePlaybackEngine(), FakeCatalogRepository(), FakePlaybackSession(), animeRecoveryDelayMs = 0L)
         controller.prepare(sampleDetail(listOf(sampleEpisode(key = "first"))), sampleEpisode(key = "missing"))
 
         assertEquals(EpisodeSwitchResult.Unavailable, controller.switchEpisode(1))
@@ -1153,7 +1142,7 @@ class VideoPlaybackControllerTest {
     @Test
     fun `release persists the final position`() = kotlinx.coroutines.runBlocking<Unit> {
         val repository = FakeCatalogRepository()
-        val controller = VideoPlaybackController(FakePlaybackEngine(currentPosition = 9_000L), repository, FakePlaybackSession())
+        val controller = VideoPlaybackController(FakePlaybackEngine(currentPosition = 9_000L), repository, FakePlaybackSession(), animeRecoveryDelayMs = 0L)
         controller.prepare(sampleDetail(), sampleEpisode())
         controller.release()
 
@@ -1167,7 +1156,7 @@ class VideoPlaybackControllerTest {
             override suspend fun resolvePlayback(detail: VideoDetail, episode: Episode, forceRefresh: Boolean): Episode = gate.await()
         }
         val engine = FakePlaybackEngine()
-        val controller = VideoPlaybackController(engine, repository, FakePlaybackSession())
+        val controller = VideoPlaybackController(engine, repository, FakePlaybackSession(), animeRecoveryDelayMs = 0L)
         val episode = sampleEpisode()
         val request = async(start = CoroutineStart.UNDISPATCHED) { controller.loadEpisode(sampleDetail(), episode) }
         controller.pause()
@@ -1183,7 +1172,7 @@ class VideoPlaybackControllerTest {
         val repository = object : CatalogRepository by FakeCatalogRepository() {
             override suspend fun resolvePlayback(detail: VideoDetail, episode: Episode, forceRefresh: Boolean): Episode = gate.await()
         }
-        val controller = VideoPlaybackController(FakePlaybackEngine(), repository, FakePlaybackSession())
+        val controller = VideoPlaybackController(FakePlaybackEngine(), repository, FakePlaybackSession(), animeRecoveryDelayMs = 0L)
         val first = sampleEpisode(key = "first")
         val second = sampleEpisode(key = "second")
         controller.prepare(sampleDetail(listOf(first, second)), first)
@@ -1199,7 +1188,7 @@ class VideoPlaybackControllerTest {
     @Test
     fun `buffering play intent can be paused without toggling back to play`() {
         val engine = FakePlaybackEngine()
-        val controller = VideoPlaybackController(engine, FakeCatalogRepository(), FakePlaybackSession())
+        val controller = VideoPlaybackController(engine, FakeCatalogRepository(), FakePlaybackSession(), animeRecoveryDelayMs = 0L)
         controller.prepare(sampleDetail(), sampleEpisode())
         engine.isPlaying = false
         controller.togglePlayPause()
@@ -1212,7 +1201,7 @@ class VideoPlaybackControllerTest {
         var now = 1_000L
         val repository = FakeCatalogRepository()
         val engine = FakePlaybackEngine()
-        val controller = VideoPlaybackController(engine, repository, FakePlaybackSession(), clock = { now })
+        val controller = VideoPlaybackController(engine, repository, FakePlaybackSession(), clock = { now }, animeRecoveryDelayMs = 0L)
         controller.prepare(sampleDetail(), sampleEpisode())
         now = 5_999L
         engine.dispatchPosition(4_999L)
@@ -1228,7 +1217,7 @@ class VideoPlaybackControllerTest {
     fun `screen locked at prepare stays paused after screen becomes interactive`() {
         var interactive = false
         val engine = FakePlaybackEngine()
-        val controller = VideoPlaybackController(engine, FakeCatalogRepository(), FakePlaybackSession(), canPlay = { interactive })
+        val controller = VideoPlaybackController(engine, FakeCatalogRepository(), FakePlaybackSession(), canPlay = { interactive }, animeRecoveryDelayMs = 0L)
         controller.prepare(sampleDetail(), sampleEpisode())
         assertFalse(engine.playWhenReady)
         interactive = true
@@ -1244,7 +1233,7 @@ class VideoPlaybackControllerTest {
                 throw kotlinx.coroutines.CancellationException("cancelled")
             }
         }
-        val controller = VideoPlaybackController(FakePlaybackEngine(), repository, FakePlaybackSession())
+        val controller = VideoPlaybackController(FakePlaybackEngine(), repository, FakePlaybackSession(), animeRecoveryDelayMs = 0L)
         var cancelled = false
         try { controller.loadEpisode(sampleDetail(), sampleEpisode()) }
         catch (_: kotlinx.coroutines.CancellationException) { cancelled = true }
@@ -1257,7 +1246,7 @@ class VideoPlaybackControllerTest {
     fun `old video cannot switch episodes while a new video detail is loading`() = runBlocking {
         val first = sampleEpisode(key = "first")
         val second = sampleEpisode(key = "second")
-        val controller = VideoPlaybackController(FakePlaybackEngine(), FakeCatalogRepository(), FakePlaybackSession())
+        val controller = VideoPlaybackController(FakePlaybackEngine(), FakeCatalogRepository(), FakePlaybackSession(), animeRecoveryDelayMs = 0L)
         controller.openVideo("video-1")
         controller.prepare(sampleDetail(listOf(first, second)), first)
         controller.openVideo("video-2")
@@ -1272,7 +1261,7 @@ class VideoPlaybackControllerTest {
         var now = 0L
         val engine = FakePlaybackEngine(currentPosition = 1234L)
         val repository = FakeCatalogRepository()
-        val controller = VideoPlaybackController(engine, repository, FakePlaybackSession(), monotonicClock = { now })
+        val controller = VideoPlaybackController(engine, repository, FakePlaybackSession(), monotonicClock = { now }, animeRecoveryDelayMs = 0L)
         controller.prepare(sampleDetail(), sampleEpisode())
         controller.setSleepTimer(SleepTimerOption.MINUTES_15)
         controller.pause()
@@ -1286,7 +1275,7 @@ class VideoPlaybackControllerTest {
     @Test
     fun `timer replacement cancellation and surface handoff retain correct deadline`() {
         var now = 0L
-        val controller = VideoPlaybackController(FakePlaybackEngine(), FakeCatalogRepository(), FakePlaybackSession(), monotonicClock = { now })
+        val controller = VideoPlaybackController(FakePlaybackEngine(), FakeCatalogRepository(), FakePlaybackSession(), monotonicClock = { now }, animeRecoveryDelayMs = 0L)
         controller.prepare(sampleDetail(), sampleEpisode())
         controller.setSleepTimer(SleepTimerOption.MINUTES_15)
         now = 60_000L
@@ -1312,7 +1301,7 @@ class VideoPlaybackControllerTest {
         val repository = object : CatalogRepository by FakeCatalogRepository() {
             override suspend fun resolvePlayback(detail: VideoDetail, episode: Episode, forceRefresh: Boolean) = gate.await()
         }
-        val controller = VideoPlaybackController(FakePlaybackEngine(), repository, FakePlaybackSession(), monotonicClock = { now })
+        val controller = VideoPlaybackController(FakePlaybackEngine(), repository, FakePlaybackSession(), monotonicClock = { now }, animeRecoveryDelayMs = 0L)
         val request = async(start = CoroutineStart.UNDISPATCHED) { controller.loadEpisode(sampleDetail(), sampleEpisode()) }
         controller.setSleepTimer(SleepTimerOption.MINUTES_15)
         now = 900_000L
@@ -1326,7 +1315,7 @@ class VideoPlaybackControllerTest {
     fun `episode timer takes priority over outro and reentrant ended callbacks`() = runBlocking {
         val engine = FakePlaybackEngine()
         val episodes = listOf(sampleEpisode().copy(epSecond = 10), sampleEpisode(key = "second"))
-        val controller = VideoPlaybackController(engine, FakeCatalogRepository(), FakePlaybackSession(), skipIntro = { true })
+        val controller = VideoPlaybackController(engine, FakeCatalogRepository(), FakePlaybackSession(), skipIntro = { true }, animeRecoveryDelayMs = 0L)
         controller.prepare(sampleDetail(episodes), episodes.first())
         controller.setSleepTimer(SleepTimerOption.END_OF_EPISODE)
         assertEquals(EpisodeSwitchResult.Unavailable, controller.advanceAutomatically(20_000L))
@@ -1344,7 +1333,7 @@ class VideoPlaybackControllerTest {
     @Test
     fun `manual episode or video selection cancels episode timer but preserves minute timer`() = runBlocking {
         val episodes = listOf(sampleEpisode(), sampleEpisode(key = "second"))
-        val controller = VideoPlaybackController(FakePlaybackEngine(), FakeCatalogRepository(), FakePlaybackSession())
+        val controller = VideoPlaybackController(FakePlaybackEngine(), FakeCatalogRepository(), FakePlaybackSession(), animeRecoveryDelayMs = 0L)
         controller.prepare(sampleDetail(episodes), episodes.first())
         controller.setSleepTimer(SleepTimerOption.END_OF_EPISODE)
         controller.switchEpisode(1)
@@ -1366,8 +1355,7 @@ class VideoPlaybackControllerTest {
         val detail = sampleDetail(episodes)
         val controller = VideoPlaybackController(
             engine, FakeCatalogRepository(), FakePlaybackSession(),
-            skipIntro = { true }, seriesSkipTimes = { settings },
-        )
+            skipIntro = { true }, seriesSkipTimes = { settings }, animeRecoveryDelayMs = 0L)
 
         controller.loadEpisode(detail, episodes[0])
         assertEquals(80_000L, engine.seekPositionMs)
@@ -1408,8 +1396,7 @@ class VideoPlaybackControllerTest {
         val engine = FakePlaybackEngine(duration = 120_000L)
         val controller = VideoPlaybackController(
             engine, repository, FakePlaybackSession(), skipIntro = { true },
-            seriesSkipTimes = { SeriesSkipTimes(outroSeconds = 20L) },
-        )
+            seriesSkipTimes = { SeriesSkipTimes(outroSeconds = 20L) }, animeRecoveryDelayMs = 0L)
         controller.prepare(sampleDetail(episodes), episodes.first())
         engine.dispatchPosition(100_000L)
         assertEquals(EpisodeSwitchResult.Failed, controller.advanceAutomatically(100_000L))
@@ -1429,8 +1416,7 @@ class VideoPlaybackControllerTest {
         val episodes = listOf(sampleEpisode(), sampleEpisode("second"))
         val controller = VideoPlaybackController(
             engine, FakeCatalogRepository(), FakePlaybackSession(),
-            skipIntro = { enabled }, seriesSkipTimes = { SeriesSkipTimes(30L, 20L) },
-        )
+            skipIntro = { enabled }, seriesSkipTimes = { SeriesSkipTimes(30L, 20L) }, animeRecoveryDelayMs = 0L)
         controller.loadEpisode(sampleDetail(episodes), episodes.first(), resumePositionMs = 12_000L)
         assertEquals(12_000L, engine.seekPositionMs)
         enabled = false
@@ -1449,8 +1435,7 @@ class VideoPlaybackControllerTest {
         val episodes = listOf(sampleEpisode().copy(opSecond = 10L, epSecond = 80L), sampleEpisode("second"))
         val controller = VideoPlaybackController(
             engine, FakeCatalogRepository(), FakePlaybackSession(),
-            skipIntro = { true }, seriesSkipTimes = { SeriesSkipTimes(85L, 30L) },
-        )
+            skipIntro = { true }, seriesSkipTimes = { SeriesSkipTimes(85L, 30L) }, animeRecoveryDelayMs = 0L)
         controller.loadEpisode(sampleDetail(episodes), episodes.first())
         assertEquals(0L, engine.seekPositionMs)
         assertFalse(controller.showNextEpisodeHint)
