@@ -12,6 +12,7 @@ import androidx.media3.common.MediaItem
 import com.aiyifan.app.core.download.OfflineDownloadRepository
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.common.Player
+import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.session.MediaSession
@@ -1049,9 +1050,20 @@ class VideoPlaybackController internal constructor(
             repository: CatalogRepository,
             downloads: OfflineDownloadRepository? = null,
             animeSources: AnimePlaybackSources? = null,
+            bufferPolicy: PlaybackBufferPolicy = PlaybackBufferPolicy(),
         ): VideoPlaybackController {
             val autoSkipPreferences = AutoSkipPreferenceStore(applicationContext)
+            val loadControl = DefaultLoadControl.Builder()
+                .setBufferDurationsMs(
+                    bufferPolicy.minBufferMs,
+                    bufferPolicy.maxBufferMs,
+                    bufferPolicy.bufferForPlaybackMs,
+                    bufferPolicy.bufferForPlaybackAfterRebufferMs,
+                )
+                .setPrioritizeTimeOverSizeThresholds(bufferPolicy.prioritizeTimeOverSizeThresholds)
+                .build()
             val player = ExoPlayer.Builder(applicationContext)
+                .setLoadControl(loadControl)
                 .setHandleAudioBecomingNoisy(true)
                 .setSeekBackIncrementMs(10_000L)
                 .setSeekForwardIncrementMs(10_000L)
