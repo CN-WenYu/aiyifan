@@ -1,14 +1,5 @@
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const ts = require('D:/DevEco Studio/tools/hvigor/hvigor-ohos-plugin/node_modules/typescript');
-const Module = require('node:module');
-const path = require('node:path');
-const sourcePath = path.resolve(__dirname, '../entry/src/main/ets/common/network/VideoCatalog.ts');
-const mod = new Module(sourcePath, module);
-mod.filename = sourcePath;
-mod.paths = module.paths;
-mod._compile(ts.transpileModule(fs.readFileSync(sourcePath, 'utf8'), {compilerOptions:{module:ts.ModuleKind.CommonJS}}).outputText, sourcePath);
-const {parseDetail, parsePlayback} = mod.exports;
+const { parseDetail, parsePlayback } = require('../entry/src/main/ets/common/network/VideoCatalog.ts');
 const detail = parseDetail(JSON.stringify({data:{detailInfo:{mediaKey:'v',title:'剧',videoType:1,episodes:[{episodeKey:'e',episodeId:42,episodeTitle:'第1集'},null,{episodeKey:''}]}}}), 'v');
 assert.equal(detail.episodes.length,1);
 assert.equal(detail.episodes[0].uniqueId,42);

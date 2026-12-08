@@ -132,6 +132,11 @@
     <string name="player_gesture_brightness">亮度 %1$d%%</string>
     <string name="player_gesture_volume">音量 %1$d%%</string>
     <string name="player_gesture_boost">2× 倍速播放中</string>
+    <string name="player_gesture_seek">%1$s%2$s · %3$s</string>
+    <string name="player_picture_mode">画面比例</string>
+    <string name="player_picture_fit">适应</string>
+    <string name="player_picture_fill">填充</string>
+    <string name="player_picture_crop">裁剪</string>
     <string name="player_speed_value">倍速 %1$s×</string>
     <string name="player_menu">播放菜单</string>
     <string name="player_speed">倍速</string>

@@ -39,8 +39,11 @@ import java.io.Closeable
 import java.io.File
 import java.net.ServerSocket
 import java.net.Socket
+import java.net.SocketException
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
 
 @UnstableApi
 @RunWith(AndroidJUnit4::class)
@@ -264,7 +267,7 @@ class OfflineDownloadDeviceTest {
             withContext(Dispatchers.Main) { AppGraph.downloadRepository.awaitLoaded() }
             server.close()
             val requestsBeforeOffline = server.requests.size
-            for (id in ids) {
+            for ((index, id) in ids.withIndex()) {
                 android.util.Log.i("OfflineFixture", "Playing $id")
                 ActivityScenario.launch<VideoPlayerActivity>(VideoPlayerActivity.offlineIntent(context, id, "offline-device-fixture")).use { scenario ->
                     await { withContext(Dispatchers.Main) { AppGraph.videoPlaybackController.durationMs > 0 && !AppGraph.videoPlaybackController.hasOfflinePlaybackError } }
@@ -275,6 +278,14 @@ class OfflineDownloadDeviceTest {
                         assertEquals(id, AppGraph.videoPlaybackController.activeSession?.offlineDownloadId)
                         assertFalse(AppGraph.videoPlaybackController.hasOfflinePlaybackError)
                         AppGraph.videoPlaybackController.pause()
+                    }
+                    val preview = withContext(Dispatchers.Main) { AppGraph.videoPlaybackController.seekPreviewSource }
+                    if (index == 0) {
+                        val frame = withContext(Dispatchers.IO) { requireNotNull(preview).frameAt(10_000) }
+                        assertNotNull("Cached MP4 thumbnail should be decoded with the server off", frame)
+                        frame?.recycle()
+                    } else {
+                        assertNull("HLS uses a time-only preview", preview)
                     }
                 }
             }
@@ -649,10 +660,17 @@ class OfflineDownloadDeviceTest {
 }
 
 /** A range-capable loopback source. It never proxies external URLs. */
-private class FixtureServer(private val assetsContext: Context, private val segmentDelayMs: Long = 0) : Closeable {
+internal class FixtureServer(
+    private val assetsContext: Context,
+    private val segmentDelayMs: Long = 0,
+    private val holdFirstPreviewRange: Boolean = false,
+) : Closeable {
     private val socket = ServerSocket(0, 16, java.net.InetAddress.getByName("127.0.0.1"))
     private val workers = Executors.newCachedThreadPool()
+    private val previewRangeHeld = AtomicBoolean()
     val requests = CopyOnWriteArrayList<String>()
+    val firstPreviewRangeStarted = CountDownLatch(1)
+    val firstPreviewRangeDisconnected = CountDownLatch(1)
     @Volatile private var closed = false
     @Volatile var rejectLaterSegments = false
     init {
@@ -694,7 +712,21 @@ private class FixtureServer(private val assetsContext: Context, private val segm
             if (range != null) append("Content-Range: bytes $start-$end/${bytes.size}\r\n")
             append("Connection: close\r\n\r\n")
         }
-        client.getOutputStream().apply { write(headers.toByteArray(Charsets.US_ASCII)); write(bytes, start, end - start + 1); flush() }
+        val output = client.getOutputStream()
+        output.write(headers.toByteArray(Charsets.US_ASCII))
+        if (holdFirstPreviewRange && range == "bytes=0-65535" && previewRangeHeld.compareAndSet(false, true)) {
+            output.flush()
+            firstPreviewRangeStarted.countDown()
+            val disconnected = try {
+                reader.read() == -1
+            } catch (_: SocketException) {
+                true
+            }
+            if (disconnected) firstPreviewRangeDisconnected.countDown()
+            return
+        }
+        output.write(bytes, start, end - start + 1)
+        output.flush()
     }
     override fun close() { closed = true; runCatching { socket.close() }; workers.shutdownNow() }
 }

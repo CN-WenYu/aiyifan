@@ -13,6 +13,7 @@ import com.aiyifan.app.core.startup.StartupSession
 import com.aiyifan.app.core.ui.applySystemBarsPadding
 import com.aiyifan.app.core.ui.setupEdgeToEdge
 import com.aiyifan.app.databinding.ActivityStartupBinding
+import com.aiyifan.app.feature.download.DownloadsActivity
 import com.aiyifan.app.feature.localmedia.LocalMediaActivity
 import com.aiyifan.app.feature.main.MainActivity
 import kotlinx.coroutines.flow.filterNotNull
@@ -35,8 +36,13 @@ class StartupActivity : AppCompatActivity() {
                         navigated = true
                         StartupSession.mode = mode
                         val destination = if (mode == AppMode.ONLINE) MainActivity::class.java else LocalMediaActivity::class.java
-                        startActivity(Intent(this@StartupActivity, destination)
-                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
+                        val root = Intent(this@StartupActivity, destination)
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+                        if (mode == AppMode.ONLINE && intent.getBooleanExtra(EXTRA_OPEN_DOWNLOADS, false)) {
+                            startActivities(arrayOf(root, Intent(this@StartupActivity, DownloadsActivity::class.java)))
+                        } else {
+                            startActivity(root)
+                        }
                         finish()
                     }
                 }
@@ -45,8 +51,11 @@ class StartupActivity : AppCompatActivity() {
     }
 
     companion object {
-        fun restart(activity: Activity) {
+        internal const val EXTRA_OPEN_DOWNLOADS = "openDownloads"
+
+        fun restart(activity: Activity, openDownloads: Boolean = false) {
             activity.startActivity(Intent(activity, StartupActivity::class.java)
+                .putExtra(EXTRA_OPEN_DOWNLOADS, openDownloads)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
             activity.finish()
         }

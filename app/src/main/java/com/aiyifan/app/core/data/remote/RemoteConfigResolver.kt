@@ -4,11 +4,13 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.BufferedReader
+import java.io.IOException
 import java.io.InputStreamReader
 import java.io.OutputStreamWriter
 import java.net.HttpURLConnection
 import java.net.URLEncoder
 import java.net.URL
+import java.util.logging.Logger
 
 private const val DEFAULT_REGION = "cn"
 
@@ -159,7 +161,13 @@ class RemoteConfigResolver(
         else "https://dataexbbff.github.io/rawApp${region.uppercase()}.json"
 
     private suspend fun fetchConfigApi(url: String): String? {
-        val response = fetcher.get(url)
+        val response = try {
+            fetcher.get(url)
+        } catch (error: IOException) {
+            Logger.getLogger(RemoteConfigResolver::class.java.name)
+                .warning("Config request failed: ${error.javaClass.simpleName}")
+            return null
+        }
         if (response.code !in 200..299) return null
         return runCatching {
             JSONObject(response.body).optString("api").trim()

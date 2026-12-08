@@ -149,6 +149,8 @@ def main():
             (OUT / 'failed.json').write_text(json.dumps(failures, ensure_ascii=False, indent=2), encoding='utf-8')
             browser.close()
     print(f'结果：{counts}；保存目录：{OUT}')
+    if counts['failed']:
+        raise RuntimeError(f"{counts['failed']} 张图片下载失败，重新运行可继续。")
 
 
 if __name__ == '__main__':

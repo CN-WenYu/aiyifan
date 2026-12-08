@@ -7,19 +7,22 @@ export interface HomeVideo {
 export interface HomeSection { name: string; videos: HomeVideo[]; }
 interface RemoteVideo { mediaKey?: string; title?: string; coverImgUrl?: string; updateStatus?: string; videoType?: number; type?: number; }
 interface RemoteSection { name?: string; list?: RemoteVideo[]; }
-interface HomeResponse { data?: { list?: RemoteSection[] }; }
+interface HomeResponse { ret?: number; data?: { list?: RemoteSection[] }; }
 function text(value: string | undefined): string {
   return typeof value === 'string' && value.trim() !== 'null' ? value.trim() : '';
 }
-export function normalizeApi(value: string): string {
+export function normalizeApi(value: string): string | undefined {
   const url = value.trim();
-  if (!/^https:\/\/[^\s/?#]+(?:\/[^\s?#]*)?$/.test(url)) return 'https://api.tripdata.app/';
+  if (!/^https:\/\/[^\s/?#]+(?:\/[^\s?#]*)?$/.test(url)) return undefined;
   return url.endsWith('/') ? url : url + '/';
 }
 export function parseHome(payload: string): HomeSection[] {
   const response: HomeResponse = JSON.parse(payload);
   const sections: HomeSection[] = [];
-  if (!response || !response.data || !Array.isArray(response.data.list)) return sections;
+  if (!response || (response.ret !== undefined && Number(response.ret) !== 200) ||
+      !response.data || !Array.isArray(response.data.list)) {
+    throw new Error('首页响应格式无效');
+  }
   response.data.list.forEach((section: RemoteSection) => {
     if (!section || !text(section.name) || !Array.isArray(section.list)) return;
     const videos: HomeVideo[] = [];

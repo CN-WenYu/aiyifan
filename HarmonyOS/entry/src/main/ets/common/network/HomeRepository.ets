@@ -29,27 +29,30 @@ export class HomeRepository {
   }
   private async resolveBase(): Promise<string> {
     if (this.baseUrl) return this.baseUrl;
-    let baseUrl = 'https://api.tripdata.app/';
     try {
       const config: ApiConfiguration = JSON.parse(await this.get('https://dataexbbff.github.io/rawApp.json'));
-      if (config && typeof config.api === 'string') baseUrl = normalizeApi(config.api);
-    } catch (_) { /* Configuration unavailable: use Android's default endpoint. */ }
-    this.baseUrl = baseUrl;
-    return baseUrl;
+      const configured = typeof config?.api === 'string' ? normalizeApi(config.api) : undefined;
+      if (configured) {
+        this.baseUrl = configured;
+        return configured;
+      }
+    } catch (_) {
+      hilog.warn(0x0000, 'CatalogNetwork', 'Catalog configuration unavailable, using default address for this request');
+    }
+    // A temporary fallback must not prevent the next request from fetching configuration.
+    return this.baseUrl || 'https://api.tripdata.app/';
   }
   async detail(key: string): Promise<CatalogDetail> {
     return parseDetail(await this.get(await this.resolveBase() + 'api/Video/VideoDetails?mediaKey=' + encodeURIComponent(key)), key);
   }
-  async playback(detail: CatalogDetail, episode: CatalogEpisode): Promise<string> {
-    if (/^https?:\/\//.test(episode.mediaUrl)) return episode.mediaUrl;
+  async playback(detail: CatalogDetail, episode: CatalogEpisode, forceRefresh: boolean = false): Promise<string> {
+    if (!forceRefresh && /^https?:\/\//.test(episode.mediaUrl)) return episode.mediaUrl;
     const query = 'mediaKey=' + encodeURIComponent(detail.mediaKey) + '&videoId=' + episode.uniqueId +
       '&resolution=' + encodeURIComponent(episode.resolution) + '&liveLine=&subtitlePrefer=&videoType=' + detail.videoType;
     return parsePlayback(await this.get(await this.resolveBase() + 'api/Video/getPlayData?' + query), episode.resolution).mediaUrl;
   }
   async load(): Promise<HomeSection[]> {
     const payload = await this.get(await this.resolveBase() + 'api/List/Index');
-    const sections = parseHome(payload);
-    if (sections.length === 0) throw new Error('首页响应没有可展示分区');
-    return sections;
+    return parseHome(payload);
   }
 }

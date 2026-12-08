@@ -1,10 +1,12 @@
 package com.aiyifan.app.feature.video
 
 import android.content.Context
+import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import androidx.annotation.OptIn as AndroidxOptIn
 import androidx.media3.datasource.DefaultDataSource
+import androidx.media3.datasource.HttpDataSource
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.common.MediaItem
 import com.aiyifan.app.core.download.OfflineDownloadRepository
@@ -57,6 +59,7 @@ interface PlaybackEngine {
     val duration: Long
 
     val hasPlaybackError: Boolean get() = false
+    val playbackHttpStatus: Int? get() = null
     val hasRenderedFirstFrame: Boolean get() = false
     val isBuffering: Boolean get() = false
 
@@ -322,6 +325,9 @@ class VideoPlaybackController internal constructor(
     val canSeek: Boolean
         get() = isPrepared && !isLoading && engine.isReady && durationMs > 0L
 
+    internal val seekPreviewSource: SeekPreviewSource?
+        get() = (engine as? Media3PlaybackEngine)?.seekPreviewSource
+
     val isPlaybackEnded: Boolean
         get() = isPrepared && engine.hasEnded &&
             (requestedMediaKey == null || requestedMediaKey == activeDetail?.mediaKey)
@@ -543,9 +549,8 @@ class VideoPlaybackController internal constructor(
         if (released || isLoading) return EpisodeSwitchResult.Unavailable
         if (requestedMediaKey != null && requestedMediaKey != detail.mediaKey) return EpisodeSwitchResult.Unavailable
         val current = activeSession
-        if (current?.detail?.mediaKey == detail.mediaKey && current.episode.episodeKey == episode.episodeKey &&
-            replayCurrentEpisode()
-        ) {
+        val sameEpisode = current?.detail?.mediaKey == detail.mediaKey && current.episode.episodeKey == episode.episodeKey
+        if (current != null && sameEpisode && replayCurrentEpisode()) {
             return EpisodeSwitchResult.Switched(current.episode)
         }
         if (detail.mediaKey.isAnimeKey() && animeSources != null && !isOffline) {
@@ -556,6 +561,11 @@ class VideoPlaybackController internal constructor(
             val entry = offlineCatalog?.completed(detail.mediaKey)?.firstOrNull { it.episode.episodeKey == episode.episodeKey }
             if (entry != null) return loadOfflineDownload(entry.id, resumePositionMs)
         }
+        val retrying = current?.takeIf { sameEpisode && engine.hasPlaybackError }
+        val forceRefresh = retrying != null && when (engine.playbackHttpStatus) {
+            401, 403, 404, 410 -> true
+            else -> false
+        }
         sleepTimer.onSelection(detail.mediaKey, episode.episodeKey)
         val version = ++requestVersion
         isLoading = true
@@ -564,7 +574,8 @@ class VideoPlaybackController internal constructor(
         notifyState()
         try {
             // A stream variant must not replace the identity used by the catalog and history.
-            val resolved = repository.resolvePlayback(detail, episode)
+            val resolved = if (retrying != null && !forceRefresh) retrying.episode
+            else repository.resolvePlayback(detail, episode, forceRefresh)
             val playable = resolved.copy(
                 episodeKey = episode.episodeKey,
                 uniqueId = episode.uniqueId,
@@ -1041,6 +1052,7 @@ class VideoPlaybackController internal constructor(
         ): VideoPlaybackController {
             val autoSkipPreferences = AutoSkipPreferenceStore(applicationContext)
             val player = ExoPlayer.Builder(applicationContext)
+                .setHandleAudioBecomingNoisy(true)
                 .setSeekBackIncrementMs(10_000L)
                 .setSeekForwardIncrementMs(10_000L)
                 .setMediaSourceFactory(DefaultMediaSourceFactory(DefaultDataSource.Factory(applicationContext)))
@@ -1099,6 +1111,8 @@ internal class Media3PlaybackEngine(
     private val context: Context,
 ) : PlaybackEngine {
     private var attachedPlayerView: PlayerView? = null
+    internal var seekPreviewSource: SeekPreviewSource? = null
+        private set
     private var screenAwakeController: PlaybackScreenAwakeController? = null
     private val positionListeners = linkedSetOf<(Long) -> Unit>()
     private val stateListeners = linkedSetOf<() -> Unit>()
@@ -1149,6 +1163,12 @@ internal class Media3PlaybackEngine(
         get() = player.playbackState == Player.STATE_READY || player.playbackState == Player.STATE_ENDED
     override val hasEnded: Boolean get() = player.playbackState == Player.STATE_ENDED
     override val hasPlaybackError: Boolean get() = player.playerError != null
+    @get:AndroidxOptIn(markerClass = [UnstableApi::class])
+    override val playbackHttpStatus: Int?
+        get() = generateSequence<Throwable>(player.playerError) { it.cause }
+            .take(16)
+            .filterIsInstance<HttpDataSource.InvalidResponseCodeException>()
+            .firstOrNull()?.responseCode
     override val isBuffering: Boolean get() = player.playbackState == Player.STATE_BUFFERING
 
     override fun addSeekListener(listener: () -> Unit): () -> Unit {
@@ -1179,38 +1199,44 @@ internal class Media3PlaybackEngine(
         check(task.download.state == androidx.media3.exoplayer.offline.Download.STATE_COMPLETED)
         pendingInitialSeek = true
         hasRenderedFirstFrame = false
+        val request = repository.offlineRequest(downloadId)
+        val dataSource = repository.offlineDataSourceFactory(downloadId)
+        seekPreviewSource = SeekPreviewSource.create(context, request.uri, request.mimeType, offline = dataSource)
         player.setMediaSource(
-            DefaultMediaSourceFactory(repository.offlineDataSourceFactory(downloadId))
-                .createMediaSource(repository.offlineRequest(downloadId).toMediaItem()),
+            DefaultMediaSourceFactory(dataSource).createMediaSource(request.toMediaItem()),
         )
     }
 
-    override fun setMediaUrl(mediaUrl: String) {
-        pendingInitialSeek = true
-        hasRenderedFirstFrame = false
-        player.setMediaItem(androidx.media3.common.MediaItem.fromUri(mediaUrl))
-    }
+    override fun setMediaUrl(mediaUrl: String) = setMediaUrl(mediaUrl, emptyMap(), null)
 
     @AndroidxOptIn(markerClass = [UnstableApi::class])
     override fun setMediaUrl(mediaUrl: String, headers: Map<String, String>, mimeType: String?) {
+        val cookie = headers.entries.firstOrNull { it.key.equals("Cookie", ignoreCase = true) }?.value
+        val client = if (cookie == null) mediaHttpClient else mediaHttpClientFor(mediaUrl, cookie)
+        val requestHeaders = headers.filterKeys { !it.equals("Cookie", ignoreCase = true) }
+        val uri = Uri.parse(mediaUrl)
+        seekPreviewSource = SeekPreviewSource.create(context, uri, mimeType, client, requestHeaders)
+        val media = MediaItem.Builder().setUri(uri).setMimeType(mimeType).build()
+        pendingInitialSeek = true
+        hasRenderedFirstFrame = false
         if (headers.isEmpty() && mimeType == null) {
-            setMediaUrl(mediaUrl)
+            player.setMediaItem(media)
             return
         }
+        val upstream = OkHttpDataSource.Factory(client).setDefaultRequestProperties(requestHeaders)
+        player.setMediaSource(DefaultMediaSourceFactory(DefaultDataSource.Factory(context, upstream)).createMediaSource(media))
+    }
+
+    private fun mediaHttpClientFor(mediaUrl: String, cookie: String): OkHttpClient {
         val target = mediaUrl.toHttpUrl()
-        val cookie = headers["Cookie"]
-        val client = mediaHttpClient.newBuilder().addNetworkInterceptor { chain ->
+        return mediaHttpClient.newBuilder().addNetworkInterceptor { chain ->
             val request = chain.request()
             val address = request.url
             val sameOrigin = address.scheme == target.scheme && address.host == target.host && address.port == target.port
-            if (sameOrigin && cookie != null) chain.proceed(request.newBuilder().header("Cookie", cookie).build())
-            else chain.proceed(request)
+            val builder = request.newBuilder().removeHeader("Cookie")
+            if (sameOrigin) builder.header("Cookie", cookie)
+            chain.proceed(builder.build())
         }.build()
-        val upstream = OkHttpDataSource.Factory(client).setDefaultRequestProperties(headers - "Cookie")
-        val media = MediaItem.Builder().setUri(mediaUrl).setMimeType(mimeType).build()
-        pendingInitialSeek = true
-        hasRenderedFirstFrame = false
-        player.setMediaSource(DefaultMediaSourceFactory(DefaultDataSource.Factory(context, upstream)).createMediaSource(media))
     }
 
     override fun prepare() {
@@ -1240,6 +1266,7 @@ internal class Media3PlaybackEngine(
     }
 
     override fun clearMedia() {
+        seekPreviewSource = null
         hasRenderedFirstFrame = false
         player.pause()
         player.clearMediaItems()
@@ -1266,6 +1293,7 @@ internal class Media3PlaybackEngine(
 
     override fun release() {
         detach()
+        seekPreviewSource = null
         positionHandler.removeCallbacks(positionRunnable)
         positionListeners.clear()
         stateListeners.clear()

@@ -17,6 +17,7 @@ import androidx.media3.common.Tracks
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.DefaultTrackNameProvider
 import androidx.media3.ui.PlayerView
+import androidx.media3.ui.AspectRatioFrameLayout
 import com.aiyifan.app.R
 import com.aiyifan.app.core.ui.AppBottomSheetDialog
 import com.aiyifan.app.core.ui.OptionsSheetToggle
@@ -24,6 +25,13 @@ import com.aiyifan.app.databinding.ViewPlayerMenuOptionsBinding
 import com.aiyifan.app.core.ui.setOptionsContent
 import androidx.media3.ui.R as MediaR
 import kotlin.math.abs
+
+@androidx.annotation.OptIn(UnstableApi::class)
+internal enum class PlayerPictureMode(val label: Int, val resizeMode: Int) {
+    FIT(R.string.player_picture_fit, AspectRatioFrameLayout.RESIZE_MODE_FIT),
+    FILL(R.string.player_picture_fill, AspectRatioFrameLayout.RESIZE_MODE_FILL),
+    CROP(R.string.player_picture_crop, AspectRatioFrameLayout.RESIZE_MODE_ZOOM),
+}
 
 /** Routes Media3 control buttons to bottom sheets while keeping the player's selection rules. */
 @UnstableApi
@@ -36,6 +44,8 @@ internal class PlayerSettingsSheet(
     private val sidePanel: () -> PlayerSidePanel? = { null },
     private val present: (Dialog) -> Unit = Dialog::show,
     private val extraOption: () -> Pair<Int, () -> Unit>? = { null },
+    private val pictureMode: (() -> PlayerPictureMode)? = null,
+    private val onPictureModeChanged: (PlayerPictureMode) -> Unit = {},
 ) : DefaultLifecycleObserver {
     private var dialog: Dialog? = null
 
@@ -73,6 +83,7 @@ internal class PlayerSettingsSheet(
         val entries = buildList<Pair<Int, () -> Unit>> {
             extraOption()?.let(::add)
             if (panel == null) portraitTimer?.let { add(R.string.sleep_timer_title to it) }
+            pictureMode?.let { add(R.string.player_picture_mode to { showPictureMode(it()) }) }
             if (!inlineSpeed && panel == null && player?.isCommandAvailable(Player.COMMAND_SET_SPEED_AND_PITCH) == true) {
                 add(MediaR.string.exo_controls_playback_speed to ::showSpeed)
             }
@@ -136,6 +147,15 @@ internal class PlayerSettingsSheet(
                 player.setPlaybackSpeed(speeds[index])
             }
         }
+    }
+
+    private fun showPictureMode(selected: PlayerPictureMode) {
+        val modes = PlayerPictureMode.entries
+        showOptions(
+            activity.getString(R.string.player_picture_mode),
+            modes.map { activity.getString(it.label) },
+            selectedIndex = selected.ordinal,
+        ) { onPictureModeChanged(modes[it]) }
     }
 
     private fun showTracks(player: Player, type: Int) {

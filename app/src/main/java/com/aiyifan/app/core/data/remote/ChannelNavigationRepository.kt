@@ -1,5 +1,6 @@
 package com.aiyifan.app.core.data.remote
 
+import com.aiyifan.app.core.data.HomeVideoPage
 import com.aiyifan.app.core.model.VideoSummary
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -69,9 +70,9 @@ class ChannelNavigationRepository(
         }
     }
 
-    suspend fun loadVideos(channelId: String, tag: NavigationTag, page: Int): List<VideoSummary> {
-        require(page > 0)
-        val body = JSONObject().put("page", page.toString()).put("size", "30")
+    suspend fun loadVideos(channelId: String, tag: NavigationTag, page: Int, size: Int = 30): HomeVideoPage {
+        require(page > 0 && size > 0)
+        val body = JSONObject().put("page", page.toString()).put("size", size.toString())
         val path = if (tag.classType == 2) {
             body.put("titleId", channelId).put("ids", "0").put("name", tag.subId)
             "api/List/GetSmallVideo?videoType=3"
@@ -82,7 +83,7 @@ class ChannelNavigationRepository(
             "api/List/GetConditionFilterData"
         }
         val list = request(path, body).getJSONArray("list")
-        return buildList {
+        val videos = buildList {
             for (i in 0 until list.length()) {
                 val item = list.optJSONObject(i) ?: continue
                 val key = item.text("mediaKey") ?: continue
@@ -95,6 +96,7 @@ class ChannelNavigationRepository(
                 ))
             }
         }.distinctBy { it.mediaKey }
+        return HomeVideoPage(videos, hasMore = list.length() >= size)
     }
 
     private fun JSONObject.text(key: String): String? = RemoteTextNormalizer.optional(optString(key))

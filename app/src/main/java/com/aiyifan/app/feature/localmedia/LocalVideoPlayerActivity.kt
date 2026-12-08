@@ -69,7 +69,9 @@ class LocalVideoPlayerActivity : AppCompatActivity() {
         }
         video = parsed
 
-        player = ExoPlayer.Builder(this).build()
+        player = ExoPlayer.Builder(this)
+            .setHandleAudioBecomingNoisy(true)
+            .build()
         binding.localPlayerView.player = player
         screenAwakeController.attach(player.isPlaying)
         player.setMediaItem(MediaItem.fromUri(parsed.contentUri))

@@ -4,17 +4,22 @@ import android.accessibilityservice.AccessibilityServiceInfo
 import android.content.Context
 import android.content.res.Configuration
 import android.graphics.Rect
+import android.graphics.drawable.BitmapDrawable
 import android.os.SystemClock
 import android.view.InputDevice
 import android.view.MotionEvent
 import android.view.View
 import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.ImageButton
+import android.widget.ImageView
 import android.widget.ScrollView
 import android.widget.TextView
 import androidx.recyclerview.widget.RecyclerView
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.lifecycle.Lifecycle
+import androidx.media3.ui.AspectRatioFrameLayout
+import androidx.media3.ui.PlayerView
+import androidx.media3.ui.R as MediaR
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -27,10 +32,12 @@ import com.aiyifan.app.core.data.CatalogRepository
 import com.aiyifan.app.core.model.Episode
 import com.aiyifan.app.core.model.VideoDetail
 import com.aiyifan.app.feature.main.MainActivity
+import com.aiyifan.app.feature.download.FixtureServer
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
+import java.util.concurrent.TimeUnit
 
 @RunWith(AndroidJUnit4::class)
 class PlayerExperienceDeviceTest {
@@ -1393,11 +1400,222 @@ class PlayerExperienceDeviceTest {
         VideoPlayerActivity::class.java.getDeclaredField("seriesSkipSheet")
             .apply { isAccessible = true }.get(activity) as android.app.Dialog
 
+    @Test
+    fun portraitAndFullscreenSeekPreviewAndPictureMode() =
+        FixtureServer(instrumentation.context).use { server ->
+            val oldFlags = automation.serviceInfo.flags
+            automation.serviceInfo = automation.serviceInfo.apply {
+                flags = flags or AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
+            }
+            try {
+                withPlayback(sourceUrl = server.url("/playback-test.mp4")) { scenario, controller ->
+                    lateinit var player: PlayerView
+                    lateinit var progress: View
+                    lateinit var feedback: TextView
+                    lateinit var card: View
+                    lateinit var image: ImageView
+                    lateinit var frame: View
+                    scenario.onActivity { activity ->
+                        player = activity.findViewById(R.id.playerView)
+                        progress = player.findViewById(MediaR.id.exo_progress)
+                        feedback = activity.findViewById(R.id.playerGestureFeedback)
+                        card = activity.findViewById(R.id.playerSeekPreview)
+                        image = activity.findViewById(R.id.playerSeekPreviewImage)
+                        frame = player.findViewById(MediaR.id.exo_content_frame)
+                        player.controllerShowTimeoutMs = 0
+                    }
+                    fun touch(view: View, start: Long, action: Int, x: Float, y: Float = .5f) = mainValue {
+                        MotionEvent.obtain(start, SystemClock.uptimeMillis(), action, view.width * x, view.height * y, 0)
+                            .also { view.dispatchTouchEvent(it); it.recycle() }
+                    }
+                    fun horizontal(startMs: Long, endX: Float, endAction: Int, expectedMs: Long, capture: String? = null) {
+                        mainValue { controller.seekTo(startMs); player.hideController() }
+                        await { controller.canSeek && controller.currentPositionMs == startMs }
+                        val time = SystemClock.uptimeMillis()
+                        touch(player, time, MotionEvent.ACTION_DOWN, .5f)
+                        touch(player, time, MotionEvent.ACTION_MOVE, endX)
+                        mainValue {
+                            assertTrue(feedback.isShown)
+                            assertEquals(startMs, controller.currentPositionMs)
+                        }
+                        capture?.let { screenshot("seek-gesture-$it.png") }
+                        touch(player, time, endAction, endX)
+                        await { controller.canSeek && kotlin.math.abs(controller.currentPositionMs - expectedMs) <= 100 }
+                        mainValue {
+                            assertFalse(feedback.isShown)
+                            assertFalse(player.isControllerFullyVisible)
+                            assertFalse(controller.playWhenReady)
+                        }
+                    }
+                    fun verifyPreview(suffix: String) {
+                        mainValue { player.showController() }
+                        await { progress.isShown }
+                        val time = SystemClock.uptimeMillis()
+                        touch(progress, time, MotionEvent.ACTION_DOWN, .08f)
+                        await { card.isShown && image.isShown }
+                        val first = mainValue { (image.drawable as BitmapDrawable).bitmap }
+                        val oldX = mainValue { card.x }
+                        touch(progress, time, MotionEvent.ACTION_MOVE, .76f)
+                        await {
+                            card.x > oldX && image.isShown &&
+                                !first.sameAs((image.drawable as BitmapDrawable).bitmap)
+                        }
+                        screenshot("seek-preview-$suffix.png")
+                        touch(progress, time, MotionEvent.ACTION_CANCEL, .76f)
+                        await { !card.isShown }
+                    }
+                    fun chooseMode(menu: Int, label: String, expected: Int) {
+                        scenario.onActivity { assertTrue(it.findViewById<View>(menu).performClick()) }
+                        assertTrue(waitForText("画面比例").performAction(AccessibilityNodeInfo.ACTION_CLICK))
+                        assertTrue(waitForText(label).performAction(AccessibilityNodeInfo.ACTION_CLICK))
+                        await { player.resizeMode == expected && player.isControllerFullyVisible }
+                    }
+                    horizontal(5_000, .75f, MotionEvent.ACTION_UP, 10_000, capture = "portrait")
+                    horizontal(10_000, .25f, MotionEvent.ACTION_CANCEL, 10_000)
+                    verifyPreview("portrait")
+                    chooseMode(R.id.portraitPlayerMenuButton, "填充", AspectRatioFrameLayout.RESIZE_MODE_FILL)
+                    scenario.onActivity { it.findViewById<View>(R.id.fullScreenButton).performClick() }
+                    await { player.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE && player.width > player.height }
+                    await { frame.height == player.height && frame.width == player.width }
+                    verifyPreview("fullscreen")
+                    screenshot("picture-fill-fullscreen.png")
+                    horizontal(10_000, .25f, MotionEvent.ACTION_UP, 5_000, capture = "fullscreen")
+                    mainValue { player.showController() }
+                    chooseMode(R.id.fullScreenMenuButton, "裁剪", AspectRatioFrameLayout.RESIZE_MODE_ZOOM)
+                    await { frame.height > player.height || frame.width > player.width }
+                    screenshot("picture-crop-fullscreen.png")
+                    chooseMode(R.id.fullScreenMenuButton, "适应", AspectRatioFrameLayout.RESIZE_MODE_FIT)
+                    await { (frame.height < player.height || frame.width < player.width) }
+                    screenshot("picture-fit-fullscreen.png")
+                    chooseMode(R.id.fullScreenMenuButton, "裁剪", AspectRatioFrameLayout.RESIZE_MODE_ZOOM)
+                    val detailBody = mainValue {
+                        val activity = player.context as VideoPlayerActivity
+                        activity.findViewById<View>(R.id.fullScreenButton).performClick()
+                        activity.findViewById<View>(R.id.detailBody)
+                    }
+                    await { detailBody.isShown }
+                    assertEquals(AspectRatioFrameLayout.RESIZE_MODE_ZOOM, mainValue { player.resizeMode })
+                    assertFalse(mainValue { controller.playWhenReady })
+                }
+            } finally {
+                automation.serviceInfo = automation.serviceInfo.apply { flags = oldFlags }
+            }
+        }
+
+    @Test
+    fun hlsScrubbingShowsTargetTimeWithoutThumbnail() = FixtureServer(instrumentation.context).use { server ->
+        withPlayback(sourceUrl = server.url("/download/master.m3u8")) { scenario, controller ->
+            lateinit var progress: View
+            lateinit var card: View
+            val start = SystemClock.uptimeMillis()
+            scenario.onActivity {
+                val player = it.findViewById<PlayerView>(R.id.playerView)
+                player.showController()
+                progress = player.findViewById(MediaR.id.exo_progress)
+                card = it.findViewById(R.id.playerSeekPreview)
+                MotionEvent.obtain(start, start, MotionEvent.ACTION_DOWN, progress.width * .5f, progress.height * .5f, 0)
+                    .also { event -> progress.dispatchTouchEvent(event); event.recycle() }
+                assertTrue(card.isShown)
+                assertFalse(it.findViewById<View>(R.id.playerSeekPreviewImage).isShown)
+                assertNull(controller.seekPreviewSource)
+            }
+            screenshot("seek-preview-hls.png")
+            mainValue {
+                MotionEvent.obtain(start, SystemClock.uptimeMillis(), MotionEvent.ACTION_UP, progress.width * .5f,
+                    progress.height * .5f, 0).also { progress.dispatchTouchEvent(it); it.recycle() }
+            }
+            await { !card.isShown && controller.currentPositionMs > 0L }
+        }
+    }
+
+    @Test
+    fun resizingPlayerCancelsScrubBeforeRelease() = withPlayback { scenario, controller ->
+        val initialPosition = 5_000L
+        lateinit var progress: View
+        lateinit var card: View
+        lateinit var container: View
+        scenario.onActivity {
+            val player = it.findViewById<PlayerView>(R.id.playerView)
+            player.controllerShowTimeoutMs = 0
+            player.showController()
+            progress = player.findViewById(MediaR.id.exo_progress)
+            card = it.findViewById(R.id.playerSeekPreview)
+            container = it.findViewById(R.id.playerContainer)
+            controller.seekTo(initialPosition)
+        }
+        await { progress.isShown && controller.canSeek && controller.currentPositionMs == initialPosition }
+        val start = SystemClock.uptimeMillis()
+        val previousHeight = mainValue {
+            dispatchScrubEvent(progress, start, MotionEvent.ACTION_DOWN, .75f)
+            assertTrue(card.isShown)
+            assertTrue(progress.isPressed)
+            container.height.also { height ->
+                container.layoutParams = container.layoutParams.apply { this.height = height - 24 }
+            }
+        }
+        await { container.height != previousHeight }
+        mainValue {
+            assertFalse(card.isShown)
+            assertFalse(progress.isPressed)
+            dispatchScrubEvent(progress, start, MotionEvent.ACTION_UP, .75f)
+            assertEquals(initialPosition, controller.currentPositionMs)
+        }
+        screenshot("seek-preview-resize-canceled.png")
+        mainValue {
+            val next = SystemClock.uptimeMillis()
+            dispatchScrubEvent(progress, next, MotionEvent.ACTION_DOWN, .75f)
+            dispatchScrubEvent(progress, next, MotionEvent.ACTION_UP, .75f)
+        }
+        await { controller.currentPositionMs > initialPosition }
+    }
+
+    @Test
+    fun changingScrubTargetDisconnectsStalledPreviewRange() =
+        FixtureServer(instrumentation.context, holdFirstPreviewRange = true).use { server ->
+            withPlayback(sourceUrl = server.url("/playback-test.mp4")) { scenario, _ ->
+                lateinit var progress: View
+                lateinit var image: View
+                lateinit var previewTime: TextView
+                val start = SystemClock.uptimeMillis()
+                scenario.onActivity {
+                    val player = it.findViewById<PlayerView>(R.id.playerView)
+                    player.controllerShowTimeoutMs = 0
+                    player.showController()
+                    progress = player.findViewById(MediaR.id.exo_progress)
+                    image = it.findViewById(R.id.playerSeekPreviewImage)
+                    previewTime = it.findViewById(R.id.playerSeekPreviewTime)
+                    dispatchScrubEvent(progress, start, MotionEvent.ACTION_DOWN, .08f)
+                }
+                assertTrue("First preview request reached the server", server.firstPreviewRangeStarted.await(5, TimeUnit.SECONDS))
+                mainValue {
+                    val firstTime = previewTime.text.toString()
+                    dispatchScrubEvent(progress, start, MotionEvent.ACTION_MOVE, .76f)
+                    assertNotEquals(firstTime, previewTime.text.toString())
+                }
+                assertTrue("Old response closed before its 1.5 s timeout",
+                    server.firstPreviewRangeDisconnected.await(1, TimeUnit.SECONDS))
+                await { image.isShown }
+                screenshot("seek-preview-after-range-canceled.png")
+                mainValue { dispatchScrubEvent(progress, start, MotionEvent.ACTION_CANCEL, .76f) }
+            }
+        }
+
+    private fun dispatchScrubEvent(progress: View, start: Long, action: Int, fraction: Float) {
+        val event = MotionEvent.obtain(start, SystemClock.uptimeMillis(), action,
+            progress.width * fraction, progress.height * .5f, 0)
+        try {
+            progress.dispatchTouchEvent(event)
+        } finally {
+            event.recycle()
+        }
+    }
+
     private fun withPlayback(
         episodeCount: Int = 2,
         startIndex: Int = 0,
+        sourceUrl: String? = null,
         block: (ActivityScenario<VideoPlayerActivity>, VideoPlaybackController) -> Unit,
-    ) = withSeededPlayback(episodeCount, startIndex) { detail, controller ->
+    ) = withSeededPlayback(episodeCount, startIndex, sourceUrl) { detail, controller ->
         val originalNightMode = androidx.appcompat.app.AppCompatDelegate.getDefaultNightMode()
         val testMode = when (InstrumentationRegistry.getArguments().getString("playerTestTheme")) {
             "light" -> androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_NO
@@ -1419,13 +1637,14 @@ class PlayerExperienceDeviceTest {
     private fun withSeededPlayback(
         episodeCount: Int = 2,
         startIndex: Int = 0,
+        sourceUrl: String? = null,
         block: (VideoDetail, VideoPlaybackController) -> Unit,
     ) {
         shell("input keyevent KEYCODE_WAKEUP")
         shell("wm dismiss-keyguard")
         val clip = File(context.cacheDir, "player-experience-test.mp4")
         instrumentation.context.assets.open("playback-test.mp4").use { input -> clip.outputStream().use(input::copyTo) }
-        val first = Episode("qa-first", "1", 1, clip.toURI().toString())
+        val first = Episode("qa-first", "1", 1, sourceUrl ?: clip.toURI().toString())
         val second = first.copy(episodeKey = "qa-second", episodeTitle = "2", uniqueId = 2)
         val episodes = listOf(first, second) + (3..episodeCount).map { index ->
             first.copy(episodeKey = "qa-episode-$index", episodeTitle = "$index", uniqueId = index)

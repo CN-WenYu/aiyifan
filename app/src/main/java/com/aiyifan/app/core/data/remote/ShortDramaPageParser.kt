@@ -11,13 +11,16 @@ internal object ShortDramaPageParser {
         val sections = root.getJSONObject("data").getJSONArray("list")
         val videos = mutableListOf<VideoSummary>()
         var pageCount = 0
+        var hasRows = false
         for (index in 0 until sections.length()) {
             val section = sections.getJSONObject(index)
             if (section.optInt("type", -1) != 8) continue
             pageCount = maxOf(pageCount, section.getInt("pageCount"))
-            videos += TripDataHomeParser.parseVideos(section.getJSONArray("list"))
+            val rows = section.getJSONArray("list")
+            hasRows = hasRows || rows.length() > 0
+            videos += TripDataHomeParser.parseVideos(rows)
         }
         val unique = videos.distinctBy(VideoSummary::mediaKey)
-        return HomeVideoPage(unique, unique.isNotEmpty() && page < pageCount)
+        return HomeVideoPage(unique, hasRows && page < pageCount)
     }
 }

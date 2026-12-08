@@ -3,7 +3,7 @@ export interface PersonalRecord {
   episodeKey: string; position: number; duration: number; updatedAt: number;
 }
 export function upsertRecord(records: PersonalRecord[], record: PersonalRecord): PersonalRecord[] {
-  return [record].concat(records.filter((r: PersonalRecord) => r.mediaKey !== record.mediaKey)).slice(0,200);
+  return [record].concat(records.filter((r: PersonalRecord) => r.mediaKey !== record.mediaKey));
 }
 export function toggleFavorite(records: PersonalRecord[], record: PersonalRecord): PersonalRecord[] {
   return records.some((r: PersonalRecord) => r.mediaKey === record.mediaKey)

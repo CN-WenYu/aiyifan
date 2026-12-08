@@ -16,9 +16,10 @@ struct MainPage {
   @State favorites: PersonalRecord[] = [];
   @State history: PersonalRecord[] = [];
   onPageShow() { this.reloadPersonal(); }
-  private reloadPersonal(): void {
-    this.favorites = PersonalStore.read('favorites');
-    this.history = PersonalStore.read('history');
+  private async reloadPersonal(): Promise<void> {
+    const records = await PersonalStore.readPersonal();
+    this.favorites = records.favorites;
+    this.history = records.history;
   }
   private openVideo(key: string): void {
     router.pushUrl({url:'pages/VideoPage',params:{mediaKey:key}}).catch(() => { this.status = '打开详情失败'; });
@@ -101,7 +102,10 @@ struct MainPage {
               .fontWeight(FontWeight.Bold)
               .fontColor(this.darkMode ? '#FFFFFF' : '#17181C')
               .margin({ top: 24, bottom: 8 });
-            ForEach(section.videos.slice(0, 12), (video: HomeVideo) => {
+            if (this.query.trim() && section.videos.length === 0 && (this.status === '' || this.status === '暂无内容')) {
+              Text('未找到匹配的视频').fontSize(16).fontColor(this.darkMode ? '#B7BAC4' : '#454952');
+            }
+            ForEach(this.query.trim() ? section.videos : section.videos.slice(0, 12), (video: HomeVideo) => {
               Row() {
                 if (video.coverUrl) {
                   Image(video.coverUrl).width(72).height(96).objectFit(ImageFit.Cover).borderRadius(6).margin({right:12});
@@ -117,7 +121,7 @@ struct MainPage {
                   this.status = '打开详情失败，请重试';
                 });
               });
-            });
+            }, (video: HomeVideo) => video.mediaKey);
           });
         }
         .alignItems(HorizontalAlign.Start)

@@ -1,4 +1,5 @@
 import { router } from '@kit.ArkUI';
+import { hilog } from '@kit.PerformanceAnalysisKit';
 import { HomeRepository } from '../common/network/HomeRepository';
 import { CatalogDetail, CatalogEpisode } from '../common/network/VideoCatalog';
 import { PersonalStore } from '../common/storage/PersonalStore';
@@ -13,7 +14,8 @@ struct VideoPage {
   @State selectedKey: string = '';
   @State loading: boolean = false;
   @State favorite: boolean = false;
-  private playbackPosition: number = 0;
+  @State savingFavorite: boolean = false;
+  private playbackPosition: number | undefined = undefined;
   private duration: number = 0;
   private lastSaved: number = 0;
   private resume: number = 0;
@@ -21,21 +23,58 @@ struct VideoPage {
   private controller: VideoController = new VideoController();
   private revision: number = 0;
   private active: boolean = true;
-  aboutToAppear() { this.active = true; this.loadDetail(); }
-  aboutToDisappear() { this.saveProgress(); this.active = false; this.revision++; this.controller.stop(); }
-  onPageHide() { this.saveProgress(); this.controller.pause(); }
-  private record(): PersonalRecord {
-    return {mediaKey:this.detail.mediaKey,title:this.detail.title,coverUrl:this.detail.coverUrl,episodeKey:this.selectedKey,position:this.playbackPosition,duration:this.duration,updatedAt:Date.now()};
+  private visible: boolean = false;
+  private pendingSource: string = '';
+  private failedEpisodeKeys: Set<string> = new Set<string>();
+  aboutToAppear() { this.active = true; this.savingFavorite = false; this.loadDetail(); }
+  aboutToDisappear() {
+    this.saveProgress();
+    this.active = false;
+    this.visible = false;
+    this.revision++;
+    this.pendingSource = '';
+    this.controller.stop();
   }
-  private saveProgress(): void {
-    if (!this.detail.mediaKey || !this.selectedKey || this.playbackPosition <= 0) return;
-    PersonalStore.history(this.record()).catch(() => { if (this.active) this.message = '观看记录保存失败'; });
+  onPageShow() {
+    this.visible = true;
+    if (this.pendingSource) {
+      this.source = this.pendingSource;
+      this.pendingSource = '';
+      this.message = '';
+    }
+  }
+  onPageHide() {
+    this.visible = false;
+    this.saveProgress();
+    this.controller.pause();
+  }
+  private record(): PersonalRecord {
+    return {mediaKey:this.detail.mediaKey,title:this.detail.title,coverUrl:this.detail.coverUrl,episodeKey:this.selectedKey,position:this.playbackPosition ?? 0,duration:this.duration,updatedAt:Date.now()};
+  }
+  private async saveProgress(): Promise<void> {
+    if (!this.detail.mediaKey || !this.selectedKey || this.playbackPosition === undefined) return;
+    try {
+      await PersonalStore.history(this.record());
+    } catch (_) {
+      hilog.warn(0x0000, 'VideoPage', 'Unable to save playback progress');
+      if (this.active && !this.message) this.message = '观看记录保存失败';
+    }
   }
   private async toggleFavorite(): Promise<void> {
+    if (this.savingFavorite) return;
+    this.savingFavorite = true;
     try {
-      await PersonalStore.favorite(this.record());
-      this.favorite = PersonalStore.read('favorites').some((r: PersonalRecord) => r.mediaKey === this.detail.mediaKey);
-    } catch (_) { this.message = '收藏保存失败，请重试'; }
+      const favorite = await PersonalStore.favorite(this.record());
+      if (this.active) {
+        this.favorite = favorite;
+        if (this.message === '收藏保存失败，请重试') this.message = '';
+      }
+    } catch (_) {
+      hilog.warn(0x0000, 'VideoPage', 'Unable to save favorite');
+      if (this.active) this.message = '收藏保存失败，请重试';
+    } finally {
+      if (this.active) this.savingFavorite = false;
+    }
   }
   private async loadDetail(): Promise<void> {
     const params = router.getParams() as VideoRoute;
@@ -55,22 +94,33 @@ struct VideoPage {
     finally { if (this.active) this.loading = false; }
   }
   private async selectEpisode(episode: CatalogEpisode): Promise<void> {
-    this.saveProgress();
+    const previousProgress = this.saveProgress();
     const revision = ++this.revision;
-    this.controller.stop();
     this.source = '';
+    this.pendingSource = '';
+    this.controller.stop();
     this.selectedKey = episode.episodeKey;
-    this.playbackPosition = 0;
+    this.playbackPosition = undefined;
     this.duration = 0;
-    this.resume = resumePosition(PersonalStore.read('history').find((r: PersonalRecord) => r.mediaKey === this.detail.mediaKey), episode.episodeKey);
+    this.lastSaved = 0;
     this.message = '正在解析播放地址…';
     try {
-      const source = await this.repository.playback(this.detail, episode);
+      const source = await this.repository.playback(this.detail, episode, this.failedEpisodeKeys.has(episode.episodeKey));
+      await previousProgress;
       if (!this.active || revision !== this.revision) return;
-      this.source = source;
-      this.message = '';
+      const previous = PersonalStore.read('history').find((r: PersonalRecord) => r.mediaKey === this.detail.mediaKey);
+      this.resume = resumePosition(previous, episode.episodeKey);
+      if (this.visible) {
+        this.source = source;
+        this.message = '';
+      } else {
+        this.pendingSource = source;
+      }
     } catch (error) {
-      if (this.active && revision === this.revision) this.message = '播放加载失败：' + String(error).slice(0,100);
+      if (this.active && revision === this.revision) {
+        this.failedEpisodeKeys.add(episode.episodeKey);
+        this.message = '播放加载失败：' + String(error).slice(0,100);
+      }
     }
   }
   build() {
@@ -82,22 +132,41 @@ struct VideoPage {
       if (this.source) {
         Video({src:this.source, controller:this.controller})
           .width('100%').height(240).autoPlay(true).controls(true)
+          .onStart(() => { if (!this.visible) this.controller.pause(); })
           .onPrepared((event) => {
+            if (!this.active || !this.source) return;
+            this.failedEpisodeKeys.delete(this.selectedKey);
             this.duration = event.duration;
             if (this.resume > 0) { this.controller.setCurrentTime(this.resume, SeekMode.Accurate); this.resume = 0; }
           })
           .onUpdate((event) => {
+            if (!this.active || !this.source || event.time <= 0) return;
             this.playbackPosition = event.time;
             if (Date.now() - this.lastSaved >= 5000) { this.lastSaved = Date.now(); this.saveProgress(); }
           })
-          .onPause(() => this.saveProgress())
-          .onFinish(() => { this.playbackPosition = this.duration; this.saveProgress(); })
-          .onError(() => { this.message = '视频播放失败，请重新选择剧集重试'; });
+          .onSeeked((event) => {
+            if (!this.active || !this.source || event.time < 0) return;
+            this.playbackPosition = event.time;
+            this.lastSaved = Date.now();
+            this.saveProgress();
+          })
+          .onPause(() => { if (this.active && this.source) this.saveProgress(); })
+          .onFinish(() => {
+            if (!this.active || !this.source) return;
+            this.playbackPosition = this.duration;
+            this.saveProgress();
+          })
+          .onError(() => {
+            if (!this.active || !this.source) return;
+            this.failedEpisodeKeys.add(this.selectedKey);
+            this.message = '视频播放失败，请重新选择剧集重试';
+          });
       }
       Scroll() {
         Column({ space: 8 }) {
           if (this.detail.mediaKey) {
-            Button(this.favorite ? '取消收藏' : '收藏').constraintSize({ minHeight: 48 }).onClick(() => this.toggleFavorite());
+            Button(this.favorite ? '取消收藏' : '收藏').constraintSize({ minHeight: 48 })
+              .enabled(!this.savingFavorite).onClick(() => this.toggleFavorite());
           }
           if (this.message) { Text(this.message).fontColor('#E6B85C').fontSize(15); }
           if (this.message.startsWith('详情加载失败')) {
