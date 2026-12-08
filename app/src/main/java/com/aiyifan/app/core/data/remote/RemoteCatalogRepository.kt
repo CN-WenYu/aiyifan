@@ -48,6 +48,8 @@ internal class RemoteCatalogRepository(
     private val detailLock = Mutex()
     private val pageCache = CatalogPageCache(clock)
     private val searchCache = SearchResultCache(clock)
+    private val playbackUrlCache = PlaybackUrlCache(clock)
+    private val inFlightPlayback = InFlightRequests<String, Episode>()
 
     @Volatile
     private var cachedSections: List<TripDataHomeSection>? = null
@@ -255,7 +257,29 @@ internal class RemoteCatalogRepository(
         if (!forceRefresh && !episode.mediaUrl.isNullOrBlank()) {
             return episode
         }
-        val unresolved = if (forceRefresh) episode.copy(mediaUrl = null) else episode
+        // 强刷永不走缓存：401/403/404/410 后的重试必须拿到新地址。
+        if (!forceRefresh) {
+            playbackUrlCache.get(detail, episode)?.let { return it }
+        }
+        val requestKey = "${detail.mediaKey}|${episode.episodeKey}|${episode.uniqueId}|${episode.resolution}"
+        // 预取与点集可能同时发生：合并同集请求，避免向同一地址发两次。
+        // 强刷不合并——它本来就是「重新要一次」的语义。
+        if (!forceRefresh) {
+            return inFlightPlayback.run(requestKey) {
+                playbackUrlCache.get(detail, episode) ?: fetchPlayback(detail, episode, episode.resolution)
+                    .also { resolved -> playbackUrlCache.put(detail, resolved) }
+            }
+        }
+        return fetchPlayback(detail, episode, episode.resolution, clearUrl = true)
+    }
+
+    private suspend fun fetchPlayback(
+        detail: VideoDetail,
+        episode: Episode,
+        requestedResolution: String?,
+        clearUrl: Boolean = false,
+    ): Episode {
+        val unresolved = if (clearUrl) episode.copy(mediaUrl = null) else episode
         return try {
             val baseUrl = configResolver.resolveBaseUrl()
             val response = fetcher.get(
@@ -275,7 +299,7 @@ internal class RemoteCatalogRepository(
             if (response.code !in 200..299) {
                 throw IllegalStateException("getPlayData failed: ${response.code}")
             }
-            parsePlayableEpisode(response.body, unresolved, episode.resolution)
+            parsePlayableEpisode(response.body, unresolved, requestedResolution)
         } catch (error: Throwable) {
             if (error is kotlinx.coroutines.CancellationException) throw error
             unresolved
