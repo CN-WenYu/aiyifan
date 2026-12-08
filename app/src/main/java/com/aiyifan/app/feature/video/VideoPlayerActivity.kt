@@ -531,6 +531,7 @@ class VideoPlayerActivity : AppCompatActivity() {
         }
         detailJob?.cancel()
         detail = null
+        if (playbackTraceOn()) playbackTraceStart("detail")
         renderDetailState(DetailState.Loading)
         renderAnimePlaybackRetry()
         detailJob = lifecycleScope.launch {
@@ -546,6 +547,7 @@ class VideoPlayerActivity : AppCompatActivity() {
                 renderDetailState(state)
                 return@launch
             }
+            if (playbackTraceOn()) playbackTraceMark("detailLoaded")
             val history = try {
                 AppGraph.catalogRepository.latestHistory(setOf(mediaKey))[mediaKey]
             } catch (error: CancellationException) {
@@ -556,6 +558,7 @@ class VideoPlayerActivity : AppCompatActivity() {
             }
             ensureActive()
             if (!ownsPlaybackSelection()) return@launch
+            if (playbackTraceOn()) playbackTraceMark("historyLoaded")
             detail = loadedDetail
             AppGraph.downloadRepository.rememberFilm(loadedDetail)
             renderDetail(loadedDetail)

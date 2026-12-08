@@ -355,7 +355,15 @@ class VideoPlaybackController internal constructor(
         applyIntro: Boolean = true,
     ): Boolean {
         val mediaUrl = episode.mediaUrl?.trim().orEmpty()
-        if (released || mediaUrl.isBlank()) return false
+        if (released || mediaUrl.isBlank()) {
+            // 空地址是上游数据问题（部分标题没有可播源）。诊断里记一笔，
+            // 否则 SUMMARY 会停在 playUrlResolved，看起来像卡住。
+            if (playbackTraceOn() && mediaUrl.isBlank()) {
+                playbackTraceMark("noMediaUrl")
+                playbackTraceFinish()
+            }
+            return false
+        }
         consumeSleepExpiry()
         sleepTimer.onSelection(detail.mediaKey, episode.episodeKey)
         saveHistory()
@@ -366,9 +374,11 @@ class VideoPlaybackController internal constructor(
         automaticAdvanceAtEnd = false
         replacingMedia = true
         try {
+            if (playbackTraceOn()) playbackTraceMark("prepareBegin")
             if (offlineDownloadId == null) {
                 engine.setMediaUrl(mediaUrl, episode.playbackHeaders, episode.playbackMimeType)
             } else engine.setOfflineMedia(offlineDownloadId)
+            if (playbackTraceOn()) playbackTraceMark("mediaSourceSet")
             activeOfflineDownloadId = offlineDownloadId
             if (offlineDownloadId != null) requestedOfflineDownloadId = offlineDownloadId
             offlineLoadFailed = false
@@ -378,6 +388,7 @@ class VideoPlaybackController internal constructor(
             val autoSkip = applyIntro && skipIntro()
             pendingInitialIntro = autoSkip && startPositionMs <= 0L && activeSkipTimes.introSeconds > 0L
             engine.prepare()
+            if (playbackTraceOn()) playbackTraceMark("prepareCalled")
             if (pendingInitialIntro) {
                 applyPendingIntro()
             } else {
@@ -568,6 +579,7 @@ class VideoPlaybackController internal constructor(
             else -> false
         }
         sleepTimer.onSelection(detail.mediaKey, episode.episodeKey)
+        if (playbackTraceOn()) playbackTraceStart("episode")
         val version = ++requestVersion
         isLoading = true
         pendingEpisode = episode
@@ -575,8 +587,10 @@ class VideoPlaybackController internal constructor(
         notifyState()
         try {
             // A stream variant must not replace the identity used by the catalog and history.
+            if (playbackTraceOn()) playbackTraceMark("catalogResolved")
             val resolved = if (retrying != null && !forceRefresh) retrying.episode
             else repository.resolvePlayback(detail, episode, forceRefresh)
+            if (playbackTraceOn()) playbackTraceMark("playUrlResolved")
             val playable = resolved.copy(
                 episodeKey = episode.episodeKey,
                 uniqueId = episode.uniqueId,
@@ -1144,6 +1158,10 @@ internal class Media3PlaybackEngine(
     }
     private val playerListener = object : Player.Listener {
         override fun onRenderedFirstFrame() {
+            if (playbackTraceOn()) {
+                playbackTraceMark("firstFrame")
+                playbackTraceFinish()
+            }
             hasRenderedFirstFrame = true
             firstFrameListeners.toList().forEach { it() }
         }
