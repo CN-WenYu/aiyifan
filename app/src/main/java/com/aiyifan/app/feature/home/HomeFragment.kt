@@ -59,6 +59,7 @@ class HomeFragment : Fragment() {
     private var homeRequestVersion = 0L
     private var isInitialPageLoading = false
     private var homeJob: Job? = null
+    private var snapshotJob: Job? = null
     private var navigationJob: Job? = null
     private var navigationRefreshPending = false
     private var pageJob: Job? = null
@@ -175,8 +176,10 @@ class HomeFragment : Fragment() {
         homeRequestVersion++
         homeJob?.cancel()
         pageJob?.cancel()
+        snapshotJob?.cancel()
         homeJob = null
         pageJob = null
+        snapshotJob = null
         isInitialPageLoading = false
         pagination.cancelPending()
         adapter.setLoadMoreLoading(false)
@@ -234,7 +237,10 @@ class HomeFragment : Fragment() {
         val hasContent = pagination.hasContent
         if (!hasContent) {
             binding.homeRefresh.isRefreshing = false
-            renderFeedStatus(HomeStatus.LOADING)
+            // 先展示上次的首屏快照，网络结果回来后静默替换；
+            // 快照只用于冷启动，下拉刷新与换分类不走这条路径。
+            if (!forceRefresh) showSnapshotBeforeNetwork()
+            if (!pagination.hasContent) renderFeedStatus(HomeStatus.LOADING)
         }
         homeJob = viewLifecycleOwner.lifecycleScope.launch {
             try {
@@ -401,6 +407,32 @@ class HomeFragment : Fragment() {
             else repository.getHomeVideoPage(category, page = 1)
         if (isCurrentRequest(requestVersion) && selectedCategory?.id == category.id) {
             submitFeed(pagination.reset(response))
+            // 空结果不写快照：一次抖动不该让下次启动展示空首页。
+            if (response.videos.isNotEmpty()) {
+                repository.rememberHomeFeedSnapshot(
+                    repository.getCategories(),
+                    response,
+                )
+            }
+        }
+    }
+
+    /**
+     * 冷启动时先把上次的首屏摆出来，缩短「白屏/骨架 → 有内容」的等待。
+     * 快照缺失、解析失败或分类不可用时静默退回原有加载流程。
+     */
+    private fun showSnapshotBeforeNetwork() {
+        snapshotJob?.cancel()
+        snapshotJob = viewLifecycleOwner.lifecycleScope.launch {
+            val snapshot = runCatching { repository.peekHomeFeedSnapshot() }.getOrNull() ?: return@launch
+            if (pagination.hasContent || !isResumed) return@launch
+            val category = snapshot.categories.firstOrNull { it.id == selectedCategory?.id }
+                ?: snapshot.categories.firstOrNull { it.id == initialCategoryId }
+                ?: snapshot.categories.firstOrNull()
+                ?: return@launch
+            selectedCategory = category
+            renderCategories(snapshot.categories)
+            submitFeed(pagination.reset(snapshot.page.copy(hasMore = false)))
         }
     }
 
@@ -437,6 +469,8 @@ class HomeFragment : Fragment() {
 
     override fun onDestroyView() {
         cancelRequests()
+        snapshotJob?.cancel()
+        snapshotJob = null
         navigationJob?.cancel()
         navigationJob = null
         navigationRefreshPending = false

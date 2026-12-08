@@ -85,6 +85,7 @@ object AppGraph {
             historyDispatcher = Executors.newSingleThreadExecutor { task ->
                 Thread(task, "watch-history")
             }.asCoroutineDispatcher(),
+            snapshotStore = HomeFeedSnapshotStore(File(applicationContext.filesDir, "home_feed_snapshot.json")),
         )
         AnimeCatalogRepository(remote, animeCatalog, favorites, BuildConfig.ANIME_ENABLED)
     }

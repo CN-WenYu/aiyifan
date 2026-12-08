@@ -3,6 +3,8 @@ package com.aiyifan.app.core.data.remote
 import com.aiyifan.app.core.data.FavoriteStore
 import com.aiyifan.app.core.data.InMemoryFavoriteStore
 import com.aiyifan.app.core.data.CatalogRepository
+import com.aiyifan.app.core.data.HomeFeedSnapshot
+import com.aiyifan.app.core.data.HomeFeedSnapshotStore
 import com.aiyifan.app.core.data.HomeVideoPage
 import com.aiyifan.app.core.data.InMemoryWatchHistoryStore
 import com.aiyifan.app.core.data.SearchResultCache
@@ -29,7 +31,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.net.URLEncoder
 
-class RemoteCatalogRepository(
+internal class RemoteCatalogRepository(
     private val configResolver: RemoteConfigResolver = RemoteConfigResolver(UrlConnectionHttpFetcher()),
     private val fetcher: HttpFetcher = UrlConnectionHttpFetcher(),
     private val historyStore: WatchHistoryStore = InMemoryWatchHistoryStore(),
@@ -38,6 +40,7 @@ class RemoteCatalogRepository(
     private val channelNavigationRepository: ChannelNavigationRepository =
         ChannelNavigationRepository(fetcher = fetcher, resolver = configResolver, clock = clock),
     private val historyDispatcher: CoroutineDispatcher = Dispatchers.Unconfined,
+    private val snapshotStore: HomeFeedSnapshotStore? = null,
 ) : CatalogRepository {
     private val historyWrites = CoroutineScope(historyDispatcher + kotlinx.coroutines.SupervisorJob())
 
@@ -357,6 +360,16 @@ class RemoteCatalogRepository(
                 kotlinx.coroutines.currentCoroutineContext().ensureActive()
                 cachedSections = parsed
             }
+        }
+    }
+
+    override suspend fun peekHomeFeedSnapshot(): HomeFeedSnapshot? =
+        withContext(Dispatchers.IO) { snapshotStore?.read() }
+
+    override suspend fun rememberHomeFeedSnapshot(categories: List<Category>, page: HomeVideoPage) {
+        val store = snapshotStore ?: return
+        withContext(Dispatchers.IO) {
+            runCatching { store.write(categories, page, clock()) }
         }
     }
 

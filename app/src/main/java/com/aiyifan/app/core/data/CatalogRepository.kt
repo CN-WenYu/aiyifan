@@ -11,6 +11,15 @@ import com.aiyifan.app.core.model.VideoSummary
 import com.aiyifan.app.core.model.WatchHistory
 
 interface CatalogRepository {
+    /**
+     * 首屏的落盘快照：分类与第一页卡片。用于冷启动先展示上次内容、再静默换新。
+     * 实现未提供快照时返回 null，调用方按原有加载流程处理。
+     */
+    suspend fun peekHomeFeedSnapshot(): HomeFeedSnapshot? = null
+
+    /** 首屏内容就绪后写入快照；失败或空结果不应调用。 */
+    suspend fun rememberHomeFeedSnapshot(categories: List<Category>, page: HomeVideoPage) = Unit
+
     suspend fun getShortDramaPage(page: Int, size: Int = 30): HomeVideoPage =
         throw UnsupportedOperationException("Short drama is unavailable")
 
