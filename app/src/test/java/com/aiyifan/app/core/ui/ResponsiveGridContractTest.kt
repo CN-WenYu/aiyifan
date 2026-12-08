@@ -12,19 +12,14 @@ import org.junit.Test
 class ResponsiveGridContractTest {
 
     @Test
-    fun `lists that keep two columns on phones pin minSpans to two`() {
-        mapOf(
-            "feature/navigation/NavigationActivity.kt" to "fitGridSpansToWidth",
-        ).forEach { (path, method) ->
-            val source = sourceFile(path)
-            val call = source.lineSequence().firstOrNull { it.contains("$method(") }
-            assertTrue("$path 未调用 $method", call != null)
-            // 容忍 `minSpans=2` 等不同空格写法，只校验参数确实传入
-            assertTrue(
-                "$path 未传 minSpans = 2，窄屏会退化成单列",
-                Regex("""minSpans\s*=\s*2""").containsMatchIn(call!!),
-            )
-        }
+    fun `lists that keep two columns on phones never fall back to one column`() {
+        // 断言行为而不是调用形态：NavigationActivity 改用 PosterGridView.configureColumns，
+        // 与 fitGridSpansToWidth 是同一条约束（手机端至少 2 列）的两种写法。
+        val navigation = sourceFile("feature/navigation/NavigationActivity.kt")
+        assertTrue(
+            "feature/navigation/NavigationActivity.kt 未把最小列数固定为 2，窄屏会退化成单列",
+            navigation.contains("minColumns = 2"),
+        )
         assertTrue(sourceFile("core/ui/PosterGridView.kt").contains("private var minColumns = 2"))
     }
 
