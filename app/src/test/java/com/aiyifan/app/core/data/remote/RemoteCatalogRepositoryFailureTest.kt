@@ -11,14 +11,36 @@ import java.net.UnknownHostException
 class RemoteCatalogRepositoryFailureTest {
     @Test
     fun `config DNS failure uses the default but coroutine cancellation propagates`() = runBlocking {
-        var failure: Exception = UnknownHostException()
         val fetcher = object : HttpFetcher {
-            override suspend fun get(url: String): HttpResponse = throw failure
+            override suspend fun get(url: String): HttpResponse = throw UnknownHostException()
         }
-        val resolver = RemoteConfigResolver(fetcher)
-        assertEquals("https://api.tripdata.app/", resolver.resolveBaseUrl())
-        failure = CancellationException()
-        assertTrue(runCatching { resolver.resolveBaseUrl() }.exceptionOrNull() is CancellationException)
+        assertEquals("https://api.tripdata.app/", RemoteConfigResolver(fetcher).resolveBaseUrl())
+
+        val cancelling = object : HttpFetcher {
+            override suspend fun get(url: String): HttpResponse = throw CancellationException()
+        }
+        assertTrue(runCatching { RemoteConfigResolver(cancelling).resolveBaseUrl() }
+            .exceptionOrNull() is CancellationException)
+    }
+
+    @Test
+    fun `config failures are remembered briefly instead of refetched on every call`() = runBlocking {
+        var now = 0L
+        var requests = 0
+        val fetcher = object : HttpFetcher {
+            override suspend fun get(url: String): HttpResponse {
+                requests++
+                return HttpResponse(500, "")
+            }
+        }
+        val resolver = RemoteConfigResolver(fetcher, clock = { now }, failureTtlMs = 30_000L)
+        resolver.resolveBaseUrl()
+        resolver.resolveBaseUrl()
+        assertEquals(1, requests)
+
+        now = 31_000L
+        resolver.resolveBaseUrl()
+        assertEquals(2, requests)
     }
     @Test
     fun `failed initial home and category requests never return demo content`() = runBlocking {

@@ -28,8 +28,13 @@ import com.aiyifan.app.feature.video.VideoPlaybackControllerProvider
 object AppGraph {
     private lateinit var applicationContext: Context
 
+    // 配置解析有进程内缓存，必须全 App 共用同一个实例；每个仓库各建一个会让
+    // 缓存退化成「每仓库各取一次」，首页冷启动仍会重复请求。
+    private val httpFetcher by lazy { UrlConnectionHttpFetcher() }
+    private val configResolver by lazy { RemoteConfigResolver(httpFetcher) }
+
     val channelNavigationRepository: ChannelNavigationRepository by lazy {
-        ChannelNavigationRepository()
+        ChannelNavigationRepository(fetcher = httpFetcher, resolver = configResolver)
     }
 
     private val animeTransport by lazy { HttpsAnimeTransport() }
@@ -72,8 +77,8 @@ object AppGraph {
             applicationContext.getSharedPreferences("favorites", Context.MODE_PRIVATE),
         )
         val remote = RemoteCatalogRepository(
-            configResolver = RemoteConfigResolver(UrlConnectionHttpFetcher()),
-            fetcher = UrlConnectionHttpFetcher(),
+            configResolver = configResolver,
+            fetcher = httpFetcher,
             favoriteStore = favorites,
             historyStore = SqliteWatchHistoryStore(applicationContext),
             channelNavigationRepository = channelNavigationRepository,
