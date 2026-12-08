@@ -26,6 +26,7 @@ import com.aiyifan.app.core.ui.renderContentStatus
 import com.aiyifan.app.core.ui.ContentStatusKind
 import com.aiyifan.app.core.data.AppGraph
 import com.aiyifan.app.core.data.anime.AnimeConfigMissing
+import com.aiyifan.app.core.data.anime.AnimeSearchSource
 import com.aiyifan.app.core.data.anime.AnimeSourceKey
 import com.aiyifan.app.core.data.anime.BANGUMI_SOURCE_ID
 import com.aiyifan.app.feature.anime.showAnimeSources
@@ -194,7 +195,7 @@ class SearchActivity : AppCompatActivity() {
         }
     }
 
-    private fun executeSearch() {
+    private fun executeSearch(retrySourceInitialization: Boolean = false) {
         val keyword = binding.searchEdit.text.toString().trim()
         if (keyword.isEmpty()) {
             binding.searchEdit.error = if (anime) getString(R.string.anime_search_hint) else "请输入搜索内容"
@@ -205,16 +206,28 @@ class SearchActivity : AppCompatActivity() {
         searchJob?.cancel()
         clearResultDetails()
         val requestVersion = ++searchRequestVersion
-        val selectedSource = sourceId
+        val selectedSource = AnimeSearchSource(sourceId, sourceName)
         binding.initialScroll.isVisible = false
         binding.suggestionRecycler.isVisible = false
         renderSearchState(SearchPageState.Loading)
         searchJob = lifecycleScope.launch {
             runCatching {
-                if (anime) AppGraph.animeCatalog.search(keyword, selectedSource) else AppGraph.catalogRepository.searchVideos(keyword)
+                if (anime) {
+                    val hit = AppGraph.animeCatalog.searchWithFallback(
+                        keyword, selectedSource, getString(R.string.anime_source_bangumi), retrySourceInitialization,
+                    )
+                    hit?.videos.orEmpty() to hit?.source
+                } else {
+                    AppGraph.catalogRepository.searchVideos(keyword) to null
+                }
             }
-                .onSuccess { results ->
-                    if (requestVersion != searchRequestVersion) return@onSuccess
+                .onSuccess { (results, matchedSource) ->
+                    if (requestVersion != searchRequestVersion || isFinishing) return@onSuccess
+                    if (matchedSource != null && matchedSource != selectedSource) {
+                        sourceId = matchedSource.id
+                        sourceName = matchedSource.name
+                        renderSource()
+                    }
                     saveKeyword(keyword)
                     renderSearchState(
                         if (results.isEmpty()) SearchPageState.Empty else SearchPageState.Success,
@@ -223,7 +236,7 @@ class SearchActivity : AppCompatActivity() {
                 }
                 .onFailure { error ->
                     if (error is CancellationException) throw error
-                    if (requestVersion == searchRequestVersion) {
+                    if (requestVersion == searchRequestVersion && !isFinishing) {
                         renderSearchState(
                             SearchPageState.Failure,
                             failure = if (error is AnimeConfigMissing) R.string.anime_source_missing else R.string.search_results_failed,
@@ -268,7 +281,7 @@ class SearchActivity : AppCompatActivity() {
                 else -> null
             },
             detectOffline = failure != R.string.anime_source_missing,
-            onAction = if (state.showRetry) ({ executeSearch() }) else null,
+            onAction = if (state.showRetry) ({ executeSearch(retrySourceInitialization = true) }) else null,
         )
     }
 

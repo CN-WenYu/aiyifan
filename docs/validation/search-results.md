@@ -24,3 +24,22 @@ adb shell am instrument -w -e class "'com.aiyifan.app.feature.anime.AnimeSources
 | --- | --- | --- |
 | 手机 | [2009 版](../../artifacts/search-results/pixel-7a-api37/phone/light/anime-search-2009.png) · [2003 版](../../artifacts/search-results/pixel-7a-api37/phone/light/anime-search-2003.png) · [爱壹帆源](../../artifacts/search-results/pixel-7a-api37/phone/light/aiyifan-search.png) | [2009 版](../../artifacts/search-results/pixel-7a-api37/phone/dark/anime-search-2009.png) · [2003 版](../../artifacts/search-results/pixel-7a-api37/phone/dark/anime-search-2003.png) · [爱壹帆源](../../artifacts/search-results/pixel-7a-api37/phone/dark/aiyifan-search.png) |
 | 平板布局 | [2009 版](../../artifacts/search-results/pixel-7a-api37/tablet-layout/light/anime-search-2009.png) · [2003 版](../../artifacts/search-results/pixel-7a-api37/tablet-layout/light/anime-search-2003.png) · [爱壹帆源](../../artifacts/search-results/pixel-7a-api37/tablet-layout/light/aiyifan-search.png) | [2009 版](../../artifacts/search-results/pixel-7a-api37/tablet-layout/dark/anime-search-2009.png) · [2003 版](../../artifacts/search-results/pixel-7a-api37/tablet-layout/dark/anime-search-2003.png) · [爱壹帆源](../../artifacts/search-results/pixel-7a-api37/tablet-layout/dark/aiyifan-search.png) |
+
+## 2. 追番搜索自动换源
+
+2026-12-08 在 Pixel 7a（Android API 37）上运行受控搜索用例。手机使用 1080×2400、420 dpi，平板布局使用同一设备的 1080×1728、240 dpi。两种布局各在浅色和深色下通过，另通过追番标签打开搜索的入口复验。
+
+1. 提交「换源测试」。Bangumi 返回空列表，等稀饭动漫 NEXT 返回期间继续显示搜索骨架。
+2. 释放备用源响应后，核对顶部片源和命中结果。提交「继续搜索」，校验只调用稀饭动漫 NEXT。
+3. 在「较慢搜索」的备用源尚未响应时，提交「最新搜索」。等旧响应返回，核对界面仍显示最新结果。最后手动切回 Bangumi，核对当前关键词重新按手动选源搜索。
+
+```powershell
+adb shell am instrument -w -e class "'com.aiyifan.app.feature.anime.AnimeSourcesDeviceTest#searchFallsBackAndKeepsTheLatestSourceAndResults'" com.aiyifan.app.test/androidx.test.runner.AndroidJUnitRunner
+```
+
+调试包和设备测试包构建通过。53 项相关单测通过。Android Lint 报告 0 个错误、232 个警告。全量单测的 4 项布局和样式断言失败在原始 `main` 上同样复现。
+
+| 配置 | 浅色截图 | 深色截图 |
+| --- | --- | --- |
+| 手机 | [等待换源](../../artifacts/search-results/auto-source/pixel-7a-api37/phone/light/anime-search-fallback-loading.png) · [命中结果](../../artifacts/search-results/auto-source/pixel-7a-api37/phone/light/anime-search-fallback-hit.png) · [最新结果](../../artifacts/search-results/auto-source/pixel-7a-api37/phone/light/anime-search-fallback-latest.png) | [等待换源](../../artifacts/search-results/auto-source/pixel-7a-api37/phone/dark/anime-search-fallback-loading.png) · [命中结果](../../artifacts/search-results/auto-source/pixel-7a-api37/phone/dark/anime-search-fallback-hit.png) · [最新结果](../../artifacts/search-results/auto-source/pixel-7a-api37/phone/dark/anime-search-fallback-latest.png) |
+| 平板布局 | [等待换源](../../artifacts/search-results/auto-source/pixel-7a-api37/tablet-layout/light/anime-search-fallback-loading.png) · [命中结果](../../artifacts/search-results/auto-source/pixel-7a-api37/tablet-layout/light/anime-search-fallback-hit.png) · [最新结果](../../artifacts/search-results/auto-source/pixel-7a-api37/tablet-layout/light/anime-search-fallback-latest.png) | [等待换源](../../artifacts/search-results/auto-source/pixel-7a-api37/tablet-layout/dark/anime-search-fallback-loading.png) · [命中结果](../../artifacts/search-results/auto-source/pixel-7a-api37/tablet-layout/dark/anime-search-fallback-hit.png) · [最新结果](../../artifacts/search-results/auto-source/pixel-7a-api37/tablet-layout/dark/anime-search-fallback-latest.png) |
