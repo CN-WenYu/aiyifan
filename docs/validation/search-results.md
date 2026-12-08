@@ -1,0 +1,26 @@
+# Android 搜索结果验收
+
+[需求清单](../requirements/search-results.md) · [设计规格](../design/search-results.md)
+
+## #1 复验步骤
+
+1. 从追番进入搜索，选择「稀饭动漫 NEXT」，搜索「钢之炼金术师」。
+2. 核对 2009 和 2003 版的前六个标签分别为 `1 2 3 4 5 6`，总集数分别为 64 和 51。
+3. 从首页进入爱壹帆源搜索「灵笼」，核对集数预览、总集数、「查看全部」和「立即播放」。在浅色、深色、手机和平板配置下保存截图。
+
+构建并安装调试包和设备测试包后，可用以下命令复验。用例跟随系统主题，分别在浅色和深色下运行。
+
+```powershell
+adb shell am instrument -w -e class "'com.aiyifan.app.feature.anime.AnimeSourcesDeviceTest#liveSearchEpisodesUseNumberedPreviews'" -e searchEpisodeNumbersLive true com.aiyifan.app.test/androidx.test.runner.AndroidJUnitRunner
+```
+
+## 1. 验收结果
+
+- 2026-12-08，Pixel 7a（Android API 37）的手机配置为 1080×2400、420dpi，平板布局通过同一设备的 1080×1728、240dpi（最小宽度 720dp）验证。每种布局的浅色、深色用例各通过一次。
+- 「稀饭动漫 NEXT」两版《钢之炼金术师》各显示 `1 2 3 4 5 6`，总集数分别为 64 和 51。爱壹帆源《灵笼》显示源返回的数字标签，首张卡片为 `1 2 4 5 6`，总集数为 17。两种搜索结果均显示「查看全部」和「立即播放」。
+- 调试包和设备测试包构建通过。34 项相关单测通过。Android Lint 报告 0 个错误、230 个警告。
+
+| 配置 | 浅色截图 | 深色截图 |
+| --- | --- | --- |
+| 手机 | [2009 版](../../artifacts/search-results/pixel-7a-api37/phone/light/anime-search-2009.png) · [2003 版](../../artifacts/search-results/pixel-7a-api37/phone/light/anime-search-2003.png) · [爱壹帆源](../../artifacts/search-results/pixel-7a-api37/phone/light/aiyifan-search.png) | [2009 版](../../artifacts/search-results/pixel-7a-api37/phone/dark/anime-search-2009.png) · [2003 版](../../artifacts/search-results/pixel-7a-api37/phone/dark/anime-search-2003.png) · [爱壹帆源](../../artifacts/search-results/pixel-7a-api37/phone/dark/aiyifan-search.png) |
+| 平板布局 | [2009 版](../../artifacts/search-results/pixel-7a-api37/tablet-layout/light/anime-search-2009.png) · [2003 版](../../artifacts/search-results/pixel-7a-api37/tablet-layout/light/anime-search-2003.png) · [爱壹帆源](../../artifacts/search-results/pixel-7a-api37/tablet-layout/light/aiyifan-search.png) | [2009 版](../../artifacts/search-results/pixel-7a-api37/tablet-layout/dark/anime-search-2009.png) · [2003 版](../../artifacts/search-results/pixel-7a-api37/tablet-layout/dark/anime-search-2003.png) · [爱壹帆源](../../artifacts/search-results/pixel-7a-api37/tablet-layout/dark/aiyifan-search.png) |

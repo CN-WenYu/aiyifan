@@ -107,12 +107,32 @@ class SearchResultPresentationTest {
     }
 
     @Test
+    fun `online anime search numbers title-only previews by position`() {
+        val summary = VideoSummary(
+            "anime-source:xifan-dongman-next:14", title = "测试番剧", coverUrl = "", videoType = 2,
+        )
+        val names = listOf("钢之炼金术师", "开端之日", "邪教之街", "炼金术师的烦恼", "哀伤之雨", "希望之路", "隐藏的真相")
+        val episodes = names.mapIndexed { index, name ->
+            Episode("episode-$index", name, index + 1, null)
+        }
+        val detail = VideoDetail(summary.mediaKey, summary.title, "", 2, episodes = episodes)
+
+        val result = SearchResultPresentation.from(summary, detail)
+
+        assertEquals(names.size, result.episodeCount)
+        assertEquals(listOf("1", "2", "3", "4", "5", "6"), result.episodeLabels)
+        assertTrue(result.showEpisodePreviews)
+    }
+
+    @Test
     fun `anime search uses the shared metadata rows and previews the first six episode numbers`() {
         val summary = VideoSummary(
             "bangumi:14", title = "测试番剧", coverUrl = "", videoType = 2,
             year = "2026", mediaType = "动漫", contentType = "科幻 / 战斗", actor = "演员甲",
         )
-        val episodes = (1..8).map { Episode("bangumi:${100 + it}", "$it · 第 $it 集标题", 100 + it, null) }
+        val episodes = (1..8).map {
+            Episode("bangumi:${100 + it}", "${it + 12} · 第 $it 集标题", 100 + it, null)
+        }
         val detail = VideoDetail(summary.mediaKey, summary.title, "", 2, introduce = " 番剧简介 ", episodes = episodes)
 
         val result = SearchResultPresentation.from(summary, detail)

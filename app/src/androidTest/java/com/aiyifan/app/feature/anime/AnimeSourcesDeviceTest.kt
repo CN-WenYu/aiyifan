@@ -1,11 +1,18 @@
 package com.aiyifan.app.feature.anime
 
 import android.content.Context
+import android.content.Intent
 import android.graphics.Bitmap
 import android.os.SystemClock
 import android.util.Log
+import android.view.View
+import android.view.ViewGroup
 import android.view.accessibility.AccessibilityNodeInfo
+import android.widget.EditText
 import android.widget.TextView
+import androidx.appcompat.app.AppCompatDelegate
+import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.RecyclerView
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -17,6 +24,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import com.aiyifan.app.BuildConfig
 import com.aiyifan.app.R
 import com.aiyifan.app.core.data.AppGraph
 import com.aiyifan.app.core.data.anime.XIFAN_SOURCE_ID
@@ -47,6 +55,88 @@ import org.jsoup.HttpStatusException
 class AnimeSourcesDeviceTest {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val context = ApplicationProvider.getApplicationContext<Context>()
+
+    @Test
+    fun liveSearchEpisodesUseNumberedPreviews() {
+        assumeTrue(BuildConfig.ANIME_ENABLED)
+        assumeTrue(InstrumentationRegistry.getArguments().getString("searchEpisodeNumbersLive") == "true")
+        val originalMode = AppCompatDelegate.getDefaultNightMode()
+        instrumentation.runOnMainSync {
+            AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM)
+        }
+        StartupSession.mode = AppMode.ONLINE
+        try {
+            val source = runBlocking {
+                val installed = AppGraph.animeSources.available()
+                if (installed.none { it.id == XIFAN_SOURCE_ID }) AppGraph.animeSources.update()
+                AppGraph.animeSources.available().single { it.id == XIFAN_SOURCE_ID }
+            }
+            ActivityScenario.launch<SearchActivity>(SearchActivity.animeIntent(context)).use { scenario ->
+                scenario.onActivity { it.findViewById<View>(R.id.anime_search_source).performClick() }
+                click(source.name)
+                awaitText(context.getString(R.string.anime_source_label, source.name), 6_000)
+                submitSearch(scenario, "钢之炼金术师")
+                verifySearchResult(scenario, 0, "2009", 64, "anime-search-2009")
+                verifySearchResult(scenario, 1, "2003", 51, "anime-search-2003")
+            }
+            ActivityScenario.launch<SearchActivity>(Intent(context, SearchActivity::class.java)).use { scenario ->
+                submitSearch(scenario, "灵笼")
+                verifySearchResult(scenario, 0, null, null, "aiyifan-search")
+            }
+        } finally {
+            StartupSession.mode = null
+            instrumentation.runOnMainSync { AppCompatDelegate.setDefaultNightMode(originalMode) }
+        }
+    }
+
+    private fun submitSearch(scenario: ActivityScenario<SearchActivity>, query: String) {
+        scenario.onActivity { activity ->
+            activity.findViewById<EditText>(R.id.searchEdit).setText(query)
+            activity.findViewById<View>(R.id.searchButton).performClick()
+        }
+    }
+
+    private fun verifySearchResult(
+        scenario: ActivityScenario<SearchActivity>,
+        position: Int,
+        year: String?,
+        count: Int?,
+        screenshotName: String,
+    ) {
+        val countText = count?.let { context.getString(R.string.video_episode_total, it) }
+        val deadline = SystemClock.elapsedRealtime() + 40_000
+        var positioned = false
+        while (SystemClock.elapsedRealtime() < deadline) {
+            var labels: List<String>? = null
+            scenario.onActivity { activity ->
+                val results = activity.findViewById<RecyclerView>(R.id.resultRecycler)
+                if (!positioned && (results.adapter?.itemCount ?: 0) > position) {
+                    (results.layoutManager as LinearLayoutManager).scrollToPositionWithOffset(position, 0)
+                    positioned = true
+                    return@onActivity
+                }
+                val row = results.findViewHolderForAdapterPosition(position)?.itemView ?: return@onActivity
+                val total = row.findViewById<TextView>(R.id.search_episode_total)
+                if (!total.isShown || (countText != null && total.text.toString() != countText)) return@onActivity
+                if (year != null) assertEquals(year, row.findViewById<TextView>(R.id.primaryMeta).text.toString())
+                val previews = row.findViewById<ViewGroup>(R.id.episodePreviewContainer)
+                labels = (0 until previews.childCount).map { (previews.getChildAt(it) as TextView).text.toString() }
+                assertTrue(row.findViewById<View>(R.id.viewAllButton).isShown)
+                assertTrue(row.findViewById<View>(R.id.playButton).isShown)
+            }
+            labels?.let { actual ->
+                if (countText != null) {
+                    assertEquals((1..6).map(Int::toString), actual)
+                } else {
+                    assertTrue(actual.size in 1..6 && actual.all { it.toIntOrNull() != null })
+                }
+                screenshot(screenshotName, "立即播放")
+                return
+            }
+            SystemClock.sleep(200)
+        }
+        error("Search did not load episode previews for $screenshotName")
+    }
 
     @Test
     fun searchAndPlayerShowSourceMenusAndManualUpdatePrompt() {
