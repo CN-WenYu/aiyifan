@@ -48,12 +48,24 @@ internal class DownloadSnapshotStore(private val directory: File) {
 
     @Synchronized fun saveFilm(detail: VideoDetail) {
         val previous = film(detail.mediaKey)
+        // 同一批里每集都会调用一次 saveFilm，而合并结果通常是同一份完整剧集列表。
+        // 内容没变时跳过重写：26 集重复落盘约 211KB，100 集约 3MB，全是浪费。
+        // 比较的是合并后的完整结果，不是入参——这样「部分快照」仍能正确补全。
+        if (previous != null && previous.episodes == detail.episodes &&
+            previous.typeName == detail.typeName && previous.actor == detail.actor &&
+            previous.director == detail.director && previous.publishTime == detail.publishTime &&
+            previous.updateMsg == detail.updateMsg
+        ) {
+            return
+        }
         // Keep known episode order, also for callers that only possess one episode's snapshot.
         val updated = detail.episodes.associateBy { it.episodeKey }
         val base = if (previous != null && detail.episodes.size <= previous.episodes.size)
             previous.episodes else detail.episodes
         val merged = detail.copy(episodes = (base.map { updated[it.episodeKey] ?: it } +
             detail.episodes + previous?.episodes.orEmpty()).distinctBy { it.episodeKey })
+        // 合并后若与已存快照完全一致，同样跳过。
+        if (merged == previous) return
         val json = JSONObject().put("version", 1).put("type", merged.typeName).put("actor", merged.actor)
             .put("director", merged.director).put("year", merged.publishTime).put("update", merged.updateMsg)
             .put("episodes", JSONArray().apply { merged.episodes.forEachIndexed { index, episode ->

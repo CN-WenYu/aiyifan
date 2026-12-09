@@ -272,8 +272,28 @@ class OfflineDownloadRepository(
         .setUpstreamDataSourceFactory(null)
         .setCacheWriteDataSinkFactory(null)
 
+    private val refreshCoalescer = RefreshCoalescer()
+
     fun refresh() {
-        scope.launch { refreshNow() }
+        scope.launch { refreshCoalesced() }
+    }
+
+    /**
+     * 合并同一时段内的多次刷新请求。
+     *
+     * 批量入队时每一集都会触发一次 refresh；不合并就是 N 次全量索引扫描。
+     * 合并不改变可见性：正在跑的那次结束时会立刻补跑被合并的那次，
+     * 不会把状态推迟到定时窗口。
+     */
+    private suspend fun refreshCoalesced() {
+        if (!refreshCoalescer.begin()) return
+        while (true) {
+            try {
+                refreshNow()
+            } finally {
+                if (!refreshCoalescer.finish()) return
+            }
+        }
     }
 
     /** Called from a visible screen, where Android permits starting the foreground service. */
