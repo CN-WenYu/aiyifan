@@ -26,4 +26,4 @@
 
 
 ## 模拟器
-- 可选的 android studio模拟器如果有 Aiyifan PiP API37  则不需要新建 直接使用
+- 可选的 android studio模拟器如果有可以使用的 则不需要新建 直接使用

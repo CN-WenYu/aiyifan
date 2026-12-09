@@ -25,6 +25,7 @@ import com.aiyifan.app.core.model.VideoDetail
 import com.aiyifan.app.feature.main.MainActivity
 import com.google.android.material.tabs.TabLayout
 import com.aiyifan.app.feature.video.VideoPlayerActivity
+import com.aiyifan.app.feature.video.ListenVideoActivity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.delay
@@ -103,6 +104,69 @@ class OfflineDownloadDeviceTest {
                     repository.setMobileDataAllowed(previousNetwork)
                 }
             }
+        }
+    }
+
+    @Test(timeout = 120_000)
+    fun offlineListeningSkipsMissingDownloadAndReturnsToTheCurrentEpisode() = runBlocking {
+        val server = FixtureServer(instrumentation.context)
+        val repository = withContext(Dispatchers.Main) {
+            OfflineDownloadRepository(context, object : CatalogRepository by FakeCatalogRepository() {
+                override suspend fun resolveDownload(detail: VideoDetail, episode: Episode) = episode
+            })
+        }
+        val previousNetwork = repository.mobileDataAllowed
+        val first = Episode("listen-one", "1", 1, server.url("/playback-test.mp4"))
+        val missing = first.copy(episodeKey = "listen-two", episodeTitle = "2", uniqueId = 2)
+        val last = first.copy(episodeKey = "listen-three", episodeTitle = "3", uniqueId = 3)
+        val detail = VideoDetail("offline-listen-fixture", "离线听视频验证", "", 1, episodes = listOf(first, missing, last))
+        val ids = mutableListOf<String>()
+        try {
+            withContext(Dispatchers.Main) {
+                repository.setMobileDataAllowed(true)
+                for (episode in listOf(first, last)) ids += repository.enqueue(detail, episode)
+            }
+            await { ids.all { repository.get(it)?.download?.state == Download.STATE_COMPLETED } }
+            withContext(Dispatchers.Main) { AppGraph.downloadRepository.awaitLoaded() }
+            server.close()
+            val requestCount = server.requests.size
+            ActivityScenario.launch<VideoPlayerActivity>(VideoPlayerActivity.offlineIntent(context, ids.first(), detail.mediaKey)).use { scenario ->
+                val controller = withContext(Dispatchers.Main) { AppGraph.videoPlaybackController }
+                fun page() = ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED)
+                    .filterIsInstance<ListenVideoActivity>().singleOrNull()
+                await { withContext(Dispatchers.Main) { controller.canStartListening } }
+                scenario.onActivity {
+                    controller.pause()
+                    it.findViewById<androidx.media3.ui.PlayerView>(R.id.playerView).showController()
+                    assertTrue(it.findViewById<View>(R.id.listenVideoButton).performClick())
+                }
+                await { withContext(Dispatchers.Main) { page() != null } }
+                withContext(Dispatchers.Main) {
+                    val next = checkNotNull(page()).findViewById<View>(R.id.nextEpisode)
+                    assertTrue(next.isEnabled && next.performClick())
+                }
+                await { withContext(Dispatchers.Main) { controller.activeSession?.offlineDownloadId == ids.last() } }
+                withContext(Dispatchers.Main) {
+                    controller.seekTo(4_000L)
+                    checkNotNull(page()).onBackPressedDispatcher.onBackPressed()
+                }
+                scenario.onActivity {
+                    assertEquals("listen-three", controller.activeSession?.episode?.episodeKey)
+                    assertEquals(ids.last(), controller.requestedOfflineDownloadId)
+                    assertEquals(4_000L, controller.currentPositionMs)
+                    assertFalse(controller.playWhenReady)
+                    assertNotNull(it.findViewById<androidx.media3.ui.PlayerView>(R.id.playerView).player)
+                }
+            }
+            assertEquals(requestCount, server.requests.size)
+        } finally {
+            withContext(Dispatchers.Main) {
+                AppGraph.videoPlaybackController.release()
+                ids.forEach { repository.remove(it) }
+                repository.setMobileDataAllowed(previousNetwork)
+                AppGraph.catalogRepository.removeHistory(setOf(detail.mediaKey))
+            }
+            server.close()
         }
     }
 

@@ -120,6 +120,49 @@ class OfflinePlaybackControllerTest {
         }
     }
 
+    @Test fun `listening navigation skips missing downloads and never resolves a network source`() = runBlocking {
+        val engine = Engine()
+        val controller = controller(engine, fullDetail = detail)
+        controller.openVideo("video", "one")
+        controller.loadOfflineDownload("one")
+        assertTrue(controller.beginListening("listen", controller.selectionToken))
+        assertFalse(controller.canSwitchListeningEpisode(-1))
+        assertTrue(controller.canSwitchListeningEpisode(1))
+        assertEquals(EpisodeSwitchResult.Switched(third), controller.switchListeningEpisode(1))
+        assertFalse(controller.canSwitchListeningEpisode(1))
+        assertTrue(controller.canSwitchListeningEpisode(-1))
+        assertEquals("three", controller.requestedOfflineDownloadId)
+        assertEquals(0, engine.onlineRequests)
+    }
+
+    @Test fun `screen off keeps the listening session playing and stale handoffs cannot change its mode`() {
+        var interactive = true
+        val engine = Engine()
+        val controller = controller(engine, canPlay = { interactive })
+        controller.openVideo("video", "one")
+        controller.loadOfflineDownload("one")
+        val selection = controller.selectionToken
+
+        assertFalse(controller.beginListening("stale", selection - 1))
+        assertTrue(controller.beginListening("listen", selection))
+        assertFalse(controller.beginListening("duplicate", selection))
+        interactive = false
+        controller.onScreenOff()
+        assertTrue(engine.isPlaying)
+        controller.togglePlayPause()
+        controller.togglePlayPause()
+        assertTrue(engine.isPlaying)
+        assertFalse(controller.endListening("stale"))
+
+        interactive = true
+        assertTrue(controller.endListening("listen"))
+        assertTrue(engine.isPlaying)
+        assertEquals(listOf(true, false), engine.listeningChanges)
+        interactive = false
+        controller.onScreenOff()
+        assertFalse(engine.isPlaying)
+    }
+
     @Test fun `removal releases only matching active download without instantiating provider`() {
         var creates = 0
         val engine = Engine()
@@ -141,8 +184,10 @@ class OfflinePlaybackControllerTest {
         repository: CatalogRepository = FakeCatalogRepository(),
         fullDetail: VideoDetail = detail.copy(episodes = entries.map { it.episode }.sortedBy { it.uniqueId }),
         downloads: List<OfflinePlaybackEntry> = entries,
+        canPlay: () -> Boolean = { true },
     ) = VideoPlaybackController(
         engine, repository, object : PlaybackSession { override fun release() = Unit },
+        canPlay = canPlay,
         offlineCatalog = object : OfflinePlaybackCatalog {
             override fun get(id: String) = downloads.firstOrNull { it.id == id }
             override fun completed(mediaKey: String) = downloads.filter { it.detail.mediaKey == mediaKey }
@@ -161,6 +206,8 @@ class OfflinePlaybackControllerTest {
         var rejectOffline = false
         val offlineRequests = mutableListOf<String>()
         val onlineUrls = mutableListOf<String>()
+        val listeningChanges = mutableListOf<Boolean>()
+        override fun setListening(enabled: Boolean) { listeningChanges += enabled }
         override fun setMediaUrl(mediaUrl: String) { onlineRequests++; onlineUrls += mediaUrl }
         override fun setOfflineMedia(downloadId: String) {
             if (rejectOffline) error("cache missing")

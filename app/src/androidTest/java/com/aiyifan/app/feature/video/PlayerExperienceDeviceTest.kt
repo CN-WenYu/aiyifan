@@ -2,6 +2,7 @@ package com.aiyifan.app.feature.video
 
 import android.accessibilityservice.AccessibilityServiceInfo
 import android.content.Context
+import android.content.pm.ActivityInfo
 import android.content.res.Configuration
 import android.graphics.Rect
 import android.graphics.drawable.BitmapDrawable
@@ -46,6 +47,100 @@ class PlayerExperienceDeviceTest {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val context = ApplicationProvider.getApplicationContext<Context>()
     private val automation get() = instrumentation.uiAutomation
+
+    @Test
+    fun listenVideoContinuesWithAudioOnlyAndReturnsToVideo() = withPlayback { scenario, controller ->
+        fun page() = ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED)
+            .filterIsInstance<ListenVideoActivity>().singleOrNull()
+        fun tap(id: Int) = mainValue {
+            val view = checkNotNull(page()).findViewById<View>(id)
+            assertTrue(view.isEnabled && view.performClick())
+        }
+        fun capture(suffix: String) {
+            instrumentation.waitForIdleSync()
+            SystemClock.sleep(750)
+            shell("mkdir -p /data/local/tmp/aiyifan-player-qa")
+            shell("screencap -p /data/local/tmp/aiyifan-player-qa/listen-video-$suffix.png")
+        }
+        val player = mainValue { checkNotNull(controller.mediaSession).player }
+        val video = androidx.media3.common.C.TRACK_TYPE_VIDEO
+        val audio = androidx.media3.common.C.TRACK_TYPE_AUDIO
+        val autoSkip = AutoSkipPreferenceStore(context)
+        val originalAutoAdvance = autoSkip.isAutoAdvanceEnabled()
+        try {
+            autoSkip.setAutoAdvanceEnabled(true)
+            scenario.onActivity {
+                controller.seekTo(3_000L)
+                it.findViewById<PlayerView>(R.id.playerView).showController()
+            }
+            await { player.currentTracks.isTypeSelected(video) }
+            capture("portrait-entry")
+            scenario.onActivity { assertTrue(it.findViewById<View>(R.id.listenVideoButton).performClick()) }
+            await { page() != null && player.currentTracks.isTypeSelected(audio) && !player.currentTracks.isTypeSelected(video) }
+            mainValue {
+                assertFalse(controller.playWhenReady)
+                assertFalse(checkNotNull(page()).findViewById<View>(R.id.previousEpisode).isEnabled)
+                assertTrue(controller.currentPositionMs in 2_800L..3_200L)
+            }
+            capture("page")
+            tap(R.id.nextEpisode)
+            await { controller.activeSession?.episode?.episodeKey == "qa-second" }
+            mainValue { assertFalse(checkNotNull(page()).findViewById<View>(R.id.nextEpisode).isEnabled) }
+            tap(R.id.previousEpisode)
+            await { controller.activeSession?.episode?.episodeKey == "qa-first" }
+            tap(R.id.playPause)
+            await { controller.isPlaying }
+            assertTrue(shell("dumpsys activity services ${context.packageName}").contains("isForeground=true"))
+            shell("input keyevent KEYCODE_HOME")
+            await { page() == null && controller.isPlaying }
+            mainValue { checkNotNull(controller.mediaSession?.sessionActivity).send() }
+            await { page() != null && controller.isPlaying }
+
+            val beforeLock = mainValue { controller.currentPositionMs }
+            shell("input keyevent KEYCODE_SLEEP")
+            val power = context.getSystemService(android.os.PowerManager::class.java)
+            await { !power.isInteractive && controller.isPlaying && controller.currentPositionMs >= beforeLock + 1_000L }
+            mainValue { controller.seekTo(controller.durationMs - 800L) }
+            await { controller.activeSession?.episode?.episodeKey == "qa-second" && controller.isPlaying }
+            mainValue {
+                controller.setSleepTimer(SleepTimerOption.END_OF_EPISODE)
+                controller.seekTo(controller.durationMs - 800L)
+            }
+            await { !controller.playWhenReady && controller.isPlaybackEnded && controller.sleepTimerState.option == SleepTimerOption.OFF }
+            shell("input keyevent KEYCODE_WAKEUP")
+            shell("wm dismiss-keyguard")
+            await { page() != null }
+            tap(R.id.playPause)
+            await { controller.isPlaying }
+            val beforeReturn = mainValue { controller.currentPositionMs }
+            mainValue { checkNotNull(page()).onBackPressedDispatcher.onBackPressed() }
+            await { !controller.isListening && player.currentTracks.isTypeSelected(video) && controller.isPlaying }
+            mainValue {
+                assertEquals("qa-second", controller.activeSession?.episode?.episodeKey)
+                assertTrue(controller.currentPositionMs >= beforeReturn)
+            }
+            scenario.onActivity { it.findViewById<View>(R.id.fullScreenButton).performClick() }
+            await {
+                val activity = ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED)
+                    .filterIsInstance<VideoPlayerActivity>().singleOrNull()
+                activity?.findViewById<View>(R.id.fullScreenListenVideoButton)?.isShown == true
+            }
+            capture("fullscreen-entry")
+            scenario.onActivity { assertTrue(it.findViewById<View>(R.id.fullScreenListenVideoButton).performClick()) }
+            await { page() != null && controller.isListening }
+            mainValue { checkNotNull(page()).requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE }
+            await { page()?.resources?.configuration?.orientation == Configuration.ORIENTATION_LANDSCAPE }
+            capture("from-fullscreen")
+            mainValue { checkNotNull(page()).requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT }
+            await { page()?.resources?.configuration?.orientation == Configuration.ORIENTATION_PORTRAIT && controller.isListening }
+            mainValue { checkNotNull(page()).onBackPressedDispatcher.onBackPressed() }
+            await { !controller.isListening }
+        } finally {
+            autoSkip.setAutoAdvanceEnabled(originalAutoAdvance)
+            shell("input keyevent KEYCODE_WAKEUP")
+            shell("wm dismiss-keyguard")
+        }
+    }
 
     @Test
     fun permissionSettingsReturnRequiresAnotherClickAndNeverOpensPip() = withPlayback { scenario, controller ->
