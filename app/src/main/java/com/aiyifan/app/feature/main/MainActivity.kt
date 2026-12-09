@@ -5,8 +5,6 @@ import com.aiyifan.app.core.startup.StartupSession
 import com.aiyifan.app.feature.startup.StartupActivity
 
 import android.os.Bundle
-import android.util.TypedValue
-import android.view.Gravity
 import android.view.LayoutInflater
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
@@ -25,6 +23,7 @@ import com.aiyifan.app.R
 import com.aiyifan.app.core.ui.applySystemBarsPadding
 import com.aiyifan.app.core.ui.setupEdgeToEdge
 import com.aiyifan.app.databinding.ActivityMainBinding
+import com.aiyifan.app.databinding.ItemBottomDestinationBinding
 import com.aiyifan.app.feature.anime.AnimeExploreFragment
 import com.aiyifan.app.feature.download.DownloadLibraryFragment
 import com.aiyifan.app.feature.home.HomeFragment
@@ -61,7 +60,8 @@ class MainActivity : AppCompatActivity() {
             return
         }
         super.onCreate(savedInstanceState)
-        setupEdgeToEdge {
+        setupEdgeToEdge(navigationBackdropColor = getColor(R.color.surface)
+            .takeIf { resources.configuration.screenWidthDp < 600 }) {
             ::binding.isInitialized && currentDestination == Destination.MINE &&
                 (supportFragmentManager.findFragmentByTag(MineFragment::class.java.name) as? MineFragment)
                     ?.headerCoversStatusBar() != false
@@ -99,19 +99,17 @@ class MainActivity : AppCompatActivity() {
         binding.bottomTabs.applySystemBarsPadding(left = true, right = true, bottom = true, growHeight = true)
         for (destination in destinations) {
             val tab = binding.bottomTabs.newTab().setText(destination.label)
-            tab.customView = TextView(this).apply {
-                text = tab.text
-                gravity = Gravity.CENTER
-                maxLines = 1
-                importantForAccessibility = android.view.View.IMPORTANT_FOR_ACCESSIBILITY_NO
-            }
+            tab.customView = ItemBottomDestinationBinding.inflate(layoutInflater).apply {
+                destinationLabel.text = tab.text
+                destinationIcon.setImageResource(iconFor(destination))
+            }.root
             binding.bottomTabs.addTab(tab, false)
         }
         binding.bottomTabs.getTabAt(destinations.indexOf(initialDestination))?.select()
-        updateTabTextSizes(destinations.indexOf(initialDestination))
+        renderBottomSelection(destinations.indexOf(initialDestination))
         binding.bottomTabs.addOnTabSelectedListener(object : com.google.android.material.tabs.TabLayout.OnTabSelectedListener {
             override fun onTabSelected(tab: com.google.android.material.tabs.TabLayout.Tab) {
-                updateTabTextSizes(tab.position)
+                renderBottomSelection(tab.position)
                 show(fragmentFor(destinations[tab.position]))
                 ViewCompat.requestApplyInsets(window.decorView)
             }
@@ -188,14 +186,16 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun updateTabTextSizes(selectedPosition: Int) {
+    private fun renderBottomSelection(selectedPosition: Int) {
         for (index in 0 until binding.bottomTabs.tabCount) {
-            val textView = binding.bottomTabs.getTabAt(index)?.customView as? TextView
-            textView?.setTextSize(
-                TypedValue.COMPLEX_UNIT_PX,
-                resources.getDimension(if (index == selectedPosition) R.dimen.sp_16 else R.dimen.sp_14),
-            )
-            textView?.setTextColor(getColor(if (index == selectedPosition) R.color.accent else R.color.text_secondary))
+            val item = binding.bottomTabs.getTabAt(index)?.customView ?: continue
+            val active = index == selectedPosition
+            val color = getColor(if (active) R.color.accent_text else R.color.text_secondary)
+            ItemBottomDestinationBinding.bind(item).apply {
+                root.isSelected = active
+                destinationIcon.setColorFilter(color)
+                destinationLabel.setTextColor(color)
+            }
         }
     }
 

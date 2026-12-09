@@ -144,9 +144,19 @@ class ChannelNavigationTest {
         assertTrue(runCatching { ChannelNavigationRepository(f, RemoteConfigResolver(f)).loadChannels() }.isFailure)
     }
 
+    @Test fun `genre and region stay in their own slots on later pages`() = runBlocking {
+        val f = Fetcher().apply { response = """{"ret":200,"data":{"list":[]}}""" }
+        val genre = NavigationTag("146", "爱情", 1, 1, "")
+        val region = NavigationTag("6", "欧美", 1, 2, "")
+        ChannelNavigationRepository(f, RemoteConfigResolver(f)).loadVideos("4", listOf(region, genre), 2)
+        val body = JSONObject(f.body)
+        assertEquals("0,146,6,0,0,0", body.getString("ids"))
+        assertEquals("2", body.getString("page"))
+    }
+
     @Test fun `filtered rows do not stop navigation or short drama pagination`() = runBlocking {
         val f = Fetcher().apply {
-            response = """{"ret":200,"data":{"list":[{"mediaKey":"a"},{"mediaKey":"a"},{"title":"没有标识"}]}}"""
+            response = """{"ret":200,"data":{"list":[{"mediaKey":"a","regional":"大陆","lang":"国语"},{"mediaKey":"a"},{"title":"没有标识"}]}}"""
         }
         val config = RemoteConfigResolver(f)
         val tag = NavigationTag("19", "喜剧", 1, 1, "")
@@ -156,6 +166,8 @@ class ChannelNavigationTest {
         val drama = catalog.getShortDramaPage(category, 1, size = 3)
 
         assertEquals(listOf("a"), navigation.videos.map { it.mediaKey })
+        assertEquals("大陆", navigation.videos.single().area)
+        assertEquals("国语", navigation.videos.single().language)
         assertTrue(navigation.hasMore)
         assertEquals(navigation, drama)
         assertEquals("3", JSONObject(f.body).getString("size"))

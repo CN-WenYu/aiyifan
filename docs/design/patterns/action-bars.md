@@ -12,7 +12,14 @@
 
 下载库、下载合集和下载任务的「编辑／完成」复用 `Widget.Aiyifan.TopBarAction`。标题栏尾侧沿正文列的 16dp 边距定位，用 12dp 内边距承载触控区域，外层用 -12dp 尾侧布局边距补偿。下载编辑工具栏共享等宽操作、内容区边距和触控间隙。 [顶部动作实现](../../../app/src/main/res/values/action_bar_styles.xml) · [视觉对齐](button-alignment.md) · [Android 触控目标](https://developer.android.com/guide/topics/ui/accessibility/apps#touch-targets)
 
-Android 首页顶栏在手机和平板的浅色、深色主题下均使用 44dp 直径的白底圆形品牌图标。图标复用现有品牌图案，起始侧距页面边缘 16dp，与搜索框相隔 8dp。 [首页布局](../../../app/src/main/res/layout/fragment_home.xml)
+## Android 主页面
+
+- 系统栏安全区由主容器处理。常规顶栏从安全区下方起排，最小高度为 56dp，标题使用 20sp 并垂直居中。首页以 44dp 圆形品牌图标作为页首标识。
+- 标题、品牌图标、分类横滑轨的起始选项及正文的可见边缘沿同一内容列。内容列在主容器起止侧各留 16dp，平板以侧栏外的内容容器为基准。
+- 首页、短剧、追番共用搜索和历史图标组。48dp 热区之间留 8dp，图标组锚定尾侧，追番的独立分类入口排在组前。透明图标的可见边缘按正文对齐，有描边的按钮以外框对齐。
+- 正文边距按可见边缘验收。标准海报和占位骨架由网格留 10dp、卡片留 6dp，共同对齐到 16dp。全宽横幅和区段标题补齐网格单元的 6dp 边距。全幅封面头图延伸到容器边缘，其下的常规正文仍沿 16dp 内容列。
+
+[主页面布局样式](../../../app/src/main/res/values/action_bar_styles.xml) · [边距尺寸](../../../app/src/main/res/values/dimens.xml)
 
 HarmonyOS 采用 vp，相关操作留 8vp，页面边缘与独立组通常留 16vp，内容块通常留 24vp。标题、主题动作和影片详情按钮由 ArkUI 的容器内边距、间距和最小尺寸控制。 [ArkUI 尺寸约束](https://github.com/openharmony/docs/blob/master/en/application-dev/reference/apis-arkui/arkui-ts/ts-universal-attributes-size.md)
 

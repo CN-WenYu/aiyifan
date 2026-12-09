@@ -25,6 +25,8 @@ data class VideoSummary(
     val actor: String? = null,
     val director: String? = null,
     val episodePreviews: List<Episode> = emptyList(),
+    val releaseDate: String? = null,
+    val language: String? = null,
 )
 
 data class SearchSuggestion(

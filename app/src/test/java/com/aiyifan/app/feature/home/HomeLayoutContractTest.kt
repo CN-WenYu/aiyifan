@@ -72,23 +72,22 @@ class HomeLayoutContractTest {
     fun `home card reserves a two by three portrait frame and limits title lines`() {
         val root = root(layout("item_home_video"))
         val adapter = source("feature/home/HomeVideoAdapter.kt").readText()
-        val titleRow = view(root, "cardTitle").parentNode as Element
+        val title = view(root, "cardTitle")
+        val metadata = view(root, "cardMeta")
 
         assertEquals("2", view(root, "cardFrame").getAttribute("app:ratioWidth"))
         assertEquals("3", view(root, "cardFrame").getAttribute("app:ratioHeight"))
         assertEquals("@dimen/dp_6", root.getAttribute("android:layout_marginStart"))
         assertEquals("@dimen/dp_6", root.getAttribute("android:layout_marginEnd"))
         assertTrue(adapter.contains("bindCardPoster(binding.cardPoster, video.coverUrl"))
-        assertEquals("LinearLayout", titleRow.tagName)
-        assertEquals("bottom", titleRow.getAttribute("android:layout_gravity"))
-        assertEquals("@dimen/dp_44", view(root, "cardBottomScrim").getAttribute("android:layout_height"))
-        assertEquals("bottom", view(root, "cardBottomScrim").getAttribute("android:layout_gravity"))
-        assertEquals("@dimen/dp_0", view(root, "cardTitle").getAttribute("android:layout_width"))
-        assertEquals("1", view(root, "cardTitle").getAttribute("android:maxLines"))
-        assertEquals("@color/text_primary", view(root, "cardTitle").getAttribute("android:textColor"))
-        assertEquals("@dimen/sp_12", view(root, "cardTitle").getAttribute("android:textSize"))
-        assertEquals("@color/text_secondary", view(root, "cardMeta").getAttribute("android:textColor"))
-        assertEquals("@dimen/sp_11", view(root, "cardMeta").getAttribute("android:textSize"))
+        assertEquals(root, title.parentNode)
+        assertEquals(root, metadata.parentNode)
+        assertEquals("match_parent", title.getAttribute("android:layout_width"))
+        assertEquals("2", title.getAttribute("android:maxLines"))
+        assertEquals("@color/text_primary", title.getAttribute("android:textColor"))
+        assertEquals("@dimen/sp_14", title.getAttribute("android:textSize"))
+        assertEquals("@color/text_secondary", metadata.getAttribute("android:textColor"))
+        assertEquals("@dimen/sp_12", metadata.getAttribute("android:textSize"))
     }
 
     @Test

@@ -1,6 +1,7 @@
 package com.aiyifan.app.feature.shortdrama
 
 import com.aiyifan.app.core.data.HomeVideoPage
+import com.aiyifan.app.core.data.withReleaseDate
 import com.aiyifan.app.core.model.VideoSummary
 
 class ShortDramaPagination {
@@ -40,5 +41,9 @@ class ShortDramaPagination {
         if (pending != request) return false
         pending = null
         return true
+    }
+
+    internal fun updateReleaseDates(dates: Map<String, String>) {
+        videos = videos.map { it.withReleaseDate(dates) }
     }
 }

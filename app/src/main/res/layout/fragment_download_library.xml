@@ -17,19 +17,17 @@
         android:background="@drawable/bg_page"
         app:elevation="0dp">
 
-        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:minHeight="@dimen/dp_56" android:paddingHorizontal="@dimen/dp_16"
-            android:clipToPadding="false" android:gravity="center_vertical"
+        <LinearLayout style="@style/Widget.Aiyifan.PageTopBar"
+            android:clipToPadding="false"
             app:layout_scrollFlags="scroll|enterAlways|snap">
-            <TextView android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
-                android:text="@string/download_action" android:textColor="@color/text_primary" android:textSize="24sp" android:textStyle="bold" />
+            <TextView style="@style/Widget.Aiyifan.PageTitle" android:text="@string/download_action" />
             <com.google.android.material.button.MaterialButton android:id="@+id/editLibrary" style="@style/Widget.Aiyifan.TopBarAction"
                 android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/download_edit"
                 android:layout_marginEnd="@dimen/action_bar_label_edge_compensation" android:visibility="gone" />
         </LinearLayout>
 
         <LinearLayout android:id="@+id/queueEntry" android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:layout_marginHorizontal="16dp" android:minHeight="64dp" android:orientation="horizontal" android:gravity="center_vertical"
+            android:layout_marginHorizontal="@dimen/page_content_inset" android:minHeight="64dp" android:orientation="horizontal" android:gravity="center_vertical"
             android:padding="12dp" android:background="@drawable/bg_surface" android:foreground="?attr/selectableItemBackground"
             android:clickable="true" android:focusable="true" android:visibility="gone"
             app:layout_scrollFlags="scroll|enterAlways|snap">
@@ -55,14 +53,14 @@
 
         <!-- 紧跟 AppBar，顶部留白同时承担与「下载任务」卡片的间隔 -->
         <LinearLayout android:id="@+id/libraryHeader" android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:orientation="horizontal" android:gravity="center_vertical" android:layout_marginHorizontal="16dp" android:paddingTop="18dp" android:paddingBottom="6dp" android:visibility="gone">
+            android:orientation="horizontal" android:gravity="center_vertical" android:layout_marginHorizontal="@dimen/page_content_inset" android:paddingTop="18dp" android:paddingBottom="6dp" android:visibility="gone">
             <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
                 android:text="@string/download_library_title" android:textColor="@color/text_primary" android:textSize="15sp" android:textStyle="bold" />
             <TextView android:id="@+id/filmCount" android:layout_width="wrap_content" android:layout_height="wrap_content"
                 android:textColor="@color/text_secondary" android:textSize="12sp" />
         </LinearLayout>
 
-        <FrameLayout android:layout_marginHorizontal="16dp" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1">
+        <FrameLayout android:layout_marginHorizontal="@dimen/page_content_inset" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1">
             <androidx.recyclerview.widget.RecyclerView android:id="@+id/films" android:layout_width="match_parent" android:layout_height="match_parent" />
             <LinearLayout android:id="@+id/emptyState" android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:layout_gravity="center" android:gravity="center" android:orientation="vertical" android:visibility="gone">

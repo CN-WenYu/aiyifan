@@ -19,6 +19,7 @@ import com.aiyifan.app.core.model.VideoDetail
 import com.aiyifan.app.core.model.VideoSummary
 import com.aiyifan.app.core.model.WatchHistory
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -47,6 +48,7 @@ internal class RemoteCatalogRepository(
 
     private val cacheLock = Mutex()
     private val detailLock = Mutex()
+    private val snapshotLock = Mutex()
     private val pageCache = CatalogPageCache(clock)
     private val searchCache = SearchResultCache(clock)
     private val playbackUrlCache = PlaybackUrlCache(clock)
@@ -186,6 +188,7 @@ internal class RemoteCatalogRepository(
     }
 
     private suspend fun fetchHomeVideoPage(category: Category, page: Int, size: Int): HomeVideoPage {
+        if (category.type == 2) return channelNavigationRepository.loadShortVideoChannel(category.id, page, size)
         val baseUrl = configResolver.resolveBaseUrl()
         val payload = JSONObject()
             .put("page", page.toString())
@@ -198,13 +201,38 @@ internal class RemoteCatalogRepository(
         if (response.code !in 200..299) {
             throw IllegalStateException("Home page request failed: ${response.code}")
         }
-        val videos = TripDataHomeParser.parseSection(response.body, category.name)
         val root = JSONObject(response.body)
         check(!root.has("ret") || root.optInt("ret") == 200) { "Home page service rejected request" }
         check(root.optJSONObject("data")?.optJSONArray("list") != null) { "Missing home page list" }
+        if (category.type == 0) {
+            val videos = TripDataHomeParser.parse(response.body).flatMap(TripDataHomeSection::videos)
+                .distinctBy(VideoSummary::mediaKey)
+            return HomeVideoPage(videos, hasMore = videos.size >= size)
+        }
+        val videos = TripDataHomeParser.parseSection(response.body, category.name)
         return HomeVideoPage(videos = videos, hasMore = videos.isNotEmpty())
     }
 
+    override suspend fun loadCardReleaseDates(
+        channelId: String,
+        page: Int,
+        videos: List<VideoSummary>,
+        size: Int,
+    ): Map<String, String> {
+        val missing = videos.filter { it.releaseDate.isNullOrBlank() }.mapTo(hashSetOf(), VideoSummary::mediaKey)
+        if (missing.isEmpty()) return emptyMap()
+        return try {
+            channelNavigationRepository.loadVideos(channelId, emptyList(), page, size).videos
+                .mapNotNull { video ->
+                    video.releaseDate?.takeIf { video.mediaKey in missing }?.let { video.mediaKey to it }
+                }.toMap()
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            android.util.Log.w("RemoteCatalog", "Could not load card dates for channel $channelId", error)
+            emptyMap()
+        }
+    }
     override suspend fun refreshHome() {
         cacheLock.withLock {
             cachedSections = fetchHomeSections()
@@ -385,7 +413,7 @@ internal class RemoteCatalogRepository(
     }
 
     override suspend fun peekHomeFeedSnapshot(): HomeFeedSnapshot? =
-        withContext(Dispatchers.IO) { snapshotStore?.read() }
+        snapshotLock.withLock { withContext(Dispatchers.IO) { snapshotStore?.read() } }
 
     override suspend fun rememberHomeFeedSnapshot(
         categories: List<Category>,
@@ -393,8 +421,14 @@ internal class RemoteCatalogRepository(
         page: HomeVideoPage,
     ) {
         val store = snapshotStore ?: return
-        withContext(Dispatchers.IO) {
-            runCatching { store.write(categories, categoryId, page, clock()) }
+        snapshotLock.withLock {
+            withContext(Dispatchers.IO) {
+                try {
+                    store.write(categories, categoryId, page, clock())
+                } catch (error: java.io.IOException) {
+                    android.util.Log.w("RemoteCatalog", "Could not save the home feed snapshot", error)
+                }
+            }
         }
     }
 
@@ -421,14 +455,15 @@ internal class RemoteCatalogRepository(
         return buildList {
             for (index in 0 until items.length()) {
                 val item = items.optJSONObject(index) ?: continue
-                if (item.optInt("type") != 1) continue
+                val type = item.optInt("type", -1)
+                if (type !in 1..2) continue
                 val id = item.optionalRemoteText("categoryId") ?: continue
                 val name = item.optionalRemoteText("name") ?: continue
                 add(
                     Category(
                         id = id,
                         name = name,
-                        type = item.optInt("type"),
+                        type = type,
                         styleType = item.optInt("styleType"),
                     ),
                 )
@@ -634,6 +669,7 @@ internal class RemoteCatalogRepository(
                         playCount = item.optInt("playCount"),
                         updateStatus = item.optionalRemoteText("updateStatus"),
                         year = publishTime.takeIf { it.length >= 4 }?.take(4),
+                        releaseDate = publishTime.takeIf(String::isNotBlank),
                         area = item.optionalRemoteText("regional"),
                         actor = item.optionalRemoteText("actor"),
                         director = item.optionalRemoteText("director"),
@@ -708,7 +744,6 @@ internal class RemoteCatalogRepository(
 
     private companion object {
         const val DEFAULT_REGION = "cn"
-        const val SHORT_DRAMA_CHANNEL_ID = "8"
         const val MAX_PLAYBACK_SECOND = Long.MAX_VALUE / 1_000L
 
         /** `cidMapper` 里描述画面方向的项，不属于题材。 */

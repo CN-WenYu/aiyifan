@@ -81,6 +81,7 @@ internal class HomeFeedSnapshotStore(private val file: File) {
                             .put("updateStatus", video.updateStatus)
                             .put("duration", video.duration)
                             .put("year", video.year)
+                            .put("releaseDate", video.releaseDate)
                             .put("area", video.area)
                             .put("actor", video.actor)
                             .put("director", video.director),
@@ -121,6 +122,7 @@ internal class HomeFeedSnapshotStore(private val file: File) {
                             updateStatus = item.optional("updateStatus"),
                             duration = item.optional("duration"),
                             year = item.optional("year"),
+                            releaseDate = item.optional("releaseDate"),
                             area = item.optional("area"),
                             actor = item.optional("actor"),
                             director = item.optional("director"),

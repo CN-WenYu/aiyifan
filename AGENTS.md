@@ -22,6 +22,7 @@
 | 新增或修改 Android 内容区的加载、失败、空态或重试 | [内容加载与状态反馈](docs/design/patterns/loading-skeleton.md) |
 | 新增或修改横向滚动标签、筛选条、列表及表格 | [横向滚动与边缘渐隐](docs/design/patterns/horizontal-scroll.md) |
 | 对齐无描边且无背景的按钮，或修改其热区 | [按钮视觉对齐](docs/design/patterns/button-alignment.md) |
+| 新增或修改视频封面、视频卡片或分类导航 | [分类浏览与共享视频卡片](docs/design/catalog-discovery.md) |
 | 修改或构建 HarmonyOS | [HarmonyOS 开发指南](HarmonyOS/README.md) |
 
 

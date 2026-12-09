@@ -5,9 +5,11 @@ import android.view.View
 import android.view.ViewGroup
 import androidx.recyclerview.widget.RecyclerView
 import com.aiyifan.app.R
+import com.aiyifan.app.core.data.withReleaseDate
 import com.aiyifan.app.core.model.VideoSummary
 import com.aiyifan.app.databinding.ItemHomeLoadingBinding
 import com.aiyifan.app.databinding.ItemHomeVideoBinding
+import com.aiyifan.app.core.ui.bindPosterCaption
 import com.aiyifan.app.core.ui.clipToRoundedOutline
 import com.bumptech.glide.RequestManager
 import com.bumptech.glide.Priority
@@ -26,6 +28,17 @@ class HomeVideoAdapter(
         this.videos = videos
         isLoadingMore = false
         rebuildItems()
+    }
+
+    internal fun updateReleaseDates(dates: Map<String, String>) {
+        videos = videos.mapIndexed { index, video ->
+            val updated = video.withReleaseDate(dates)
+            if (updated !== video) {
+                items[index] = HomeFeedItem.Card(updated)
+                notifyItemChanged(index, RELEASE_DATE_PAYLOAD)
+            }
+            updated
+        }
     }
 
     fun setLoadMoreLoading(isLoading: Boolean) {
@@ -75,6 +88,14 @@ class HomeVideoAdapter(
         }
     }
 
+    override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int, payloads: MutableList<Any>) {
+        if (holder is CardViewHolder && RELEASE_DATE_PAYLOAD in payloads) {
+            holder.bindCaption((items[position] as HomeFeedItem.Card).video)
+        } else {
+            super.onBindViewHolder(holder, position, payloads)
+        }
+    }
+
     override fun getItemCount(): Int = items.size
 
     override fun onViewRecycled(holder: RecyclerView.ViewHolder) {
@@ -89,10 +110,11 @@ class HomeVideoAdapter(
     ) : RecyclerView.ViewHolder(binding.root) {
         fun bind(video: VideoSummary, isHighPriority: Boolean) {
             bindCardPoster(binding.cardPoster, video.coverUrl, isHighPriority, images)
-            binding.cardTitle.text = video.title
-            binding.cardMeta.text = video.updateStatus ?: listOfNotNull(video.year, video.area).joinToString(" / ")
+            bindCaption(video)
             binding.root.setOnClickListener { onClick(video) }
         }
+
+        fun bindCaption(video: VideoSummary) = binding.bindPosterCaption(video)
 
         fun recycle() {
             binding.cardPoster.tag = null
@@ -105,6 +127,7 @@ class HomeVideoAdapter(
     private companion object {
         const val CARD_VIEW_TYPE = 2
         const val LOADING_VIEW_TYPE = 3
+        const val RELEASE_DATE_PAYLOAD = "release_date"
         const val HIGH_PRIORITY_ITEM_COUNT = 6
 
         fun bindCardPoster(view: android.widget.ImageView, coverUrl: String, isHighPriority: Boolean, images: RequestManager) =

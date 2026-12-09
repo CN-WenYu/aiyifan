@@ -12,6 +12,7 @@ class ShortDramaRepositoryTest {
         var cancelled = false
         override suspend fun get(url: String) = HttpResponse(200, """{"api":"https://catalog.example"}""")
         override suspend fun postJson(url: String, body: String): HttpResponse {
+            if (url.endsWith("/GetConditionFilterData")) return HttpResponse(200, """{"data":{"list":[]}}""")
             assertEquals("https://catalog.example/api/Home/GetRelativeVideos", url)
             request = body
             if (cancelled) throw CancellationException()

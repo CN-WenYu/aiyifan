@@ -18,6 +18,7 @@ import com.aiyifan.app.core.model.WatchHistory
 import kotlinx.coroutines.channels.Channel
 import com.aiyifan.app.core.model.FavoriteVideo
 import com.aiyifan.app.core.ui.applySystemBarsPadding
+import com.aiyifan.app.core.ui.clipToRoundedOutline
 import com.aiyifan.app.core.ui.setupEdgeToEdge
 import com.aiyifan.app.databinding.ActivityCollectionBinding
 import com.aiyifan.app.databinding.ItemCollectionBinding
@@ -146,7 +147,10 @@ class CollectionActivity : AppCompatActivity() {
     private inner class CollectionAdapter : RecyclerView.Adapter<CollectionAdapter.Holder>() {
         var items = emptyList<FavoriteVideo>()
         override fun getItemCount() = items.size
-        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int) = Holder(ItemCollectionBinding.inflate(LayoutInflater.from(parent.context), parent, false))
+        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int) =
+            Holder(ItemCollectionBinding.inflate(LayoutInflater.from(parent.context), parent, false).apply {
+                poster.clipToRoundedOutline()
+            })
         override fun onBindViewHolder(holder: Holder, position: Int) = holder.bind(items[position])
         inner class Holder(private val row: ItemCollectionBinding) : RecyclerView.ViewHolder(row.root) {
             fun bind(video: FavoriteVideo) {

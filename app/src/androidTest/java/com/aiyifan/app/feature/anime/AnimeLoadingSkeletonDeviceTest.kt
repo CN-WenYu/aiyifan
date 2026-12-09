@@ -68,7 +68,7 @@ class AnimeLoadingSkeletonDeviceTest {
                 }
                 scenario.onActivity { activity ->
                     assertTrue(activity.shows(R.id.animeSchedule))
-                    assertTrue(activity.shows(R.id.animeSearch))
+                    assertTrue(activity.findViewById<View>(R.id.animeCatalogActions).findViewById<View>(R.id.catalogSearch).isShown)
                     val grid = activity.findViewById<RecyclerView>(R.id.animeRecommendationSkeletonGrid)
                     val list = activity.findViewById<RecyclerView>(R.id.animeExploreList)
                     assertEquals((list.layoutManager as GridLayoutManager).spanCount, (grid.layoutManager as GridLayoutManager).spanCount)
@@ -84,7 +84,7 @@ class AnimeLoadingSkeletonDeviceTest {
                 recommendations.complete("""{"items":[{"subjectId":124,"subjectNameCn":"推荐示例"}],"total":1}""")
                 scenario.await("Recommendations finish independently") {
                     !it.shows(R.id.animeRecommendationSkeletonGrid) && it.shows(R.id.animeTrendingSkeleton) &&
-                        it.shows(R.id.animePoster)
+                        it.shows(R.id.cardPoster)
                 }
                 trending.completeExceptionally(IOException("test connection failure"))
                 scenario.await("Trending retry") { it.shows(R.id.animeTrendingStatus) && !it.shows(R.id.animeTrendingSkeleton) }

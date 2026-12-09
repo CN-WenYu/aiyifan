@@ -4,7 +4,6 @@ import com.aiyifan.app.core.model.Category
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.json.JSONObject
@@ -12,7 +11,7 @@ import org.json.JSONObject
 class RemoteCatalogRepositoryHomePageTest {
 
     @Test
-    fun `loads server category identifiers from the navigation endpoint`() = runBlocking {
+    fun `loads server channel identifiers in order and skips the recommendation entry`() = runBlocking {
         val fetcher = MoviePageFetcher()
         val repository = RemoteCatalogRepository(
             configResolver = RemoteConfigResolver(fetcher),
@@ -21,8 +20,7 @@ class RemoteCatalogRepositoryHomePageTest {
 
         val categories = repository.getCategories()
 
-        assertEquals("3", categories.single { it.name == "\u7535\u5f71" }.id)
-        assertFalse(categories.any { it.id == "0" })
+        assertEquals(listOf("3", "news"), categories.map(Category::id))
     }
 
     @Test
@@ -44,7 +42,17 @@ class RemoteCatalogRepositoryHomePageTest {
         assertEquals("30", request.getString("size"))
         assertEquals("3", request.getString("titleid"))
         assertEquals(listOf("movie-2", "movie-3"), page.videos.map { it.mediaKey })
+        assertTrue(page.videos.all { it.releaseDate == null })
+        assertEquals(0, fetcher.dateRequests)
         assertTrue(page.hasMore)
+
+        val dates = repository.loadCardReleaseDates("3", 2, page.videos)
+        assertEquals(mapOf("movie-2" to "2026-12-09T11:40:00Z"), dates)
+        assertEquals(1, fetcher.dateRequests)
+        assertEquals(emptyMap<String, String>(), repository.loadCardReleaseDates(
+            "3", 2, listOf(page.videos.first().copy(releaseDate = "2025-01-01")),
+        ))
+        assertEquals(1, fetcher.dateRequests)
     }
 
     @Test
@@ -91,11 +99,20 @@ class RemoteCatalogRepositoryHomePageTest {
     private class MoviePageFetcher : HttpFetcher {
         var requestedUrl: String? = null
         var requestedJson: String? = null
+        var dateRequests = 0
 
         override suspend fun get(url: String): HttpResponse =
             HttpResponse(200, """{"api":"https://catalog.example"}""")
 
         override suspend fun postJson(url: String, body: String): HttpResponse {
+            if (url.endsWith("/GetConditionFilterData")) {
+                dateRequests++
+                assertEquals("2", JSONObject(body).getString("page"))
+                return HttpResponse(200, """{"data":{"list":[
+                    {"mediaKey":"movie-2","publishTime":"2026-12-09T11:40:00Z"},
+                    {"mediaKey":"different-title","publishTime":"2026-12-08T13:12:00Z"}
+                ]}}""")
+            }
             requestedUrl = url
             requestedJson = body
             if (url.endsWith("/api/List/NavigationBar")) {
@@ -106,7 +123,8 @@ class RemoteCatalogRepositoryHomePageTest {
                           "data": {
                             "list": [
                               {"categoryId":0,"name":"\u63a8\u8350","type":0,"styleType":0},
-                              {"categoryId":3,"name":"\u7535\u5f71","type":1,"styleType":0}
+                              {"categoryId":3,"name":"\u7535\u5f71","type":1,"styleType":0},
+                              {"categoryId":"news","name":"新闻","type":2,"styleType":0}
                             ]
                           }
                         }

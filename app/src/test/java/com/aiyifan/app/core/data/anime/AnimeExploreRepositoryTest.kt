@@ -8,6 +8,25 @@ import org.junit.Test
 
 class AnimeExploreRepositoryTest {
     @Test
+    fun `browse combines fourth quarter title tags and rating in one server page`() = runBlocking {
+        val query = AnimeBrowseQuery(2025, 4, 8, AnimeBrowseSort.SCORE, "奇幻")
+        val result = browseBangumi(query, 2) { path, body ->
+            assertEquals("/search/subjects?limit=24&offset=24", path)
+            val request = requireNotNull(body)
+            assertEquals("score", request.getString("sort"))
+            val filters = request.getJSONObject("filter")
+            assertEquals(">=2025-10-01", filters.getJSONArray("air_date").getString(0))
+            assertEquals("<2026-01-01", filters.getJSONArray("air_date").getString(1))
+            assertEquals(">=8", filters.getJSONArray("rating").getString(0))
+            assertEquals("奇幻", filters.getJSONArray("meta_tags").getString(0))
+            org.json.JSONObject("""{"total":28,"data":[{"id":13,"name":"番剧","date":"2025-10-01","rating":{"score":8.4}}]}""")
+        }
+        assertTrue(result.hasMore)
+        assertEquals("bangumi:13", result.videos.single().mediaKey)
+        assertEquals("8.4", result.videos.single().score)
+    }
+
+    @Test
     fun `trending keeps upstream order and returns at most ten unique titles`() = runBlocking {
         val rows = (1..11).joinToString(",") { """{"bangumiId":$it,"nameCn":"番剧$it"}""" }
         val repository = repository("/v1/trends", """{"trendingSubjects":[null,{"bangumiId":1},$rows]}""")

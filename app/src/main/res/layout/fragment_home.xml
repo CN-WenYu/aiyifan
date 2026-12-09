@@ -18,12 +18,7 @@
         app:elevation="0dp">
 
         <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="@dimen/dp_60"
-            android:gravity="center_vertical"
-            android:orientation="horizontal"
-            android:paddingStart="@dimen/dp_16"
-            android:paddingEnd="@dimen/dp_16"
+            style="@style/Widget.Aiyifan.PageTopBar.Catalog"
             app:layout_scrollFlags="scroll|enterAlways|snap">
 
             <ImageView
@@ -33,9 +28,8 @@
                 android:scaleType="fitCenter"
                 android:src="@drawable/ic_home_logo" />
 
-            <TextView android:id="@+id/searchBox" android:layout_width="@dimen/dp_0" android:layout_height="@dimen/dp_48" android:layout_marginStart="@dimen/dp_8" android:layout_weight="1" android:background="@drawable/bg_search" android:gravity="center_vertical" android:paddingStart="@dimen/dp_14" android:text="@string/hardcoded_text_034" android:textColor="@color/text_secondary" android:textSize="@dimen/sp_14" />
-
-            <TextView android:id="@+id/historyButton" android:layout_width="@dimen/dp_52" android:layout_height="match_parent" android:layout_marginStart="@dimen/dp_8" android:gravity="end|center_vertical" android:text="@string/hardcoded_text_035" android:textColor="@color/text_primary" android:textSize="@dimen/sp_13" />
+            <Space android:layout_width="0dp" android:layout_height="1dp" android:layout_weight="1" />
+            <include android:id="@+id/homeCatalogActions" layout="@layout/catalog_toolbar_actions" />
         </LinearLayout>
 
         <LinearLayout
@@ -49,7 +43,7 @@
             <com.aiyifan.app.core.ui.FadingHorizontalScrollView android:id="@+id/categoryScroll" android:layout_width="0dp" android:layout_weight="1" android:layout_height="@dimen/dp_48" android:overScrollMode="never" android:scrollbars="none">
 
                 <FrameLayout android:layout_width="wrap_content" android:layout_height="match_parent"
-                    android:paddingStart="@dimen/dp_12" android:paddingEnd="@dimen/dp_12">
+                    android:paddingStart="@dimen/page_content_inset" android:paddingEnd="@dimen/page_content_inset">
                     <LinearLayout android:id="@+id/categoryContainer" android:layout_width="wrap_content"
                         android:layout_height="match_parent" android:gravity="center_vertical" android:orientation="horizontal" />
                     <include android:id="@+id/homeCategorySkeleton" layout="@layout/view_category_skeleton"
@@ -57,7 +51,8 @@
                 </FrameLayout>
             </com.aiyifan.app.core.ui.FadingHorizontalScrollView>
 
-            <ImageButton android:id="@+id/navigationButton" android:layout_width="@dimen/dp_48" android:layout_height="match_parent" android:background="@android:color/transparent" android:contentDescription="@string/navigation_open" android:padding="@dimen/dp_12" android:src="@drawable/ic_grid" android:visibility="gone" />
+            <ImageButton android:id="@+id/navigationButton" style="@style/Widget.Aiyifan.CatalogIcon"
+                android:contentDescription="@string/navigation_open" android:src="@drawable/ic_grid" android:visibility="gone" />
         </LinearLayout>
     </com.google.android.material.appbar.AppBarLayout>
 
@@ -67,6 +62,6 @@
         android:layout_height="match_parent"
         app:layout_behavior="@string/appbar_scrolling_view_behavior">
 
-        <com.aiyifan.app.core.ui.PosterGridView android:id="@+id/videoRecycler" android:layout_width="match_parent" android:layout_height="match_parent" android:clipToPadding="false" android:paddingStart="@dimen/dp_10" android:paddingTop="@dimen/dp_10" android:paddingEnd="@dimen/dp_10" android:paddingBottom="@dimen/dp_16" />
+        <com.aiyifan.app.core.ui.PosterGridView android:id="@+id/videoRecycler" android:layout_width="match_parent" android:layout_height="match_parent" android:clipToPadding="false" android:paddingStart="@dimen/poster_grid_inset" android:paddingTop="@dimen/dp_10" android:paddingEnd="@dimen/poster_grid_inset" android:paddingBottom="@dimen/dp_16" />
     </androidx.swiperefreshlayout.widget.SwipeRefreshLayout>
 </androidx.coordinatorlayout.widget.CoordinatorLayout>

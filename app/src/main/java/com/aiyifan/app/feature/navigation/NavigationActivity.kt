@@ -20,6 +20,7 @@ import androidx.recyclerview.widget.RecyclerView
 import com.aiyifan.app.R
 import com.aiyifan.app.core.data.AppGraph
 import com.aiyifan.app.core.data.remote.NavigationChannel
+import com.aiyifan.app.core.data.remote.SHORT_DRAMA_CHANNEL_ID
 import com.aiyifan.app.core.ui.PosterGridView
 import com.aiyifan.app.core.ui.ContentStatusKind
 import com.aiyifan.app.core.ui.applySystemBarsPadding
@@ -37,6 +38,8 @@ class NavigationActivity : AppCompatActivity() {
     private var selectedId: String? = null
     private var loading = false
     private val repository = AppGraph.channelNavigationRepository
+    private val shortDrama by lazy { intent.getBooleanExtra(EXTRA_SHORT_DRAMA, false) }
+    private val requiredChannelId get() = SHORT_DRAMA_CHANNEL_ID.takeIf { shortDrama }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         if (StartupSession.mode != AppMode.ONLINE) {
@@ -61,7 +64,8 @@ class NavigationActivity : AppCompatActivity() {
         binding.navigationRailRecycler.adapter = railAdapter
         binding.navigationRecycler.setupTagGrid()
         binding.navigationRecycler.adapter = tagsAdapter
-        val cached = repository.cachedChannels()
+        binding.navigationTitle.setText(if (shortDrama) R.string.catalog_short_drama else R.string.catalog_navigation)
+        val cached = scoped(repository.cachedChannels())
         when {
             cached.isNotEmpty() -> renderChannels(cached)
             intent.getBooleanExtra(EXTRA_FROM_HOME, false) -> showEmpty(R.string.navigation_empty)
@@ -99,7 +103,7 @@ class NavigationActivity : AppCompatActivity() {
         binding.navigationEmptyState.renderContentStatus(null)
         lifecycleScope.launch {
             try {
-                renderChannels(repository.loadChannels())
+                renderChannels(scoped(repository.loadChannels(requiredChannelId)))
             } catch (error: Exception) {
                 if (error is CancellationException) throw error
                 Log.w("NavigationActivity", "Navigation categories failed to load: ${error.javaClass.simpleName}")
@@ -110,6 +114,9 @@ class NavigationActivity : AppCompatActivity() {
             }
         }
     }
+
+    private fun scoped(items: List<NavigationChannel>) =
+        if (shortDrama) items.filter { it.id == requiredChannelId } else items
 
     private fun renderChannels(items: List<NavigationChannel>) {
         channels = items
@@ -137,9 +144,13 @@ class NavigationActivity : AppCompatActivity() {
 
     companion object {
         private const val EXTRA_FROM_HOME = "fromHome"
+        private const val EXTRA_SHORT_DRAMA = "shortDrama"
 
         internal fun fromHome(context: Context) =
             Intent(context, NavigationActivity::class.java).putExtra(EXTRA_FROM_HOME, true)
+
+        internal fun fromShortDrama(context: Context) =
+            Intent(context, NavigationActivity::class.java).putExtra(EXTRA_SHORT_DRAMA, true)
     }
 }
 

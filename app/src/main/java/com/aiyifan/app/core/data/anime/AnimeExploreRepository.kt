@@ -9,6 +9,9 @@ internal data class AnimeExploreSubject(
     val coverUrl: String?,
     val metadata: String? = null,
     val rank: Int? = null,
+    val releaseDate: String? = null,
+    val genre: String? = null,
+    val score: String? = null,
 )
 
 internal data class AnimePage<T>(val items: List<T>, val nextOffset: Int?)
@@ -90,7 +93,12 @@ internal class AnimeExploreRepository(private val transport: AnimeTransport) {
     private fun JSONObject.subject(idKey: String, chinese: String, original: String, cover: String): AnimeExploreSubject? {
         val id = positiveId(idKey) ?: return null
         val title = text(chinese) ?: text(original) ?: return null
-        return AnimeExploreSubject("$ANIME_KEY_PREFIX$id", title, text(cover)?.takeIf { it.startsWith("https://") })
+        return AnimeExploreSubject(
+            "$ANIME_KEY_PREFIX$id", title, text(cover)?.takeIf { it.startsWith("https://") },
+            releaseDate = text("airDate") ?: text("date"),
+            genre = optJSONArray("tags")?.optString(0)?.takeIf { it.isNotBlank() && !it.startsWith("{") },
+            score = text("score"),
+        )
     }
 
     private fun JSONObject.positiveId(key: String): Int? = optInt(key).takeIf { it > 0 }

@@ -51,6 +51,8 @@ Android 使用 Kotlin、Views 和 Material Components。HarmonyOS 使用 ArkUI�
 
 层内收紧、层间拉开。4 用于同一信息的文字或图文细节，8 用于并排操作和同组相邻控件，16 用于页面边距或独立操作组，24 用于内容区块。YAML 的 px 为设计基准单位，Android 对应 dp，HarmonyOS 对应 vp。触控热区和可见图形分别验收。 [操作栏与分组](docs/design/patterns/action-bars.md)
 
+Android 主页面统一以安全区和内容列定位顶栏、分类标签与正文。 [主页面顶栏与内容边距](docs/design/patterns/action-bars.md#android-主页面)
+
 ## Elevation & Depth
 
 底部弹层和居中对话框使用 `surface` 和 32% 黑色遮罩。播放全屏抽屉按播放器规格显示。页面的分组优先通过留白和主题表面区分。 [弹窗容器](docs/design/components/dialogs.md) · [播放器设计](docs/design/player-detail.md)
@@ -74,3 +76,4 @@ Android 底部弹层上缘与居中弹窗使用共享的 24dp 圆角。底部弹
 | 无边框按钮与正文的可见边缘对齐 | [无边框按钮的视觉对齐](docs/design/patterns/button-alignment.md) |
 | 横向筛选、滚动轨与边缘渐隐 | [横向滚动与边缘渐隐](docs/design/patterns/horizontal-scroll.md) |
 | 内容加载、失败、空结果与重试 | [内容加载与状态反馈](docs/design/patterns/loading-skeleton.md) |
+| 视频封面与分类浏览 | [分类浏览与共享视频卡片](docs/design/catalog-discovery.md) |

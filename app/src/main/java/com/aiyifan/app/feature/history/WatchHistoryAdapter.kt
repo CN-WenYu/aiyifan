@@ -9,6 +9,7 @@ import androidx.recyclerview.widget.RecyclerView
 import com.aiyifan.app.R
 import com.aiyifan.app.core.model.WatchHistory
 import com.aiyifan.app.databinding.ItemWatchHistoryBinding
+import com.aiyifan.app.core.ui.clipToRoundedOutline
 import com.bumptech.glide.Glide
 
 class WatchHistoryAdapter(
@@ -22,7 +23,9 @@ class WatchHistoryAdapter(
         if (itemCount > 0) notifyItemRangeChanged(0, itemCount, "selection")
     }
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int) =
-        Holder(ItemWatchHistoryBinding.inflate(LayoutInflater.from(parent.context), parent, false))
+        Holder(ItemWatchHistoryBinding.inflate(LayoutInflater.from(parent.context), parent, false).apply {
+            poster.clipToRoundedOutline()
+        })
     override fun onBindViewHolder(holder: Holder, position: Int) = holder.bind(getItem(position))
 
     inner class Holder(private val binding: ItemWatchHistoryBinding) : RecyclerView.ViewHolder(binding.root) {

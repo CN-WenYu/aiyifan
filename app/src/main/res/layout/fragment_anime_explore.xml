@@ -15,29 +15,17 @@
         app:elevation="0dp">
 
         <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="@dimen/dp_56"
-            android:gravity="center_vertical"
-            android:paddingStart="@dimen/dp_16"
-            android:paddingEnd="@dimen/dp_8"
+            style="@style/Widget.Aiyifan.PageTopBar.Catalog"
             app:layout_scrollFlags="scroll|enterAlways|snap">
 
             <TextView
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:text="@string/anime_explore_title"
-                android:textColor="@color/text_primary"
-                android:textSize="@dimen/sp_22"
-                android:textStyle="bold" />
+                style="@style/Widget.Aiyifan.PageTitle"
+                android:text="@string/anime_explore_title" />
 
-            <ImageButton
-                android:id="@+id/animeSearch"
-                android:layout_width="@dimen/dp_48"
-                android:layout_height="@dimen/dp_48"
-                android:background="?attr/selectableItemBackgroundBorderless"
-                android:contentDescription="@string/anime_search_hint"
-                android:src="@drawable/ic_anime_search" />
+            <ImageButton android:id="@+id/animeNavigation" style="@style/Widget.Aiyifan.CatalogIcon"
+                android:layout_marginEnd="@dimen/dp_8"
+                android:contentDescription="@string/catalog_anime" android:src="@drawable/ic_grid" />
+            <include android:id="@+id/animeCatalogActions" layout="@layout/catalog_toolbar_actions" />
         </LinearLayout>
     </com.google.android.material.appbar.AppBarLayout>
 
@@ -46,8 +34,8 @@
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:clipToPadding="false"
-        android:paddingStart="@dimen/dp_10"
-        android:paddingEnd="@dimen/dp_10"
+        android:paddingStart="@dimen/poster_grid_inset"
+        android:paddingEnd="@dimen/poster_grid_inset"
         android:paddingBottom="@dimen/dp_16"
         app:layout_behavior="@string/appbar_scrolling_view_behavior" />
 </androidx.coordinatorlayout.widget.CoordinatorLayout>

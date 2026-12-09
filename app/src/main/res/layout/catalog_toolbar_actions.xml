@@ -1,0 +1,11 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="wrap_content" android:layout_height="wrap_content"
+    android:gravity="center_vertical" android:orientation="horizontal">
+
+    <ImageButton android:id="@+id/catalogSearch" style="@style/Widget.Aiyifan.CatalogIcon"
+        android:contentDescription="@string/catalog_search" android:src="@drawable/ic_anime_search" />
+
+    <ImageButton android:id="@+id/catalogHistory" style="@style/Widget.Aiyifan.CatalogIcon"
+        android:layout_marginStart="@dimen/dp_8"
+        android:contentDescription="@string/catalog_history" android:src="@drawable/ic_catalog_history" />
+</LinearLayout>

@@ -1,9 +1,12 @@
 package com.aiyifan.app.feature.search
 
+import android.content.Context
+
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.aiyifan.app.R
 import com.aiyifan.app.core.data.AppGraph
+import com.aiyifan.app.core.data.ShortDramaDiscovery
 import com.aiyifan.app.core.data.anime.AnimeConfigMissing
 import com.aiyifan.app.core.data.anime.AnimeSearchSource
 import com.aiyifan.app.core.model.VideoSummary
@@ -20,6 +23,7 @@ internal class SearchViewModel(
     private val bangumiName: String,
     initialSource: AnimeSearchSource,
     val history: SearchHistory,
+    private val shortDramaContext: Context? = null,
 ) : ViewModel() {
     data class State(
         val preferredSource: AnimeSearchSource,
@@ -71,7 +75,10 @@ internal class SearchViewModel(
                         mutableState.value = state.value.copy(displayedSource = source)
                     }
                 } else null
-                val results = if (anime) hit?.videos.orEmpty() else AppGraph.catalogRepository.searchVideos(keyword)
+                val found = if (anime) hit?.videos.orEmpty() else AppGraph.catalogRepository.searchVideos(keyword)
+                val results = shortDramaContext?.let { context ->
+                    found.filter { ShortDramaDiscovery.matches(context, it) }
+                } ?: found
                 ensureActive()
                 history.save(keyword)
                 val page = if (results.isEmpty()) SearchPageState.Empty else SearchPageState.Success

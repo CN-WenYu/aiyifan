@@ -10,6 +10,10 @@ import org.json.JSONObject
 
 data class NavigationTag(val id: String, val name: String, val classType: Int, val index: Int, val subId: String)
 data class NavigationChannel(val id: String, val name: String, val tags: List<NavigationTag>)
+internal const val SHORT_DRAMA_CHANNEL_ID = "8"
+internal enum class ChannelSort(val slotValue: String) {
+    DEFAULT("0"), PLAY_COUNT("1"), SCORE("2"),
+}
 
 class ChannelNavigationRepository(
     private val fetcher: HttpFetcher = SharedHttpFetcher.get(),
@@ -70,18 +74,44 @@ class ChannelNavigationRepository(
         }
     }
 
-    suspend fun loadVideos(channelId: String, tag: NavigationTag, page: Int, size: Int = 30): HomeVideoPage {
+    suspend fun loadVideos(channelId: String, tag: NavigationTag, page: Int, size: Int = 30): HomeVideoPage =
+        loadVideos(channelId, listOf(tag), page, size)
+
+    internal suspend fun loadVideos(
+        channelId: String,
+        tags: List<NavigationTag>,
+        page: Int,
+        size: Int = 30,
+        sort: ChannelSort = ChannelSort.DEFAULT,
+    ): HomeVideoPage {
         require(page > 0 && size > 0)
         val body = JSONObject().put("page", page.toString()).put("size", size.toString())
-        val path = if (tag.classType == 2) {
-            body.put("titleId", channelId).put("ids", "0").put("name", tag.subId)
+        val special = tags.singleOrNull()?.takeIf { it.classType == 2 }
+        val path = if (special != null) {
+            body.put("titleId", channelId).put("ids", "0").put("name", special.subId)
             "api/List/GetSmallVideo?videoType=3"
         } else {
-            require(tag.index in 0..5)
-            val ids = MutableList(6) { "0" }.apply { this[tag.index] = tag.id }
+            require(tags.all { it.classType == 1 && it.index in 0..5 })
+            require(tags.distinctBy(NavigationTag::index).size == tags.size)
+            val ids = MutableList(6) { "0" }.apply {
+                tags.forEach { this[it.index] = it.id }
+                if (sort != ChannelSort.DEFAULT) this[0] = sort.slotValue
+            }
             body.put("titleid", channelId).put("ids", ids.joinToString(","))
             "api/List/GetConditionFilterData"
         }
+        return fetchPage(path, body, size)
+    }
+
+    internal suspend fun loadShortVideoChannel(channelId: String, page: Int, size: Int): HomeVideoPage =
+        fetchPage(
+            "api/List/GetSmallVideo?videoType=3",
+            JSONObject().put("titleId", channelId).put("ids", "0").put("name", "")
+                .put("page", page.toString()).put("size", size.toString()),
+            size,
+        )
+
+    private suspend fun fetchPage(path: String, body: JSONObject, size: Int): HomeVideoPage {
         val list = request(path, body).getJSONArray("list")
         val videos = buildList {
             for (i in 0 until list.length()) {
@@ -93,6 +123,10 @@ class ChannelNavigationRepository(
                     episodeKey = item.text("episodeKey"), score = item.text("score"),
                     playCount = item.optInt("playCount"), updateStatus = item.text("updateStatus"),
                     year = item.text("publishTime")?.take(4), area = item.text("regional"),
+                    releaseDate = item.text("publishTime"),
+                    contentType = item.text("contentType") ?: item.text("typeName"),
+                    mediaType = item.text("mediaType"),
+                    language = item.text("lang"),
                 ))
             }
         }.distinctBy { it.mediaKey }

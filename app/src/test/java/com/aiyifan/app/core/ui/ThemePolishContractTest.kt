@@ -51,11 +51,11 @@ class ThemePolishContractTest {
     }
 
     @Test
-    fun `download task toolbar uses the same background as the home tabs`() {
+    fun `bottom destinations use a surface and downloads toolbar uses the page`() {
         val homeBackground = view(root(layout("activity_main")), "bottomTabs").getAttribute("android:background")
         val downloads = root(layout("activity_downloads"))
-        assertEquals("@color/page_bg", homeBackground)
-        assertEquals(homeBackground, view(downloads, "topBar").getAttribute("android:background"))
+        assertEquals("@color/surface", homeBackground)
+        assertEquals("@color/page_bg", view(downloads, "topBar").getAttribute("android:background"))
     }
 
     private fun colorNames(directory: String): Set<String> = root(resource("$directory/colors.xml"))

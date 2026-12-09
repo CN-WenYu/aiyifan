@@ -9,11 +9,23 @@ import org.w3c.dom.Element
 class VideoCardLayoutTest {
 
     @Test
-    fun `every list poster overlays the shared bottom scrim`() {
-        listOf("item_home_video", "item_video_card", "item_search_result").forEach { name ->
+    fun `posters with overlaid text use the shared bottom scrim`() {
+        listOf("item_video_card", "item_search_result").forEach { name ->
             assertEquals(true, layoutFile(name).readText().contains("@drawable/bg_poster_bottom_scrim"))
         }
         assertEquals(true, drawableFile("bg_poster_bottom_scrim").readText().contains("android:startColor=\"#E6000000\""))
+    }
+
+    @Test
+    fun `grid title and metadata follow the poster outside its frame`() {
+        val layout = layoutFile("item_home_video")
+        val root = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(layout).documentElement
+        val children = (0 until root.childNodes.length).mapNotNull { root.childNodes.item(it) as? Element }
+        assertEquals(
+            listOf("@+id/cardFrame", "@+id/cardTitle", "@+id/cardMeta"),
+            children.map { it.getAttribute("android:id") },
+        )
+        assertEquals(false, layout.readText().contains("@drawable/bg_poster_bottom_scrim"))
     }
 
     @Test

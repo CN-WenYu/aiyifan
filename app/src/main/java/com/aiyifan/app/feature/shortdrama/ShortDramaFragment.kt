@@ -5,7 +5,6 @@ import android.util.Log
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
-import android.widget.TextView
 import androidx.annotation.VisibleForTesting
 import androidx.core.view.children
 import androidx.core.view.isInvisible
@@ -15,9 +14,18 @@ import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.aiyifan.app.R
+import com.aiyifan.app.feature.search.SearchActivity
+import com.aiyifan.app.feature.history.HistoryActivity
+import com.aiyifan.app.feature.navigation.NavigationActivity
+import com.aiyifan.app.feature.navigation.NavigationResultsActivity
+import com.aiyifan.app.core.data.remote.SHORT_DRAMA_CHANNEL_ID
+import com.aiyifan.app.core.data.ShortDramaDiscovery
+import com.aiyifan.app.core.model.VideoSummary
 import com.aiyifan.app.core.data.AppGraph
+import com.aiyifan.app.core.data.HomeVideoPage
 import com.aiyifan.app.core.model.ShortDramaCategory
-import com.aiyifan.app.core.ui.ChipAppearanceResolver
+import com.aiyifan.app.core.ui.catalogChip
+import com.aiyifan.app.core.ui.VideoPosterAdapter
 import com.aiyifan.app.core.ui.ContentStatusKind
 import com.aiyifan.app.core.ui.renderContentStatus
 import com.aiyifan.app.core.ui.resumedImageRequests
@@ -26,16 +34,19 @@ import com.aiyifan.app.feature.video.VideoPlayerActivity
 import com.bumptech.glide.RequestManager
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelChildren
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 
 class ShortDramaFragment : Fragment() {
     private var binding: FragmentShortDramaBinding? = null
     private var pagination = ShortDramaPagination()
-    private lateinit var adapter: ShortDramaAdapter
+    private lateinit var adapter: VideoPosterAdapter
     @VisibleForTesting
     internal lateinit var images: RequestManager
         private set
     private var requestJob: Job? = null
+    private lateinit var releaseDateJobs: Job
     private var loadingCategories = false
     private var categoryRefreshPending = false
     private var failed = false
@@ -44,16 +55,29 @@ class ShortDramaFragment : Fragment() {
     private var selectedCategory: ShortDramaCategory? = null
     private var categories: List<ShortDramaCategory> = emptyList()
     private var requestVersion = 0L
+    private var scrollToFirstPage = false
 
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View =
         FragmentShortDramaBinding.inflate(inflater, container, false).also { binding = it }.root
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         val ui = requireNotNull(binding)
+        releaseDateJobs = Job(viewLifecycleOwner.lifecycleScope.coroutineContext[Job])
         pagination = ShortDramaPagination()
         images = resumedImageRequests()
-        adapter = ShortDramaAdapter(images) { video ->
+        adapter = VideoPosterAdapter(images, getString(R.string.tab_short_drama)) { video ->
             startActivity(VideoPlayerActivity.intent(requireContext(), video.mediaKey))
+        }
+        ui.dramaCatalogActions.catalogSearch.setOnClickListener {
+            startActivity(SearchActivity.shortDramaIntent(requireContext()))
+        }
+        ui.dramaCatalogActions.catalogHistory.setOnClickListener {
+            startActivity(HistoryActivity.forShortDrama(requireContext()))
+        }
+        ui.dramaNavigation.setOnClickListener {
+            val channels = AppGraph.channelNavigationRepository.cachedChannels().filter { it.id == SHORT_DRAMA_CHANNEL_ID }
+            startActivity(if (channels.isEmpty()) NavigationActivity.fromShortDrama(requireContext())
+                else NavigationResultsActivity.forChannels(requireContext(), channels, SHORT_DRAMA_CHANNEL_ID))
         }
         val layout = GridLayoutManager(requireContext(), 2)
         ui.dramaRecycler.layoutManager = layout
@@ -110,27 +134,15 @@ class ShortDramaFragment : Fragment() {
     private fun renderCategories() {
         val ui = binding ?: return
         ui.dramaCategoryContainer.removeAllViews()
-        val all = TextView(requireContext()).apply {
-            text = getString(R.string.short_drama_all)
-            tag = null
-            setOnClickListener {
-                ui.dramaCategoryScroll.smoothCenterChild(it)
-                selectCategory(null)
-            }
-            layoutParams = categoryLayoutParams()
-        }
-        ui.dramaCategoryContainer.addView(all)
+        ui.dramaCategoryContainer.addView(requireContext().catalogChip(getString(R.string.short_drama_all)) {
+            ui.dramaCategoryScroll.smoothCenterChild(it)
+            selectCategory(null)
+        })
         categories.forEach { category ->
-            val tab = TextView(requireContext()).apply {
-                text = category.name
-                tag = category.id
-                setOnClickListener {
-                    ui.dramaCategoryScroll.smoothCenterChild(it)
-                    selectCategory(category)
-                }
-                layoutParams = categoryLayoutParams()
-            }
-            ui.dramaCategoryContainer.addView(tab)
+            ui.dramaCategoryContainer.addView(requireContext().catalogChip(category.name) {
+                ui.dramaCategoryScroll.smoothCenterChild(it)
+                selectCategory(category)
+            }.apply { tag = category.id })
         }
         updateCategoryAppearance()
     }
@@ -148,24 +160,15 @@ class ShortDramaFragment : Fragment() {
         loadCategories(refresh = true)
     }
 
-    private fun categoryLayoutParams() = ViewGroup.MarginLayoutParams(
-        ViewGroup.LayoutParams.WRAP_CONTENT,
-        ViewGroup.LayoutParams.WRAP_CONTENT,
-    ).apply { setMargins(4, 0, 4, 0) }
-
     private fun updateCategoryAppearance() {
         binding?.dramaCategoryContainer?.children?.forEach { view ->
-            val appearance = ChipAppearanceResolver.forSelection(view.tag == selectedCategory?.id)
-            view.setBackgroundResource(appearance.backgroundRes)
-            (view as TextView).setTextColor(resources.getColor(appearance.textColorRes, null))
-            view.setPadding(20, 10, 20, 10)
+            view.isSelected = view.tag == selectedCategory?.id
         }
     }
 
     private fun selectCategory(category: ShortDramaCategory?) {
         if (selectedCategory?.id == category?.id && pagination.videos.isNotEmpty()) return
         selectedCategory = category
-        requestVersion++
         requestJob?.cancel()
         pagination = ShortDramaPagination()
         adapter.submitList(null)
@@ -176,6 +179,11 @@ class ShortDramaFragment : Fragment() {
     private fun load(refresh: Boolean = false) {
         val ui = binding ?: return
         val request = pagination.begin(refresh) ?: return
+        if (request.page == 1) {
+            requestVersion++
+            releaseDateJobs.cancelChildren()
+            scrollToFirstPage = false
+        }
         val category = selectedCategory
         val categoryId = category?.id
         val version = requestVersion
@@ -195,13 +203,13 @@ class ShortDramaFragment : Fragment() {
                     AppGraph.catalogRepository.getShortDramaPage(request.page)
                 }
                 if (version == requestVersion && selectedCategory?.id == categoryId && pagination.complete(request, response)) {
-                    if (request.page == 1) refreshRequired = false
-                    adapter.submitList(pagination.videos.ifEmpty { null }) {
-                        if (binding === ui && request.page == 1) ui.dramaRecycler.scrollToPosition(0)
-                        ui.dramaRecycler.post {
-                            if (binding === ui && version == requestVersion) loadIfViewportHasRoom()
-                        }
+                    ShortDramaDiscovery.remember(requireContext(), response.videos.map(VideoSummary::mediaKey))
+                    if (request.page == 1) {
+                        refreshRequired = false
+                        scrollToFirstPage = true
                     }
+                    submitVideos(ui, version)
+                    if (category == null) loadReleaseDates(request.page, response, version)
                 }
             } catch (error: CancellationException) {
                 throw error
@@ -213,6 +221,29 @@ class ShortDramaFragment : Fragment() {
                 }
             } finally {
                 if (binding === ui && version == requestVersion) render()
+            }
+        }
+    }
+
+    private fun loadReleaseDates(page: Int, response: HomeVideoPage, version: Long) {
+        viewLifecycleOwner.lifecycleScope.launch(releaseDateJobs) {
+            val dates = AppGraph.catalogRepository.loadCardReleaseDates(SHORT_DRAMA_CHANNEL_ID, page, response.videos)
+            ensureActive()
+            if (dates.isEmpty() || version != requestVersion) return@launch
+            pagination.updateReleaseDates(dates)
+            binding?.let { submitVideos(it, version) }
+        }
+    }
+
+    private fun submitVideos(ui: FragmentShortDramaBinding, version: Long) {
+        adapter.submitList(pagination.videos.ifEmpty { null }) {
+            if (binding !== ui || version != requestVersion) return@submitList
+            if (scrollToFirstPage) {
+                scrollToFirstPage = false
+                ui.dramaRecycler.scrollToPosition(0)
+            }
+            ui.dramaRecycler.post {
+                if (binding === ui && version == requestVersion) loadIfViewportHasRoom()
             }
         }
     }
