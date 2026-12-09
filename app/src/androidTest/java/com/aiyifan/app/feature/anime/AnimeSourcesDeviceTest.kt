@@ -49,6 +49,7 @@ import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
+import java.io.IOException
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -102,6 +103,10 @@ class AnimeSourcesDeviceTest {
                         "继续搜索" -> """[{"id":43,"title":"$nextTitle"}]"""
                         "较慢搜索" -> "[]"
                         "全部为空" -> "[]"
+                        "失败后重试" -> {
+                            if (requests.count { it == XIFAN_SOURCE_ID to keyword } == 1) throw IOException("fixture")
+                            """[{"id":44,"title":"$latestTitle"}]"""
+                        }
                         "最新搜索" -> """[{"id":44,"title":"$latestTitle"}]"""
                         else -> error("Unexpected Xifan query: $keyword")
                     }
@@ -122,6 +127,7 @@ class AnimeSourcesDeviceTest {
                     when (keyword) {
                         "换源测试" -> """{"data":[]}"""
                         "全部为空" -> """{"data":[]}"""
+                        "失败后重试" -> throw IOException("fixture")
                         "较慢搜索" -> withContext(NonCancellable) {
                             staleStarted.complete(Unit)
                             finishStale.await()
@@ -135,6 +141,131 @@ class AnimeSourcesDeviceTest {
                 else -> error("Unexpected URL: $url")
             }
         }
+        try {
+            withSearchCatalog(transport, subscriptionJson) {
+                val bangumiName = context.getString(R.string.anime_source_bangumi)
+                val bangumiLabel = context.getString(R.string.anime_source_label, bangumiName)
+                val xifanLabel = context.getString(R.string.anime_source_label, xifanName)
+                ActivityScenario.launch<SearchActivity>(SearchActivity.animeIntent(context)).use { scenario ->
+                    submitSearch(scenario, "换源测试")
+                    runBlocking { withTimeout(6_000) { fallbackStarted.await() } }
+                    scenario.recreate()
+                    scenario.onActivity {
+                        assertTrue(it.findViewById<View>(R.id.searchSkeleton).isShown)
+                        assertTrue(!it.findViewById<View>(R.id.searchStatus).isShown)
+                        assertEquals("换源测试", it.findViewById<EditText>(R.id.searchEdit).text.toString())
+                        assertEquals(xifanLabel, it.findViewById<TextView>(R.id.anime_search_source).text.toString())
+                    }
+                    screenshot("anime-search-fallback-loading", xifanLabel)
+
+                    finishFallback.complete(Unit)
+                    awaitText(fallbackTitle, 6_000)
+                    scenario.recreate()
+                    screenshot("anime-search-fallback-hit", fallbackTitle)
+                    awaitText(xifanLabel, 6_000)
+
+                    submitSearch(scenario, "继续搜索")
+                    awaitText(nextTitle, 6_000)
+                    assertEquals(listOf(BANGUMI_SOURCE_ID to "换源测试", XIFAN_SOURCE_ID to "换源测试",
+                        XIFAN_SOURCE_ID to "继续搜索"), requests.toList())
+
+                    submitSearch(scenario, "较慢搜索")
+                    runBlocking { withTimeout(6_000) { staleStarted.await() } }
+                    screenshot("anime-search-fallback-reverse-loading", bangumiLabel)
+                    submitSearch(scenario, "最新搜索")
+                    awaitText(latestTitle, 6_000)
+                    finishStale.complete(Unit)
+                    runBlocking { withTimeout(6_000) { staleTransportFinished.await() } }
+                    screenshot("anime-search-fallback-latest", latestTitle)
+                    awaitText(xifanLabel, 6_000)
+                    assertEquals(null, find(staleTitle))
+
+                    submitSearch(scenario, "全部为空")
+                    val emptyMessage = context.getString(R.string.anime_search_empty)
+                    awaitText(emptyMessage, 6_000)
+                    scenario.recreate()
+                    screenshot("anime-search-recreated-empty", emptyMessage)
+                    awaitText(xifanLabel, 6_000)
+
+                    submitSearch(scenario, "失败后重试")
+                    val retryLabel = context.getString(R.string.home_status_retry)
+                    awaitText(retryLabel, 6_000)
+                    scenario.recreate()
+                    screenshot("anime-search-recreated-failure", retryLabel)
+                    scenario.onActivity {
+                        val retry = it.findViewById<View>(R.id.retryButton)
+                        assertTrue(retry.isShown)
+                        assertTrue(retry.performClick())
+                    }
+                    awaitText(latestTitle, 6_000)
+                    assertEquals(2, requests.count { it == XIFAN_SOURCE_ID to "失败后重试" })
+
+                    scenario.onActivity { activity ->
+                        activity.findViewById<EditText>(R.id.searchEdit).setText("手动选择")
+                        activity.findViewById<View>(R.id.anime_search_source).performClick()
+                    }
+                    val selectedChoice = getSearchSourceChoice(xifanName)
+                    assertTrue(awaitText(selectedChoice, 6_000).isChecked)
+                    screenshot("anime-search-source-sheet", context.getString(R.string.anime_playback_sources))
+                    click(getSearchSourceChoice(bangumiName))
+                    awaitText(manualTitle, 6_000)
+                    awaitText(bangumiLabel, 6_000)
+                    assertEquals(BANGUMI_SOURCE_ID to "手动选择", requests.last())
+                }
+            }
+        } finally {
+            finishFallback.complete(Unit)
+            finishStale.complete(Unit)
+        }
+    }
+
+    @Test
+    fun openSearchSourceSheetUpdatesWhenSubscriptionFirstLoads() {
+        assumeTrue(BuildConfig.ANIME_ENABLED)
+        val releaseBangumi = CompletableDeferred<Unit>()
+        val subscriptionStarted = CompletableDeferred<Unit>()
+        val releaseSubscription = CompletableDeferred<Unit>()
+        val transport = AnimeTransport { url, _, _ ->
+            when {
+                url.contains("/search/subjects?") -> {
+                    releaseBangumi.await()
+                    """{"data":[]}"""
+                }
+                url == AnimeSubscription.URL -> {
+                    subscriptionStarted.complete(Unit)
+                    releaseSubscription.await()
+                    """{"schemaVersion":2,"mediaSources":[
+                        {"id":"xifan-dongman-next","factoryId":"json-api",
+                         "arguments":{"name":"稀饭动漫 NEXT","searchConfig":{"headers":"apikey: fixture-key"}}}
+                    ]}"""
+                }
+                url.endsWith("/search_animes") -> """[{"id":42,"title":"首次换源结果"}]"""
+                url.endsWith("/get_anime_detail") -> """{"anime":{"id":42,"title":"首次换源结果"},"sources":[]}"""
+                else -> error("Unexpected URL: $url")
+            }
+        }
+        try {
+            withSearchCatalog(transport, null) {
+                ActivityScenario.launch<SearchActivity>(SearchActivity.animeIntent(context)).use { scenario ->
+                    submitSearch(scenario, "首次换源")
+                    scenario.onActivity { it.findViewById<View>(R.id.anime_search_source).performClick() }
+                    awaitText(getSearchSourceChoice(context.getString(R.string.anime_source_bangumi)), 6_000)
+                    val newChoice = getSearchSourceChoice("稀饭动漫 NEXT")
+                    assertEquals(null, find(newChoice))
+                    releaseBangumi.complete(Unit)
+                    runBlocking { withTimeout(6_000) { subscriptionStarted.await() } }
+                    releaseSubscription.complete(Unit)
+                    assertTrue(awaitText(newChoice, 6_000).isChecked)
+                    screenshot("anime-search-source-sheet-first-load", newChoice)
+                }
+            }
+        } finally {
+            releaseBangumi.complete(Unit)
+            releaseSubscription.complete(Unit)
+        }
+    }
+
+    private fun withSearchCatalog(transport: AnimeTransport, subscriptionJson: String?, test: () -> Unit) {
         val subscription = AnimeSubscription(transport, { subscriptionJson }, {})
         val xifan = XifanSource(transport, { "fixture-key" }, requestIntervalMs = 0)
         val sources = AnimeOnlineSources(
@@ -160,60 +291,8 @@ class AnimeSourcesDeviceTest {
             restore += replaceDelegate("animeCatalog", catalog)
         }
         try {
-            val bangumiName = context.getString(R.string.anime_source_bangumi)
-            val bangumiLabel = context.getString(R.string.anime_source_label, bangumiName)
-            val xifanLabel = context.getString(R.string.anime_source_label, xifanName)
-            ActivityScenario.launch<SearchActivity>(SearchActivity.animeIntent(context)).use { scenario ->
-                submitSearch(scenario, "换源测试")
-                runBlocking { withTimeout(6_000) { fallbackStarted.await() } }
-                scenario.onActivity {
-                    assertTrue(it.findViewById<View>(R.id.searchSkeleton).isShown)
-                    assertTrue(!it.findViewById<View>(R.id.searchStatus).isShown)
-                    assertEquals(xifanLabel, it.findViewById<TextView>(R.id.anime_search_source).text.toString())
-                }
-                screenshot("anime-search-fallback-loading", xifanLabel)
-
-                finishFallback.complete(Unit)
-                screenshot("anime-search-fallback-hit", fallbackTitle)
-                scenario.onActivity {
-                    assertEquals(xifanLabel, it.findViewById<TextView>(R.id.anime_search_source).text.toString())
-                }
-
-                submitSearch(scenario, "继续搜索")
-                awaitText(nextTitle, 6_000)
-                assertEquals(listOf(BANGUMI_SOURCE_ID to "换源测试", XIFAN_SOURCE_ID to "换源测试",
-                    XIFAN_SOURCE_ID to "继续搜索"), requests.toList())
-
-                submitSearch(scenario, "较慢搜索")
-                runBlocking { withTimeout(6_000) { staleStarted.await() } }
-                screenshot("anime-search-fallback-reverse-loading", bangumiLabel)
-                submitSearch(scenario, "最新搜索")
-                awaitText(latestTitle, 6_000)
-                finishStale.complete(Unit)
-                runBlocking { withTimeout(6_000) { staleTransportFinished.await() } }
-                screenshot("anime-search-fallback-latest", latestTitle)
-                awaitText(xifanLabel, 6_000)
-                assertEquals(null, find(staleTitle))
-
-                submitSearch(scenario, "全部为空")
-                awaitText(context.getString(R.string.anime_search_empty), 6_000)
-                awaitText(xifanLabel, 6_000)
-
-                scenario.onActivity { activity ->
-                    activity.findViewById<EditText>(R.id.searchEdit).setText("手动选择")
-                    activity.findViewById<View>(R.id.anime_search_source).performClick()
-                }
-                val selectedChoice = getSearchSourceChoice(xifanName)
-                assertTrue(awaitText(selectedChoice, 6_000).isChecked)
-                screenshot("anime-search-source-sheet", context.getString(R.string.anime_playback_sources))
-                click(getSearchSourceChoice(bangumiName))
-                awaitText(manualTitle, 6_000)
-                awaitText(bangumiLabel, 6_000)
-                assertEquals(BANGUMI_SOURCE_ID to "手动选择", requests.last())
-            }
+            test()
         } finally {
-            finishFallback.complete(Unit)
-            finishStale.complete(Unit)
             instrumentation.runOnMainSync {
                 restore.asReversed().forEach { it() }
                 AppCompatDelegate.setDefaultNightMode(originalTheme)

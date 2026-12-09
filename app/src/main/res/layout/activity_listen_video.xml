@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/page_bg"
+    android:padding="@dimen/dp_16">
+
+    <FrameLayout
+        android:id="@+id/content"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent">
+
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center"
+            android:gravity="center_horizontal"
+            android:orientation="vertical">
+
+            <ImageView
+                android:id="@+id/cover"
+                android:layout_width="0dp"
+                android:layout_height="0dp"
+                android:background="@drawable/bg_poster"
+                android:scaleType="centerCrop" />
+
+            <LinearLayout
+                android:id="@+id/controls"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/dp_24"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <ImageButton
+                    android:id="@+id/previousEpisode"
+                    android:layout_width="@dimen/dp_48"
+                    android:layout_height="@dimen/dp_48"
+                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:contentDescription="@string/listen_video_previous"
+                    android:src="@drawable/ic_skip_previous"
+                    app:tint="@color/text_primary" />
+
+                <ImageButton
+                    android:id="@+id/playPause"
+                    android:layout_width="@dimen/dp_56"
+                    android:layout_height="@dimen/dp_56"
+                    android:layout_marginHorizontal="@dimen/dp_16"
+                    android:background="@drawable/bg_listen_video_play"
+                    android:contentDescription="@string/listen_video_play"
+                    android:src="@drawable/ic_play"
+                    app:tint="@color/download_primary_ink" />
+
+                <ImageButton
+                    android:id="@+id/nextEpisode"
+                    android:layout_width="@dimen/dp_48"
+                    android:layout_height="@dimen/dp_48"
+                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:contentDescription="@string/listen_video_next"
+                    android:src="@drawable/ic_skip_next"
+                    app:tint="@color/text_primary" />
+            </LinearLayout>
+        </LinearLayout>
+    </FrameLayout>
+</FrameLayout>

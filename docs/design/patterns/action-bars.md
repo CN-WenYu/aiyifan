@@ -12,6 +12,8 @@
 
 下载库、下载合集和下载任务的「编辑／完成」复用 `Widget.Aiyifan.TopBarAction`。标题栏尾侧沿正文列的 16dp 边距定位，用 12dp 内边距承载触控区域，外层用 -12dp 尾侧布局边距补偿。下载编辑工具栏共享等宽操作、内容区边距和触控间隙。 [顶部动作实现](../../../app/src/main/res/values/action_bar_styles.xml) · [视觉对齐](button-alignment.md) · [Android 触控目标](https://developer.android.com/guide/topics/ui/accessibility/apps#touch-targets)
 
+Android 首页顶栏在手机和平板的浅色、深色主题下均使用 44dp 直径的白底圆形品牌图标。图标复用现有品牌图案，起始侧距页面边缘 16dp，与搜索框相隔 8dp。 [首页布局](../../../app/src/main/res/layout/fragment_home.xml)
+
 HarmonyOS 采用 vp，相关操作留 8vp，页面边缘与独立组通常留 16vp，内容块通常留 24vp。标题、主题动作和影片详情按钮由 ArkUI 的容器内边距、间距和最小尺寸控制。 [ArkUI 尺寸约束](https://github.com/openharmony/docs/blob/master/en/application-dev/reference/apis-arkui/arkui-ts/ts-universal-attributes-size.md)
 
 验收时检查热区边界、最窄窗口、大字号，以及操作显隐前后标题和正文的对齐。 [界面工作流](../../conventions/ui-workflow.md)

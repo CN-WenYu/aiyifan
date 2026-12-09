@@ -33,6 +33,7 @@ import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
+import androidx.appcompat.widget.TooltipCompat
 import androidx.core.content.ContextCompat
 import androidx.core.view.isVisible
 import androidx.core.view.ViewCompat
@@ -40,6 +41,7 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.doOnLayout
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.Lifecycle
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
@@ -74,11 +76,13 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Job
 import kotlin.math.abs
+import java.util.UUID
 
 class VideoPlayerActivity : AppCompatActivity() {
     private lateinit var binding: ActivityVideoPlayerBinding
     private lateinit var playbackController: VideoPlaybackController
     private var playbackSelectionToken = -1L
+    private var pendingListeningId: String? = null
     private var offlineErrorShown = false
     private val offlineDownloadId: String? get() = intent.getStringExtra(EXTRA_DOWNLOAD_ID)
     private var detail: VideoDetail? = null
@@ -279,6 +283,11 @@ class VideoPlayerActivity : AppCompatActivity() {
         }
         binding.animePlaybackSource.setOnClickListener { selectAnimeSource() }
         binding.floatingWindowButton.setOnClickListener { showFloatingPresentation() }
+        binding.listenVideoButton.setOnClickListener { openListeningPage() }
+        binding.fullScreenListenVideoButton.setOnClickListener { openListeningPage() }
+        TooltipCompat.setTooltipText(binding.listenVideoButton, getString(R.string.listen_video))
+        TooltipCompat.setTooltipText(binding.fullScreenListenVideoButton, getString(R.string.listen_video))
+        updateListenVideoButtons()
         binding.inAppMiniPlayPauseButton.setOnClickListener {
             playbackController.togglePlayPause()
             updateInAppMiniPlayPauseButton()
@@ -327,6 +336,15 @@ class VideoPlayerActivity : AppCompatActivity() {
             stopService(FloatingPlayerService.intent(this))
         }
         val mediaKey = intent.getStringExtra(EXTRA_MEDIA_KEY).orEmpty()
+        val returnedId = intent.getStringExtra(ListenVideoActivity.EXTRA_LISTENING_ID)
+        if (returnedId != null && playbackController.requestedMediaKey == mediaKey &&
+            intent.getLongExtra(STATE_LISTENING_SELECTION, -1L) == playbackController.selectionToken
+        ) {
+            playbackController.activeSession?.offlineDownloadId?.let { intent.putExtra(EXTRA_DOWNLOAD_ID, it) }
+            playbackController.endListening(returnedId)
+        }
+        intent.removeExtra(ListenVideoActivity.EXTRA_LISTENING_ID)
+        intent.removeExtra(STATE_LISTENING_SELECTION)
         val needsLoad = playbackController.requestedMediaKey != mediaKey ||
             playbackController.requestedOfflineDownloadId != offlineDownloadId ||
             detailState == DetailState.Loading && playbackController.activeSession == null && !playbackController.isLoading
@@ -352,6 +370,7 @@ class VideoPlayerActivity : AppCompatActivity() {
             syncFromActivePlaybackSession()
             renderAnimePlaybackRetry()
             updateEpisodeButtons()
+            updateListenVideoButtons()
             updateInAppMiniPlayPauseButton()
             renderNextEpisodeHint()
             if (playbackController.isPlaybackEnded) {
@@ -1055,7 +1074,7 @@ class VideoPlayerActivity : AppCompatActivity() {
     }
 
     private fun advanceEpisodeAutomatically(positionMs: Long? = null) {
-        if (playerGestureListener.isBoostingFromPause ||
+        if (playbackController.isListening || playerGestureListener.isBoostingFromPause ||
             automaticAdvanceJob?.isActive == true || playbackController.isLoading
         ) return
         automaticAdvanceJob = lifecycleScope.launch {
@@ -1070,6 +1089,7 @@ class VideoPlayerActivity : AppCompatActivity() {
     }
 
     private fun attachPlayerToCurrentSurface() {
+        if (playbackController.isListening) return
         playerGestureListener.cancel()
         if (isInAppMiniPlayerVisible && restorePipLayout == null) {
             playbackController.attach(binding.inAppMiniPlayerView)
@@ -1202,9 +1222,62 @@ class VideoPlayerActivity : AppCompatActivity() {
             FullScreenControlVisibility.shouldShowTitleBar(isFullScreen, controllerVisibility)
     }
 
+    private fun updateListenVideoButtons() {
+        val enabled = ownsPlaybackSelection() && playbackController.canStartListening &&
+            pendingListeningId == null && !overlayHandoffPending && !openingOverlaySettings
+        binding.listenVideoButton.isEnabled = enabled
+        binding.fullScreenListenVideoButton.isEnabled = enabled
+        binding.listenVideoButton.alpha = if (enabled) 1f else .38f
+        binding.fullScreenListenVideoButton.alpha = binding.listenVideoButton.alpha
+    }
+
+    private fun openListeningPage() {
+        if (pendingListeningId != null || !ownsPlaybackSelection() || !playbackController.canStartListening ||
+            overlayHandoffPending || openingOverlaySettings
+        ) return
+        playerGestureListener.cancel()
+        val playback = playbackController
+        val id = UUID.randomUUID().toString()
+        val selection = playbackSelectionToken
+        pendingListeningId = id
+        updateListenVideoButtons()
+        val result = object : ResultReceiver(Handler(Looper.getMainLooper())) {
+            override fun onReceiveResult(resultCode: Int, resultData: Bundle?) {
+                if (pendingListeningId != id || !lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+                    if (pendingListeningId == id) pendingListeningId = null
+                    if (playback.endListening(id) && lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+                        attachPlayerToCurrentSurface()
+                    }
+                    return
+                }
+                pendingListeningId = null
+                if (resultCode == ListenVideoService.RESULT_STARTED && playback.listeningId == id && ownsPlaybackSelection()) {
+                    intent.putExtra(ListenVideoActivity.EXTRA_LISTENING_ID, id)
+                    intent.putExtra(STATE_LISTENING_SELECTION, selection)
+                    if (runCatching { startActivity(ListenVideoActivity.intent(this@VideoPlayerActivity, id)) }.isSuccess) return
+                    intent.removeExtra(ListenVideoActivity.EXTRA_LISTENING_ID)
+                    intent.removeExtra(STATE_LISTENING_SELECTION)
+                }
+                if (playback.endListening(id)) attachPlayerToCurrentSurface()
+                showListeningStartFailure()
+            }
+        }
+        if (runCatching { startService(ListenVideoService.startIntent(this, id, selection, result)) }.getOrNull() == null) {
+            pendingListeningId = null
+            showListeningStartFailure()
+        }
+    }
+
+    private fun showListeningStartFailure() {
+        updateListenVideoButtons()
+        Toast.makeText(this, R.string.listen_video_start_failed, Toast.LENGTH_SHORT).show()
+    }
+
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()
-        if (openingOverlaySettings || overlayHandoffPending || playbackController.hasOverlayOwner) return
+        if (openingOverlaySettings || overlayHandoffPending || playbackController.hasOverlayOwner ||
+            pendingListeningId != null || playbackController.isListening
+        ) return
         if (!ScreenOffPlaybackObserver.canPlay(this)) return
         when (currentDestination()) {
             PlaybackDestination.PICTURE_IN_PICTURE -> {
@@ -1303,7 +1376,7 @@ class VideoPlayerActivity : AppCompatActivity() {
     }
 
     private fun showFloatingPresentation() {
-        if (overlayHandoffPending || openingOverlaySettings) return
+        if (overlayHandoffPending || openingOverlaySettings || pendingListeningId != null || playbackController.isListening) return
         if (!ownsPlaybackSelection() || !playbackController.isPrepared || playbackController.hasPlaybackError) {
             Toast.makeText(this, R.string.floating_player_not_ready, Toast.LENGTH_SHORT).show()
             return
@@ -1538,7 +1611,7 @@ class VideoPlayerActivity : AppCompatActivity() {
             isInAppMiniPlayerVisible = false
             binding.inAppMiniPlayer.isVisible = false
         }
-        if (ownsPlaybackSelection() &&
+        if (!playbackController.isListening && ownsPlaybackSelection() &&
             (!ScreenOffPlaybackObserver.canPlay(this) ||
             (!overlayHandoffPending && !playbackController.hasOverlayOwner && !isChangingConfigurations)
             )
@@ -1567,7 +1640,7 @@ class VideoPlayerActivity : AppCompatActivity() {
         speedPlayer = null
         binding.playerView.player = null
         binding.inAppMiniPlayerView.player = null
-        if (isFinishing && !playbackController.hasOverlayOwner &&
+        if (isFinishing && !playbackController.hasOverlayOwner && !playbackController.isListening &&
             ownsPlaybackSelection()
         ) {
             playbackController.saveHistory()
@@ -1883,6 +1956,7 @@ class VideoPlayerActivity : AppCompatActivity() {
         private const val EXTRA_AUTO_PLAY_ANIME = "autoPlayAnime"
         private const val EXTRA_ANIME_SOURCE = "preferredAnimeSource"
         private const val STATE_PICTURE_MODE = "pictureMode"
+        private const val STATE_LISTENING_SELECTION = "listeningSelection"
         private const val NORMAL_PLAYER_HEIGHT_DP = 211
         private const val IN_APP_MINI_MIN_WIDTH_DP = 180
         private const val IN_APP_MINI_MARGIN_DP = 16

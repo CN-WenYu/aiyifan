@@ -17,7 +17,11 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.doOnNextLayout
 import androidx.core.view.isVisible
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.aiyifan.app.BuildConfig
@@ -25,7 +29,6 @@ import com.aiyifan.app.R
 import com.aiyifan.app.core.ui.renderContentStatus
 import com.aiyifan.app.core.ui.ContentStatusKind
 import com.aiyifan.app.core.data.AppGraph
-import com.aiyifan.app.core.data.anime.AnimeConfigMissing
 import com.aiyifan.app.core.data.anime.AnimeSearchSource
 import com.aiyifan.app.core.data.anime.AnimeSourceKey
 import com.aiyifan.app.core.data.anime.BANGUMI_SOURCE_ID
@@ -46,23 +49,19 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
-import org.json.JSONArray
 
 class SearchActivity : AppCompatActivity() {
     private lateinit var binding: ActivitySearchBinding
     private lateinit var resultAdapter: SearchResultAdapter
     private lateinit var suggestionAdapter: SearchSuggestionAdapter
     private val anime by lazy { BuildConfig.ANIME_ENABLED && intent.getBooleanExtra(EXTRA_ANIME, false) }
-    private val historyPrefs by lazy {
-        getSharedPreferences(if (anime) ANIME_PREFS_NAME else PREFS_NAME, Context.MODE_PRIVATE)
-    }
+    private lateinit var model: SearchViewModel
     private var suggestionJob: Job? = null
-    private var searchJob: Job? = null
     private var resultDetailsJob: Job? = null
     private var resultDetailsLoader: SearchResultDetailsLoader? = null
-    private var searchRequestVersion = 0L
     private var historyExpanded = false
-    private var preferredSource = AnimeSearchSource(BANGUMI_SOURCE_ID, "")
+    private var restoringInput = false
+    private var renderedSubmission: SearchViewModel.Submission? = null
     private val displayedSourceId = MutableStateFlow(BANGUMI_SOURCE_ID)
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -72,6 +71,20 @@ class SearchActivity : AppCompatActivity() {
             return
         }
         super.onCreate(savedInstanceState)
+        val bangumiName = getString(R.string.anime_source_bangumi)
+        model = ViewModelProvider(this, viewModelFactory {
+            initializer {
+                SearchViewModel(
+                    anime,
+                    bangumiName,
+                    AnimeSearchSource(
+                        savedInstanceState?.getString(STATE_SOURCE) ?: BANGUMI_SOURCE_ID,
+                        savedInstanceState?.getString(STATE_SOURCE_NAME) ?: bangumiName,
+                    ),
+                    SearchHistory(applicationContext, anime),
+                )
+            }
+        })[SearchViewModel::class.java]
         setupEdgeToEdge()
         binding = ActivitySearchBinding.inflate(layoutInflater)
         setContentView(binding.root)
@@ -80,30 +93,43 @@ class SearchActivity : AppCompatActivity() {
 
         if (anime) {
             binding.searchEdit.setHint(R.string.anime_search_hint)
-            preferredSource = AnimeSearchSource(
-                savedInstanceState?.getString(STATE_SOURCE) ?: BANGUMI_SOURCE_ID,
-                savedInstanceState?.getString(STATE_SOURCE_NAME) ?: getString(R.string.anime_source_bangumi),
-            )
             binding.animeSearchSource.isVisible = true
-            renderSource(animate = false)
             binding.animeSearchSource.setOnClickListener {
                 showAnimeSources(displayedSourceId, onUpdated = {
-                    if (preferredSource.id != BANGUMI_SOURCE_ID && binding.searchEdit.text.isNotBlank()) executeSearch()
-                }) { id, name ->
-                    if (id != preferredSource.id || id != displayedSourceId.value) {
-                        preferredSource = AnimeSearchSource(id, name)
-                        renderSource()
-                        if (binding.searchEdit.text.isNotBlank()) executeSearch()
+                    if (model.state.value.preferredSource.id != BANGUMI_SOURCE_ID && binding.searchEdit.text.isNotBlank()) {
+                        executeSearch()
                     }
+                }) { id, name ->
+                    suggestionJob?.cancel()
+                    model.selectSource(AnimeSearchSource(id, name), binding.searchEdit.text.toString().trim())
                 }
             }
         }
         setupLists()
+        model.state.value.submission?.let { binding.searchEdit.setText(it.keyword) }
         setupInteractions()
         renderInitialState()
+        renderState(model.state.value, animateSource = false)
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                model.state.collect { renderState(it) }
+            }
+        }
     }
 
-    private fun renderSource(source: AnimeSearchSource = preferredSource, animate: Boolean = true) {
+    private fun renderState(state: SearchViewModel.State, animateSource: Boolean = true) {
+        if (anime) renderSource(state.displayedSource, animateSource)
+        val submission = state.submission
+        if (submission === renderedSubmission) return
+        renderedSubmission = submission
+        clearResultDetails()
+        if (submission == null) return
+        binding.initialScroll.isVisible = false
+        binding.suggestionRecycler.isVisible = false
+        renderSearchState(submission.page, submission.results, submission.failure)
+    }
+
+    private fun renderSource(source: AnimeSearchSource, animate: Boolean) {
         val button = binding.animeSearchSource
         val label = getString(R.string.anime_source_label, source.name)
         val changed = displayedSourceId.value != source.id || button.text.toString() != label
@@ -121,8 +147,21 @@ class SearchActivity : AppCompatActivity() {
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
-        outState.putString(STATE_SOURCE, preferredSource.id)
-        outState.putString(STATE_SOURCE_NAME, preferredSource.name)
+        if (!::model.isInitialized) return
+        outState.putString(STATE_SOURCE, model.state.value.preferredSource.id)
+        outState.putString(STATE_SOURCE_NAME, model.state.value.preferredSource.name)
+    }
+
+    override fun onRestoreInstanceState(savedInstanceState: Bundle) {
+        restoringInput = true
+        try {
+            super.onRestoreInstanceState(savedInstanceState)
+        } finally {
+            restoringInput = false
+        }
+        if (::model.isInitialized && model.state.value.submission == null) {
+            requestSuggestions(binding.searchEdit.text.toString().trim())
+        }
     }
 
     private fun setupLists() {
@@ -170,6 +209,8 @@ class SearchActivity : AppCompatActivity() {
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
 
             override fun afterTextChanged(editable: Editable?) {
+                if (restoringInput) return
+                model.editQuery()
                 requestSuggestions(editable?.toString().orEmpty().trim())
             }
         })
@@ -182,10 +223,7 @@ class SearchActivity : AppCompatActivity() {
 
     private fun requestSuggestions(keyword: String) {
         suggestionJob?.cancel()
-        searchJob?.cancel()
         clearResultDetails()
-        searchRequestVersion++
-        if (anime) renderSource()
         if (keyword.isBlank()) {
             renderInitialState()
             return
@@ -212,7 +250,7 @@ class SearchActivity : AppCompatActivity() {
         }
     }
 
-    private fun executeSearch(retrySourceInitialization: Boolean = false) {
+    private fun executeSearch() {
         val keyword = binding.searchEdit.text.toString().trim()
         if (keyword.isEmpty()) {
             binding.searchEdit.error = if (anime) getString(R.string.anime_search_hint) else "请输入搜索内容"
@@ -220,51 +258,8 @@ class SearchActivity : AppCompatActivity() {
             return
         }
         suggestionJob?.cancel()
-        searchJob?.cancel()
-        clearResultDetails()
-        val requestVersion = ++searchRequestVersion
-        val selectedSource = preferredSource
-        binding.initialScroll.isVisible = false
-        binding.suggestionRecycler.isVisible = false
-        renderSearchState(SearchPageState.Loading)
-        searchJob = lifecycleScope.launch {
-            runCatching {
-                if (anime) {
-                    val hit = AppGraph.animeCatalog.searchWithFallback(
-                        keyword, selectedSource, getString(R.string.anime_source_bangumi), retrySourceInitialization,
-                    ) { source ->
-                        if (isCurrentSearch(requestVersion)) renderSource(source)
-                    }
-                    hit?.videos.orEmpty() to hit?.source
-                } else {
-                    AppGraph.catalogRepository.searchVideos(keyword) to null
-                }
-            }
-                .onSuccess { (results, matchedSource) ->
-                    if (!isCurrentSearch(requestVersion)) return@onSuccess
-                    if (matchedSource != null) preferredSource = matchedSource
-                    if (anime) renderSource()
-                    saveKeyword(keyword)
-                    renderSearchState(
-                        if (results.isEmpty()) SearchPageState.Empty else SearchPageState.Success,
-                        results,
-                    )
-                }
-                .onFailure { error ->
-                    if (error is CancellationException) throw error
-                    if (isCurrentSearch(requestVersion)) {
-                        if (anime) renderSource()
-                        renderSearchState(
-                            SearchPageState.Failure,
-                            failure = if (error is AnimeConfigMissing) R.string.anime_source_missing else R.string.search_results_failed,
-                        )
-                    }
-                }
-        }
+        model.search(keyword)
     }
-
-    private fun isCurrentSearch(requestVersion: Long): Boolean =
-        requestVersion == searchRequestVersion && !isFinishing
 
     private fun renderSearchState(
         state: SearchPageState,
@@ -301,7 +296,7 @@ class SearchActivity : AppCompatActivity() {
                 else -> null
             },
             detectOffline = failure != R.string.anime_source_missing,
-            onAction = if (state.showRetry) ({ executeSearch(retrySourceInitialization = true) }) else null,
+            onAction = if (state.showRetry) model::retry else null,
         )
     }
 
@@ -340,7 +335,7 @@ class SearchActivity : AppCompatActivity() {
     }
 
     private fun renderHistory() {
-        val history = readHistory()
+        val history = model.history.read()
         val visibleHistory = if (historyExpanded) history else history.take(HISTORY_PREVIEW_SIZE)
         renderKeywords(binding.historyContainer, visibleHistory)
         binding.clearHistoryButton.isVisible = history.isNotEmpty()
@@ -377,37 +372,13 @@ class SearchActivity : AppCompatActivity() {
         }
     }
 
-    private fun readHistory(): List<String> {
-        val stored = historyPrefs.getString(HISTORY_KEY, null)
-        if (stored != null) {
-            return runCatching {
-                val values = JSONArray(stored)
-                List(values.length()) { index -> values.optString(index).trim() }.filter { it.isNotBlank() }
-            }.getOrDefault(emptyList())
-        }
-        val legacy = historyPrefs.getStringSet(LEGACY_HISTORY_KEY, emptySet()).orEmpty().toList()
-        if (legacy.isNotEmpty()) writeHistory(legacy)
-        return legacy
-    }
-
-    private fun saveKeyword(keyword: String) {
-        writeHistory((listOf(keyword) + readHistory().filterNot { it.equals(keyword, ignoreCase = true) }).take(HISTORY_LIMIT))
-    }
-
-    private fun writeHistory(keywords: List<String>) {
-        historyPrefs.edit()
-            .putString(HISTORY_KEY, JSONArray(keywords).toString())
-            .remove(LEGACY_HISTORY_KEY)
-            .apply()
-    }
-
     private fun confirmClearHistory() {
         showDestructiveConfirmation(
             R.string.search_history_clear_title,
             getString(R.string.search_history_clear_message),
             R.string.search_history_clear_action,
         ) {
-            historyPrefs.edit().remove(HISTORY_KEY).remove(LEGACY_HISTORY_KEY).apply()
+            model.history.clear()
             historyExpanded = false
             renderHistory()
             Toast.makeText(this, R.string.search_history_cleared, Toast.LENGTH_SHORT).show()
@@ -427,7 +398,6 @@ class SearchActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         suggestionJob?.cancel()
-        searchJob?.cancel()
         clearResultDetails()
         super.onDestroy()
     }
@@ -439,11 +409,6 @@ class SearchActivity : AppCompatActivity() {
         private const val EXTRA_ANIME = "anime"
         private const val STATE_SOURCE = "anime_search_source"
         private const val STATE_SOURCE_NAME = "anime_search_source_name"
-        private const val ANIME_PREFS_NAME = "anime_search_history"
-        private const val PREFS_NAME = "search_history"
-        private const val HISTORY_KEY = "history_ordered"
-        private const val LEGACY_HISTORY_KEY = "keywords"
-        private const val HISTORY_LIMIT = 20
         private const val HISTORY_PREVIEW_SIZE = 10
         private const val SUGGESTION_DELAY_MS = 300L
     }

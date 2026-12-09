@@ -9,6 +9,9 @@ import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.HttpDataSource
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.common.MediaItem
+import androidx.media3.common.AudioAttributes
+import androidx.media3.common.C
+import androidx.media3.common.TrackSelectionParameters
 import com.aiyifan.app.core.download.OfflineDownloadRepository
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.common.Player
@@ -62,6 +65,7 @@ interface PlaybackEngine {
     val hasPlaybackError: Boolean get() = false
     val playbackHttpStatus: Int? get() = null
     val hasRenderedFirstFrame: Boolean get() = false
+    val isAudioPlaying: Boolean get() = false
     val isBuffering: Boolean get() = false
 
     fun setOfflineMedia(downloadId: String) { error("Offline playback is unavailable") }
@@ -86,6 +90,8 @@ interface PlaybackEngine {
     fun attach(playerView: PlayerView)
 
     fun detach()
+
+    fun setListening(enabled: Boolean) = Unit
 
     fun release()
 }
@@ -227,6 +233,36 @@ class VideoPlaybackController internal constructor(
     var requestedMediaKey: String? = null
         private set
     val playWhenReady: Boolean get() = !released && engine.playWhenReady
+    internal var listeningId: String? = null
+        private set
+    internal val isListening: Boolean get() = !released && listeningId != null
+    internal val canStartListening: Boolean
+        get() = isPrepared && engine.isReady && !isLoading && !hasPlaybackError &&
+            !hasOverlayOwner && !isListening
+    internal val mediaSession: MediaSession? get() = (session as? Media3PlaybackSession)?.mediaSession
+
+    private fun canStartPlayback() = isListening || canPlay()
+
+    internal fun beginListening(id: String, selection: Long): Boolean {
+        if (selection != selectionToken || !canStartListening) return false
+        listeningId = id
+        engine.detach()
+        engine.setListening(true)
+        notifyState()
+        return true
+    }
+
+    internal fun endListening(id: String): Boolean {
+        if (!isListening || listeningId != id) return false
+        listeningId = null
+        engine.setListening(false)
+        if (!canPlay()) pause() else notifyState()
+        return true
+    }
+
+    internal fun onScreenOff() {
+        if (!isListening) pause()
+    }
 
     private val removeStateListener = engine.addStateListener {
         if (!replacingMedia && !released) {
@@ -244,11 +280,12 @@ class VideoPlaybackController internal constructor(
                 automaticAdvanceAtEnd = false
             }
             applyPendingIntro()
-            if (engine.playWhenReady && !canPlay()) pause()
+            if (engine.playWhenReady && !canStartPlayback()) pause()
             else {
                 if (lastPlayWhenReady != engine.playWhenReady) paused = !engine.playWhenReady
                 lastPlayWhenReady = engine.playWhenReady
                 if (!engine.playWhenReady || engine.hasEnded) saveHistory()
+                if (isListening && engine.isAudioPlaying) rememberRenderedAnimeLine()
                 notifyState()
             }
         }
@@ -270,6 +307,7 @@ class VideoPlaybackController internal constructor(
     /** Claims this shared controller when navigating between two video pages. */
     fun openVideo(mediaKey: String, offlineDownloadId: String? = null) {
         if (requestedMediaKey == mediaKey && requestedOfflineDownloadId == offlineDownloadId) return
+        listeningId?.let(::endListening)
         selectionToken++
         val sourceChanged = requestedOfflineDownloadId != offlineDownloadId
         sleepTimer.onSelection(mediaKey, null)
@@ -395,7 +433,7 @@ class VideoPlaybackController internal constructor(
                 val positionMs = AutoSkipPolicy.initialPositionMs(startPositionMs, episode.opSecond, autoSkip)
                 if (positionMs > 0L) engine.seekTo(positionMs)
             }
-            if (shouldPlay && !paused && !stoppedForSleep && canPlay()) engine.play() else engine.pause()
+            if (shouldPlay && !paused && !stoppedForSleep && canStartPlayback()) engine.play() else engine.pause()
             paused = !engine.playWhenReady
             lastPlayWhenReady = engine.playWhenReady
             lastSaveAt = clock()
@@ -419,7 +457,7 @@ class VideoPlaybackController internal constructor(
         AutoSkipPolicy.episodeTimes(durationMs, episode.opSecond, episode.epSecond, activeSkipTimes)
 
     fun attach(playerView: PlayerView) {
-        if (!released) engine.attach(playerView)
+        if (!released && !isListening) engine.attach(playerView)
     }
 
     fun detach() {
@@ -431,7 +469,7 @@ class VideoPlaybackController internal constructor(
 
         if (engine.playWhenReady) {
             pause()
-        } else if (canPlay()) {
+        } else if (canStartPlayback()) {
             paused = false
             stoppedForSleep = false
             engine.play()
@@ -486,6 +524,28 @@ class VideoPlaybackController internal constructor(
         return loadEpisode(detail, targetEpisode)
     }
 
+    private fun adjacentListeningDownload(current: ActivePlaybackSession, offset: Int): OfflinePlaybackEntry? {
+        val completed = offlineCatalog?.completed(current.detail.mediaKey).orEmpty().associateBy { it.episode.episodeKey }
+        val downloads = current.detail.episodes.mapNotNull { completed[it.episodeKey] }
+        val index = downloads.indexOfFirst { it.episode.episodeKey == current.episode.episodeKey }
+        return if (index < 0) null else downloads.getOrNull(index + offset)
+    }
+
+    internal fun canSwitchListeningEpisode(offset: Int): Boolean {
+        if (!isListening || isLoading || (offset != -1 && offset != 1)) return false
+        val current = activeSession ?: return false
+        return if (isOffline) adjacentListeningDownload(current, offset) != null
+        else adjacentEpisode(current.detail, current.episode, offset) != null
+    }
+
+    internal suspend fun switchListeningEpisode(offset: Int): EpisodeSwitchResult {
+        if (!canSwitchListeningEpisode(offset)) return EpisodeSwitchResult.Unavailable
+        if (!isOffline) return switchEpisode(offset)
+        val current = activeSession ?: return EpisodeSwitchResult.Unavailable
+        val download = adjacentListeningDownload(current, offset) ?: return EpisodeSwitchResult.Unavailable
+        return loadOfflineDownload(download.id)
+    }
+
     suspend fun advanceToNextEpisodeIfEnded(): EpisodeSwitchResult = advanceAutomatically()
 
     private data class AutomaticTransition(
@@ -502,8 +562,9 @@ class VideoPlaybackController internal constructor(
         val session = activeSession ?: return null
         val alreadyAttempted = endedAdvanceEpisodeKey == session.episode.episodeKey
         if (alreadyAttempted && automaticAdvanceAtEnd) return null
-        val next = adjacentEpisode(session.detail, session.episode, 1) ?: return null
-        val downloadId = if (isOffline) {
+        val listeningDownload = if (isListening && isOffline) adjacentListeningDownload(session, 1) ?: return null else null
+        val next = listeningDownload?.episode ?: adjacentEpisode(session.detail, session.episode, 1) ?: return null
+        val downloadId = listeningDownload?.id ?: if (isOffline) {
             offlineCatalog?.completed(session.detail.mediaKey)
                 ?.firstOrNull { it.episode.episodeKey == next.episodeKey }?.id ?: return null
         } else null
@@ -757,7 +818,7 @@ class VideoPlaybackController internal constructor(
                             playbackMimeType = stream.mimeType, playbackSourceId = line.key.siteId)
                         val skip = !recovering && previous == null && skipIntro()
                         val shouldPlay = (startPlaying || (previous?.shouldPlay ?: !paused)) &&
-                            !stoppedForSleep && canPlay()
+                            !stoppedForSleep && canStartPlayback()
                         val startPosition = AutoSkipPolicy.initialPositionMs(position, episode.opSecond, skip)
                         updateAnimeLoadingStage(AnimePlaybackStage.Buffering)
                         val ready = withTimeoutOrNull(animeStartupTimeoutMs) {
@@ -884,7 +945,9 @@ class VideoPlaybackController internal constructor(
     }
 
     private fun rememberRenderedAnimeLine() {
-        if (released || replacingMedia || testingAnimeMedia || playedLineSaved || !engine.hasRenderedFirstFrame) return
+        if (released || replacingMedia || testingAnimeMedia || playedLineSaved) return
+        val playedSuccessfully = if (isListening) engine.isAudioPlaying else engine.hasRenderedFirstFrame
+        if (!playedSuccessfully) return
         val source = animeSources ?: return
         val played = activePlayedLine ?: return
         if (played.revision == source.revision?.value) {
@@ -1096,7 +1159,7 @@ class VideoPlaybackController internal constructor(
                 monotonicClock = android.os.SystemClock::elapsedRealtime,
                 animeSources = animeSources,
             ).also { controller ->
-                controller.screenObserver = ScreenOffPlaybackObserver(applicationContext, controller::pause)
+                controller.screenObserver = ScreenOffPlaybackObserver(applicationContext, controller::onScreenOff)
                 val timerHandler = Handler(Looper.getMainLooper())
                 val timerTick = object : Runnable {
                     override fun run() {
@@ -1188,6 +1251,8 @@ internal class Media3PlaybackEngine(
 
     override val isPlaying: Boolean
         get() = player.isPlaying
+    override val isAudioPlaying: Boolean
+        get() = player.isPlaying && player.currentTracks.isTypeSelected(C.TRACK_TYPE_AUDIO)
     override val playWhenReady: Boolean get() = player.playWhenReady
     override val isReady: Boolean
         get() = player.playbackState == Player.STATE_READY || player.playbackState == Player.STATE_ENDED
@@ -1321,6 +1386,24 @@ internal class Media3PlaybackEngine(
         attachedPlayerView = null
     }
 
+    private var videoTrackParameters: TrackSelectionParameters? = null
+
+    @AndroidxOptIn(markerClass = [UnstableApi::class])
+    override fun setListening(enabled: Boolean) {
+        if (enabled) {
+            videoTrackParameters = player.trackSelectionParameters
+            player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
+                .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, true)
+                .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
+                .build()
+        } else {
+            videoTrackParameters?.let { player.trackSelectionParameters = it }
+            videoTrackParameters = null
+        }
+        player.setAudioAttributes(AudioAttributes.DEFAULT, enabled)
+        player.setWakeMode(if (enabled) C.WAKE_MODE_LOCAL else C.WAKE_MODE_NONE)
+    }
+
     override fun release() {
         detach()
         seekPreviewSource = null
@@ -1344,9 +1427,9 @@ internal class Media3PlaybackEngine(
 }
 
 private class Media3PlaybackSession(
-    private val session: MediaSession,
+    val mediaSession: MediaSession,
 ) : PlaybackSession {
     override fun release() {
-        session.release()
+        mediaSession.release()
     }
 }

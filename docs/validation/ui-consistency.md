@@ -2,6 +2,12 @@
 
 [编号清单](../requirements/ui-consistency.md) · [弹窗容器](../design/components/dialogs.md) · [操作栏与分组](../design/patterns/action-bars.md)
 
+## Android 首页圆形图标（#5）
+
+- 2026-12-09 使用 `Aiyifan_PiP_API37` 模拟器从应用启动入口进入首页。在 1080×2400 / 420 dpi 手机窗口和 1600×2560 / 320 dpi 平板窗口下各核对浅色与深色。四组截图均显示 44dp 的白底圆形图标，四角露出页面背景。
+- 截图位于本地 `artifacts/ui-consistency/home-round-icon/`，文件名为 `phone-light.png`、`phone-dark.png`、`tablet-light.png` 和 `tablet-dark.png`。复验时在「我的 → 主题」切换主题，再返回首页查看左上角。
+- Debug APK 构建、33 项首页单测和 Android Lint 通过。
+
 ## Android 操作按钮圆角（#4）
 
 - 在 Android Studio `salt_x86`（API 36）核对 1080×2340 手机和 1600×2560 平板窗口。两种窗口均查看浅色与深色，另以 1.5 倍字号核对布局。详情页三个按钮完整显示 24dp 圆角，收藏和分享无描边，下载为橙色。截图位于 `artifacts/detail-page/rounded-actions-and-replay/`。

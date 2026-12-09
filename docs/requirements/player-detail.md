@@ -21,6 +21,14 @@
 
 ## 用户澄清
 
+### Android 听视频
+
+| 编号 | 用户原话或原意 | 状态 | 代码位置 | 验收证据 |
+| --- | --- | --- | --- | --- |
+| #59 | 在横竖屏播放器控制栏加入「听视频」，返回时接续同一集、进度和播放状态 | 未修 | `activity_video_player.xml`、`VideoPlayerActivity` | 待设备验收 |
+| #60 | 独立页面仅显示封面和上一集、播放／暂停、下一集，只播放音频 | 未修 | `ListenVideoActivity`、`VideoPlaybackController` | 待设备验收 |
+| #61 | 关屏或锁屏后继续播放 | 未修 | `ListenVideoService`、`VideoPlaybackController` | 待设备验收 |
+
 ### Android 播放详情
 
 | 编号 | 用户原话/原意 | 状态 | 代码位置 | 验收证据 |

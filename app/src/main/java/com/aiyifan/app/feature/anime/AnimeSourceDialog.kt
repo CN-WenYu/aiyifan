@@ -19,6 +19,7 @@ import com.google.android.material.button.MaterialButton
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 
 internal fun AppCompatActivity.showAnimeSources(
@@ -74,7 +75,15 @@ internal fun AppCompatActivity.showAnimeSources(
             }
         }
         sheet.setAppSheetContent(binding.root)
-        val highlightJob = launch { currentId.collect(::highlight) }
+        val highlightJob = launch {
+            currentId.collectLatest { selectedId ->
+                if (selectedId in buttons) {
+                    highlight(selectedId)
+                } else {
+                    renderSources(AppGraph.animeSources.available())
+                }
+            }
+        }
         sheet.setOnDismissListener { highlightJob.cancel() }
         sheet.show()
     }
