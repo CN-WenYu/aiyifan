@@ -1,7 +1,6 @@
 package com.aiyifan.app.core.data
 
 import com.aiyifan.app.core.model.Category
-import com.aiyifan.app.core.model.Comment
 import com.aiyifan.app.core.model.Episode
 import com.aiyifan.app.core.model.FavoriteVideo
 import com.aiyifan.app.core.model.SearchSuggestion
@@ -75,8 +74,6 @@ interface CatalogRepository {
         episode: Episode,
         forceRefresh: Boolean = false,
     ): Episode
-
-    fun getComments(mediaKey: String): List<Comment>
 
     fun saveHistory(detail: VideoDetail, episode: Episode, progressMs: Long, durationMs: Long)
 

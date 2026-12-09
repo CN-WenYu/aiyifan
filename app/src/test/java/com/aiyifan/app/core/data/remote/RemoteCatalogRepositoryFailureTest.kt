@@ -56,10 +56,6 @@ class RemoteCatalogRepositoryFailureTest {
         assertTrue(runCatching { repository().getVideoDetail("movie-mc") }.isFailure)
     }
 
-    @Test
-    fun `comments without a real source are empty`() {
-        assertTrue(repository().getComments("movie-mc").isEmpty())
-    }
 
     @Test
     fun `failed search and suggestions remain failures without cached matches`() = runBlocking {

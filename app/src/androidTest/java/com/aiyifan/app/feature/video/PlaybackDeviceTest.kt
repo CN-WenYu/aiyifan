@@ -17,9 +17,6 @@ import com.aiyifan.app.R
 import com.aiyifan.app.core.data.AppGraph
 import com.aiyifan.app.core.model.Episode
 import com.aiyifan.app.core.model.VideoDetail
-import com.aiyifan.app.feature.localmedia.LocalVideoPlayerActivity
-import com.aiyifan.app.feature.localmedia.model.LocalVideo
-import com.aiyifan.app.feature.localmedia.data.LocalPlaybackStore
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.Before
@@ -34,7 +31,6 @@ class PlaybackDeviceTest {
     @org.junit.After fun clearOnlineSession() { com.aiyifan.app.core.startup.StartupSession.mode = null }
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val context = ApplicationProvider.getApplicationContext<Context>()
-    private var localBefore: String? = null
 
     @Test
     fun onlineFullscreenLockKeepsPlayingAndUnlocks() {
@@ -53,53 +49,29 @@ class PlaybackDeviceTest {
             ActivityScenario.launch<VideoPlayerActivity>(VideoPlayerActivity.intent(context, detail.mediaKey)).use { scenario ->
                 lateinit var activity: VideoPlayerActivity
                 scenario.onActivity { activity = it }
-                exerciseFullscreenLock(activity, false)
+                exerciseFullscreenLock(activity)
             }
         } finally {
             clip.delete()
         }
     }
 
-    @Test
-    @SdkSuppress(minSdkVersion = 29)
-    fun localFullscreenLockKeepsPlayingAndUnlocks() {
-        val uri = context.contentResolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, ContentValues().apply {
-            put(MediaStore.Video.Media.DISPLAY_NAME, "aiyifan-fullscreen-lock-test.mp4")
-            put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
-            put(MediaStore.Video.Media.IS_PENDING, 1)
-        })!!
-        try {
-            instrumentation.context.assets.open("playback-test.mp4").use { input ->
-                context.contentResolver.openOutputStream(uri)!!.use(input::copyTo)
-            }
-            context.contentResolver.update(uri, ContentValues().apply { put(MediaStore.Video.Media.IS_PENDING, 0) }, null, null)
-            val video = LocalVideo(uri.lastPathSegment!!.toLong(), uri.toString(), "全屏锁定验证", 20_000L, 0L, 0L, null)
-            com.aiyifan.app.core.startup.StartupSession.mode = com.aiyifan.app.core.startup.AppMode.LOCAL
-            ActivityScenario.launch<LocalVideoPlayerActivity>(LocalVideoPlayerActivity.intent(context, video)).use { scenario ->
-                lateinit var activity: LocalVideoPlayerActivity
-                scenario.onActivity { activity = it }
-                exerciseFullscreenLock(activity, true)
-            }
-        } finally {
-            context.contentResolver.delete(uri, null, null)
-        }
-    }
 
     @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
-    private fun exerciseFullscreenLock(activity: androidx.appcompat.app.AppCompatActivity, local: Boolean) {
-        val playerView = mainValue { activity.findViewById<PlayerView>(if (local) R.id.localPlayerView else R.id.playerView) }
+    private fun exerciseFullscreenLock(activity: androidx.appcompat.app.AppCompatActivity) {
+        val playerView = mainValue { activity.findViewById<PlayerView>(R.id.playerView) }
         val player = mainValue { playerView.player!! }
-        val lock = mainValue { activity.findViewById<android.view.View>(if (local) R.id.localFullScreenLockButton else R.id.fullScreenLockButton) }
-        val overlay = mainValue { activity.findViewById<android.view.View>(if (local) R.id.localLockOverlay else R.id.fullScreenLockOverlay) }
-        val unlock = mainValue { activity.findViewById<android.view.View>(if (local) R.id.localUnlockButton else R.id.fullScreenUnlockButton) }
+        val lock = mainValue { activity.findViewById<android.view.View>(R.id.fullScreenLockButton) }
+        val overlay = mainValue { activity.findViewById<android.view.View>(R.id.fullScreenLockOverlay) }
+        val unlock = mainValue { activity.findViewById<android.view.View>(R.id.fullScreenUnlockButton) }
         await { player.isPlaying }
-        mainValue { activity.findViewById<android.view.View>(if (local) R.id.localFullScreenButton else R.id.fullScreenButton).performClick() }
+        mainValue { activity.findViewById<android.view.View>(R.id.fullScreenButton).performClick() }
         await { activity.resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE }
         // Configuration updates before the system finishes the rotation animation.
         SystemClock.sleep(700L)
         mainValue { playerView.showController() }
         instrumentation.waitForIdleSync()
-        lockScreenshot(if (local) "local-controls" else "online-controls")
+        lockScreenshot("online-controls")
         tapView(lock)
         await { overlay.visibility == android.view.View.VISIBLE }
         val position = mainValue {
@@ -127,7 +99,7 @@ class PlaybackDeviceTest {
         }
         tapView(overlay)
         await { unlock.visibility == android.view.View.VISIBLE }
-        lockScreenshot(if (local) "local-unlock" else "online-unlock")
+        lockScreenshot("online-unlock")
         tapView(unlock)
         await { overlay.visibility == android.view.View.GONE }
         mainValue { assertTrue(playerView.useController) }
@@ -172,14 +144,11 @@ class PlaybackDeviceTest {
         file.delete()
     }
 
-    @Before fun preserveHistory() {
-        localBefore = context.getSharedPreferences("local_media_playback", Context.MODE_PRIVATE).getString("records", null)
-    }
+    @Before fun preserveHistory() = Unit
 
     @After fun restoreHistory() {
         instrumentation.runOnMainSync { AppGraph.videoPlaybackController.release() }
         AppGraph.catalogRepository.removeHistory(setOf("qa-fullscreen-lock", "qa-playback", "qa-floating"))
-        context.getSharedPreferences("local_media_playback", Context.MODE_PRIVATE).edit().putString("records", localBefore).commit()
     }
 
     @Test
@@ -321,43 +290,6 @@ class PlaybackDeviceTest {
         }
     }
 
-    @Test
-    @SdkSuppress(minSdkVersion = 29)
-    fun localVideoPausesAndRetainsPosition() {
-        val values = ContentValues().apply {
-            put(MediaStore.Video.Media.DISPLAY_NAME, "aiyifan-qa-playback.mp4")
-            put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
-            put(MediaStore.Video.Media.IS_PENDING, 1)
-        }
-        val uri = context.contentResolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values)!!
-        var scenario: ActivityScenario<LocalVideoPlayerActivity>? = null
-        try {
-            instrumentation.context.assets.open("playback-test.mp4").use { input ->
-                context.contentResolver.openOutputStream(uri)!!.use(input::copyTo)
-            }
-            context.contentResolver.update(uri, ContentValues().apply { put(MediaStore.Video.Media.IS_PENDING, 0) }, null, null)
-            val video = LocalVideo(uri.lastPathSegment!!.toLong(), uri.toString(), "播放器验证", 20_000L, 0L, 0L, null)
-            com.aiyifan.app.core.startup.StartupSession.mode = com.aiyifan.app.core.startup.AppMode.LOCAL
-            scenario = ActivityScenario.launch(LocalVideoPlayerActivity.intent(context, video))
-            lateinit var player: androidx.media3.common.Player
-            scenario.onActivity { player = it.findViewById<PlayerView>(R.id.localPlayerView).player!! }
-            await { player.isPlaying }
-            instrumentation.runOnMainSync { player.seekTo(6_000L) }
-            await { player.currentPosition >= 6_000L }
-            shell("input keyevent KEYCODE_SLEEP")
-            await { !player.playWhenReady }
-            val record = LocalPlaybackStore(context).load().first { it.mediaStoreId == video.id }
-            assertTrue(record.positionMs >= 6_000L)
-            shell("input keyevent KEYCODE_WAKEUP")
-            shell("wm dismiss-keyguard")
-            assertFalse(mainValue { player.playWhenReady })
-        } finally {
-            shell("input keyevent KEYCODE_WAKEUP")
-            shell("wm dismiss-keyguard")
-            scenario?.close()
-            context.contentResolver.delete(uri, null, null)
-        }
-    }
 
     private fun shell(command: String): String =
         instrumentation.uiAutomation.executeShellCommand(command).use { descriptor ->

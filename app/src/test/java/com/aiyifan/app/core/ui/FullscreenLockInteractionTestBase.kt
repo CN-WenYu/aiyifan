@@ -14,7 +14,6 @@ import androidx.lifecycle.LifecycleRegistry
 import androidx.media3.ui.PlayerView
 import com.aiyifan.app.R
 import com.aiyifan.app.core.data.AppGraph
-import com.aiyifan.app.feature.localmedia.LocalVideoPlayerActivity
 import com.aiyifan.app.feature.video.VideoPlayerActivity
 import org.junit.Assert.*
 import org.junit.Test
@@ -38,8 +37,7 @@ import org.robolectric.annotation.Config
  * 不要在子类上再写 `sdk = [28, 35]`，那会让这个问题复现。
  */
 abstract class FullscreenLockInteractionTestBase {
-    @Test fun `online unlock prompt hides on timeout and repeated taps`() = withPlayer(false) { checkPromptHiding(it) }
-    @Test fun `local unlock prompt hides on timeout and repeated taps`() = withPlayer(true) { checkPromptHiding(it) }
+    @Test fun `online unlock prompt hides on timeout and repeated taps`() = withPlayer { checkPromptHiding(it) }
 
     private fun checkPromptHiding(fixture: Fixture) {
         fixture.lock.performClick()
@@ -71,27 +69,18 @@ abstract class FullscreenLockInteractionTestBase {
         assertTrue(fixture.player.useController)
     }
 
-    @Test fun `online player consumes touches and requires a separate unlock tap`() = withPlayer(false) { checkLockInteraction(it) }
-    @Test fun `local player consumes touches and requires a separate unlock tap`() = withPlayer(true) { checkLockInteraction(it) }
+    @Test fun `online player consumes touches and requires a separate unlock tap`() = withPlayer { checkLockInteraction(it) }
 
-    @Test fun `online back exits full screen and restores controller input`() = withPlayer(false) { checkBack(it) }
-    @Test fun `local back exits full screen and restores controller input`() = withPlayer(true) { checkBack(it) }
+    @Test fun `online back exits full screen and restores controller input`() = withPlayer { checkBack(it) }
 
-    @Test fun `online stop clears the lock`() = withPlayer(false) { fixture ->
+    @Test fun `online stop clears the lock`() = withPlayer { fixture ->
         fixture.lock.performClick()
         fixture.activity.javaClass.getDeclaredMethod("onStop").apply { isAccessible = true }.invoke(fixture.activity)
         assertEquals(View.GONE, fixture.overlay.visibility)
         assertTrue(fixture.player.useController)
     }
 
-    @Test fun `local stop clears the lock`() = withPlayer(true) { fixture ->
-        fixture.lock.performClick()
-        fixture.activity.javaClass.getDeclaredMethod("onStop").apply { isAccessible = true }.invoke(fixture.activity)
-        assertEquals(View.GONE, fixture.overlay.visibility)
-        assertTrue(fixture.player.useController)
-    }
-
-    @Test fun `pip round trip cannot restore a locked controller`() = withPlayer(false) { fixture ->
+    @Test fun `pip round trip cannot restore a locked controller`() = withPlayer { fixture ->
         fixture.lock.performClick()
         (fixture.activity as VideoPlayerActivity).onPictureInPictureModeChanged(true)
         assertEquals(View.GONE, fixture.overlay.visibility)
@@ -101,15 +90,6 @@ abstract class FullscreenLockInteractionTestBase {
         assertEquals(View.GONE, fixture.overlay.visibility)
     }
 
-    @Test fun `portrait configuration clears local full screen lock`() = withPlayer(true) { fixture ->
-        fixture.lock.performClick()
-        (fixture.activity as LocalVideoPlayerActivity).onConfigurationChanged(
-            Configuration(fixture.activity.resources.configuration).apply { orientation = Configuration.ORIENTATION_PORTRAIT },
-        )
-        assertEquals(View.GONE, fixture.overlay.visibility)
-        assertEquals(View.GONE, fixture.lock.visibility)
-        assertTrue(fixture.player.useController)
-    }
 
     private fun checkLockInteraction(fixture: Fixture) {
         var playerTouches = 0
@@ -155,10 +135,10 @@ abstract class FullscreenLockInteractionTestBase {
         shadowOf(Looper.getMainLooper()).idle()
     }
 
-    private fun withPlayer(local: Boolean, test: (Fixture) -> Unit) {
-        com.aiyifan.app.core.startup.StartupSession.mode = if (local) com.aiyifan.app.core.startup.AppMode.LOCAL else com.aiyifan.app.core.startup.AppMode.ONLINE
+    private fun withPlayer(test: (Fixture) -> Unit) {
+        com.aiyifan.app.core.startup.StartupSession.mode = com.aiyifan.app.core.startup.AppMode.ONLINE
         androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().setInTouchMode(true)
-        val type = if (local) LocalVideoPlayerActivity::class.java else VideoPlayerActivity::class.java
+        val type = VideoPlayerActivity::class.java
         val intent = Intent().putExtra("contentUri", "content://media/external/video/media/1").putExtra("id", 1L)
         val controller = Robolectric.buildActivity(type, intent)
         val activity = controller.get()
@@ -167,19 +147,19 @@ abstract class FullscreenLockInteractionTestBase {
         AppGraph.initialize(activity)
         controller.create()
         (activity.lifecycle as LifecycleRegistry).currentState = Lifecycle.State.STARTED
-        val player = activity.findViewById<PlayerView>(if (local) R.id.localPlayerView else R.id.playerView)
+        val player = activity.findViewById<PlayerView>(R.id.playerView)
         // No network or decoder is needed for input dispatch and presentation behavior.
         player.player?.stop()
         controller.visible()
         val fixture = Fixture(
             activity, player,
-            activity.findViewById(if (local) R.id.localFullScreenLockButton else R.id.fullScreenLockButton),
-            activity.findViewById(if (local) R.id.localLockOverlay else R.id.fullScreenLockOverlay),
-            activity.findViewById(if (local) R.id.localUnlockButton else R.id.fullScreenUnlockButton),
-            activity.findViewById(if (local) R.id.localPlayerTopBar else R.id.fullScreenTitleBar),
+            activity.findViewById(R.id.fullScreenLockButton),
+            activity.findViewById(R.id.fullScreenLockOverlay),
+            activity.findViewById(R.id.fullScreenUnlockButton),
+            activity.findViewById(R.id.fullScreenTitleBar),
         )
         try {
-            activity.findViewById<View>(if (local) R.id.localFullScreenButton else R.id.fullScreenButton).performClick()
+            activity.findViewById<View>(R.id.fullScreenButton).performClick()
             player.showController()
             test(fixture)
         } finally {

@@ -282,9 +282,6 @@
 
                     </FrameLayout>
 
-                    <TextView android:id="@+id/commentTitle" android:layout_width="match_parent" android:layout_height="@dimen/dp_48" android:layout_marginTop="@dimen/dp_16" android:gravity="center_vertical" android:text="@string/hardcoded_text_029" android:textColor="@color/text_primary" android:textSize="@dimen/sp_16" android:textStyle="bold" />
-
-                    <androidx.recyclerview.widget.RecyclerView android:id="@+id/commentRecycler" android:layout_width="match_parent" android:layout_height="wrap_content" android:nestedScrollingEnabled="false" />
                 </LinearLayout>
             </ScrollView>
         </FrameLayout>

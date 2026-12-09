@@ -10,7 +10,6 @@ import com.aiyifan.app.core.data.InMemoryWatchHistoryStore
 import com.aiyifan.app.core.data.SearchResultCache
 import com.aiyifan.app.core.data.WatchHistoryStore
 import com.aiyifan.app.core.model.Category
-import com.aiyifan.app.core.model.Comment
 import com.aiyifan.app.core.model.Episode
 import com.aiyifan.app.core.model.FavoriteVideo
 import com.aiyifan.app.core.model.PlaybackLanguage
@@ -328,8 +327,6 @@ internal class RemoteCatalogRepository(
         kotlinx.coroutines.currentCoroutineContext().ensureActive()
         return parsePlayableEpisodeStrict(response.body, episode, episode.resolution)
     }
-
-    override fun getComments(mediaKey: String): List<Comment> = emptyList()
 
     override fun saveHistory(detail: VideoDetail, episode: Episode, progressMs: Long, durationMs: Long) {
         val record = WatchHistory(

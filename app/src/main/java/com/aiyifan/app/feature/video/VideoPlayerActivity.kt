@@ -58,7 +58,6 @@ import com.aiyifan.app.core.data.anime.isAnimeKey
 import com.aiyifan.app.feature.download.DownloadSelectionDialog
 import com.aiyifan.app.core.model.Episode
 import com.aiyifan.app.core.model.VideoDetail
-import com.aiyifan.app.core.ui.CommentAdapter
 import com.aiyifan.app.core.ui.EpisodeAdapter
 import com.aiyifan.app.core.ui.FullscreenLockState
 import com.aiyifan.app.core.ui.OptionsSheetToggle
@@ -486,8 +485,6 @@ class VideoPlayerActivity : AppCompatActivity() {
             applyDetailContentWidth()
         }
         applyDetailContentWidth()
-
-        binding.commentRecycler.layoutManager = LinearLayoutManager(this)
     }
 
     private fun centerEpisodeRail() {
@@ -646,14 +643,6 @@ class VideoPlayerActivity : AppCompatActivity() {
 
         val anime = detail.mediaKey.isAnimeKey()
 
-        val commentAdapter = CommentAdapter()
-        binding.commentRecycler.adapter = commentAdapter
-        // 上游目前不返回评论，标题和列表都为空。空标题既没有信息也不好看，按实际内容隐藏。
-        val comments = if (playbackController.isOffline) emptyList() else AppGraph.catalogRepository.getComments(detail.mediaKey)
-        val showComments = !playbackController.isOffline && !anime && comments.isNotEmpty()
-        binding.commentRecycler.isVisible = showComments
-        binding.commentTitle.isVisible = showComments
-        commentAdapter.submitList(comments)
         binding.downloadButton.isVisible = !playbackController.isOffline
         binding.favoriteButton.isVisible = !playbackController.isOffline
         renderDetailState(DetailState.Content)
