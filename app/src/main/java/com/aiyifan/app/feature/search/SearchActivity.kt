@@ -26,6 +26,7 @@ import com.aiyifan.app.core.ui.renderContentStatus
 import com.aiyifan.app.core.ui.ContentStatusKind
 import com.aiyifan.app.core.data.AppGraph
 import com.aiyifan.app.core.data.anime.AnimeConfigMissing
+import com.aiyifan.app.core.data.anime.AnimeSearchSource
 import com.aiyifan.app.core.data.anime.AnimeSourceKey
 import com.aiyifan.app.core.data.anime.BANGUMI_SOURCE_ID
 import com.aiyifan.app.feature.anime.showAnimeSources
@@ -35,12 +36,15 @@ import com.aiyifan.app.core.ui.SearchPageState
 import com.aiyifan.app.core.ui.SearchResultAdapter
 import com.aiyifan.app.core.ui.SearchSuggestionAdapter
 import com.aiyifan.app.core.ui.applySystemBarsPadding
+import com.aiyifan.app.core.ui.panelEasing
+import com.aiyifan.app.core.ui.panelMotionEnabled
 import com.aiyifan.app.core.ui.setupEdgeToEdge
 import com.aiyifan.app.databinding.ActivitySearchBinding
 import com.aiyifan.app.feature.video.VideoPlayerActivity
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import org.json.JSONArray
 
@@ -58,8 +62,8 @@ class SearchActivity : AppCompatActivity() {
     private var resultDetailsLoader: SearchResultDetailsLoader? = null
     private var searchRequestVersion = 0L
     private var historyExpanded = false
-    private var sourceId = BANGUMI_SOURCE_ID
-    private var sourceName = ""
+    private var preferredSource = AnimeSearchSource(BANGUMI_SOURCE_ID, "")
+    private val displayedSourceId = MutableStateFlow(BANGUMI_SOURCE_ID)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         if (StartupSession.mode != AppMode.ONLINE) {
@@ -76,17 +80,18 @@ class SearchActivity : AppCompatActivity() {
 
         if (anime) {
             binding.searchEdit.setHint(R.string.anime_search_hint)
-            sourceId = savedInstanceState?.getString(STATE_SOURCE) ?: BANGUMI_SOURCE_ID
-            sourceName = savedInstanceState?.getString(STATE_SOURCE_NAME) ?: getString(R.string.anime_source_bangumi)
+            preferredSource = AnimeSearchSource(
+                savedInstanceState?.getString(STATE_SOURCE) ?: BANGUMI_SOURCE_ID,
+                savedInstanceState?.getString(STATE_SOURCE_NAME) ?: getString(R.string.anime_source_bangumi),
+            )
             binding.animeSearchSource.isVisible = true
-            renderSource()
+            renderSource(animate = false)
             binding.animeSearchSource.setOnClickListener {
-                showAnimeSources(sourceId, includeBangumi = true, onUpdated = {
-                    if (sourceId != BANGUMI_SOURCE_ID && binding.searchEdit.text.isNotBlank()) executeSearch()
+                showAnimeSources(displayedSourceId, onUpdated = {
+                    if (preferredSource.id != BANGUMI_SOURCE_ID && binding.searchEdit.text.isNotBlank()) executeSearch()
                 }) { id, name ->
-                    if (id != sourceId) {
-                        sourceId = id
-                        sourceName = name
+                    if (id != preferredSource.id || id != displayedSourceId.value) {
+                        preferredSource = AnimeSearchSource(id, name)
                         renderSource()
                         if (binding.searchEdit.text.isNotBlank()) executeSearch()
                     }
@@ -98,14 +103,26 @@ class SearchActivity : AppCompatActivity() {
         renderInitialState()
     }
 
-    private fun renderSource() {
-        binding.animeSearchSource.text = getString(R.string.anime_source_label, sourceName)
+    private fun renderSource(source: AnimeSearchSource = preferredSource, animate: Boolean = true) {
+        val button = binding.animeSearchSource
+        val label = getString(R.string.anime_source_label, source.name)
+        val changed = displayedSourceId.value != source.id || button.text.toString() != label
+        displayedSourceId.value = source.id
+        if (!changed) return
+        button.animate().cancel()
+        button.text = label
+        if (animate && button.isLaidOut && panelMotionEnabled()) {
+            button.alpha = 0.65f
+            button.animate().alpha(1f).setDuration(180L).setInterpolator(panelEasing).start()
+        } else {
+            button.alpha = 1f
+        }
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
-        outState.putString(STATE_SOURCE, sourceId)
-        outState.putString(STATE_SOURCE_NAME, sourceName)
+        outState.putString(STATE_SOURCE, preferredSource.id)
+        outState.putString(STATE_SOURCE_NAME, preferredSource.name)
     }
 
     private fun setupLists() {
@@ -168,6 +185,7 @@ class SearchActivity : AppCompatActivity() {
         searchJob?.cancel()
         clearResultDetails()
         searchRequestVersion++
+        if (anime) renderSource()
         if (keyword.isBlank()) {
             renderInitialState()
             return
@@ -194,7 +212,7 @@ class SearchActivity : AppCompatActivity() {
         }
     }
 
-    private fun executeSearch() {
+    private fun executeSearch(retrySourceInitialization: Boolean = false) {
         val keyword = binding.searchEdit.text.toString().trim()
         if (keyword.isEmpty()) {
             binding.searchEdit.error = if (anime) getString(R.string.anime_search_hint) else "请输入搜索内容"
@@ -205,16 +223,27 @@ class SearchActivity : AppCompatActivity() {
         searchJob?.cancel()
         clearResultDetails()
         val requestVersion = ++searchRequestVersion
-        val selectedSource = sourceId
+        val selectedSource = preferredSource
         binding.initialScroll.isVisible = false
         binding.suggestionRecycler.isVisible = false
         renderSearchState(SearchPageState.Loading)
         searchJob = lifecycleScope.launch {
             runCatching {
-                if (anime) AppGraph.animeCatalog.search(keyword, selectedSource) else AppGraph.catalogRepository.searchVideos(keyword)
+                if (anime) {
+                    val hit = AppGraph.animeCatalog.searchWithFallback(
+                        keyword, selectedSource, getString(R.string.anime_source_bangumi), retrySourceInitialization,
+                    ) { source ->
+                        if (isCurrentSearch(requestVersion)) renderSource(source)
+                    }
+                    hit?.videos.orEmpty() to hit?.source
+                } else {
+                    AppGraph.catalogRepository.searchVideos(keyword) to null
+                }
             }
-                .onSuccess { results ->
-                    if (requestVersion != searchRequestVersion) return@onSuccess
+                .onSuccess { (results, matchedSource) ->
+                    if (!isCurrentSearch(requestVersion)) return@onSuccess
+                    if (matchedSource != null) preferredSource = matchedSource
+                    if (anime) renderSource()
                     saveKeyword(keyword)
                     renderSearchState(
                         if (results.isEmpty()) SearchPageState.Empty else SearchPageState.Success,
@@ -223,7 +252,8 @@ class SearchActivity : AppCompatActivity() {
                 }
                 .onFailure { error ->
                     if (error is CancellationException) throw error
-                    if (requestVersion == searchRequestVersion) {
+                    if (isCurrentSearch(requestVersion)) {
+                        if (anime) renderSource()
                         renderSearchState(
                             SearchPageState.Failure,
                             failure = if (error is AnimeConfigMissing) R.string.anime_source_missing else R.string.search_results_failed,
@@ -232,6 +262,9 @@ class SearchActivity : AppCompatActivity() {
                 }
         }
     }
+
+    private fun isCurrentSearch(requestVersion: Long): Boolean =
+        requestVersion == searchRequestVersion && !isFinishing
 
     private fun renderSearchState(
         state: SearchPageState,
@@ -268,7 +301,7 @@ class SearchActivity : AppCompatActivity() {
                 else -> null
             },
             detectOffline = failure != R.string.anime_source_missing,
-            onAction = if (state.showRetry) ({ executeSearch() }) else null,
+            onAction = if (state.showRetry) ({ executeSearch(retrySourceInitialization = true) }) else null,
         )
     }
 

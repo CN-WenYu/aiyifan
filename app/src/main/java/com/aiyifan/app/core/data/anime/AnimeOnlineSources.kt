@@ -32,10 +32,10 @@ internal class AnimeOnlineSources(
 
     suspend fun available() = subscription.current().sources
 
-    suspend fun playbackSites(): List<AnimePlaybackSite> {
-        val sources = initialConfigLock.withLock {
+    suspend fun availableWithInitialization(retryFailed: Boolean = false): List<AnimeSourceConfig> =
+        initialConfigLock.withLock {
             val installed = available()
-            if (installed.isNotEmpty() || triedInitialConfig) return@withLock installed
+            if (installed.isNotEmpty() || (triedInitialConfig && !retryFailed)) return@withLock installed
             try {
                 subscription.update().sources.also { triedInitialConfig = true }
             } catch (error: kotlinx.coroutines.CancellationException) {
@@ -45,6 +45,8 @@ internal class AnimeOnlineSources(
                 emptyList()
             }
         }
+    suspend fun playbackSites(): List<AnimePlaybackSite> {
+        val sources = availableWithInitialization()
         if (sources.isEmpty()) throw AnimeConfigMissing()
         return sources.map { AnimePlaybackSite(it.id, it.name, it.iconUrl, it.tier, it.channelTiers) }
     }

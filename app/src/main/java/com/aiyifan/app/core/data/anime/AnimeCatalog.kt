@@ -21,6 +21,10 @@ internal fun String.isAnimeKey(): Boolean = startsWith(ANIME_KEY_PREFIX) || Anim
 
 internal class AnimeSourceUnavailable : IOException("No matching anime stream")
 
+internal data class AnimeSearchSource(val id: String, val name: String)
+
+internal data class AnimeSearchResult(val source: AnimeSearchSource, val videos: List<VideoSummary>)
+
 internal class AnimeCatalog(
     private val bangumi: BangumiClient,
     private val source: XifanSource,
@@ -41,6 +45,48 @@ internal class AnimeCatalog(
         if (query.isEmpty()) return emptyList()
         if (sourceId != BANGUMI_SOURCE_ID) return (online ?: throw AnimeConfigMissing()).search(sourceId, query)
         return searchCache.get(query) { bangumi.search(query) }
+    }
+
+    suspend fun searchWithFallback(
+        keyword: String,
+        preferred: AnimeSearchSource,
+        bangumiName: String,
+        retrySourceInitialization: Boolean = false,
+        onSourceAttempt: (AnimeSearchSource) -> Unit = {},
+    ): AnimeSearchResult? {
+        val query = keyword.trim()
+        if (query.isEmpty()) return null
+        val context = currentCoroutineContext()
+        var failure: Exception? = null
+
+        suspend fun searchSource(source: AnimeSearchSource): AnimeSearchResult? {
+            context.ensureActive()
+            onSourceAttempt(source)
+            return try {
+                search(query, source.id).takeIf { it.isNotEmpty() }?.let { AnimeSearchResult(source, it) }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                failure = failure?.takeUnless { it is AnimeConfigMissing } ?: error
+                null
+            }
+        }
+
+        searchSource(preferred)?.let { return it }
+        if (preferred.id != BANGUMI_SOURCE_ID) {
+            searchSource(AnimeSearchSource(BANGUMI_SOURCE_ID, bangumiName))?.let { return it }
+        }
+        if (online != null) {
+            val alternatives = online.availableWithInitialization(retryFailed = retrySourceInitialization)
+            if (alternatives.isEmpty() && failure == null) failure = AnimeConfigMissing()
+            for (source in alternatives) {
+                if (source.id == preferred.id) continue
+                searchSource(AnimeSearchSource(source.id, source.name))?.let { return it }
+            }
+        }
+        context.ensureActive()
+        failure?.let { throw it }
+        return null
     }
 
     suspend fun detail(mediaKey: String, refresh: Boolean = false): VideoDetail {

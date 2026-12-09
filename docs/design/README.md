@@ -9,6 +9,7 @@
 | 新增或修改横向滚动的标签栏、筛选条、卡片轨道、列表或表格 | [横向滚动与边缘渐隐](patterns/horizontal-scroll.md) |
 | 对齐无描边且无背景的按钮，或修改这些按钮的热区 | [无边框按钮的视觉对齐](patterns/button-alignment.md) |
 | 修改播放详情、选集轨、全部集数弹窗或跳过设置 | [播放详情设计基准](player-detail.md) |
+| 修改搜索结果卡片或集数预览标签 | [搜索结果卡片](search-results.md) |
 | 修改下载合集的剧集列表或离线管理操作 | [下载合集二级页](download-collection.md) |
 | 新增或修改 Android 内容区的加载骨架、失败、空态或重试 | [内容加载与状态反馈](patterns/loading-skeleton.md) |
 

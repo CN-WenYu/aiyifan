@@ -16,6 +16,7 @@
 
 | 专题 | 需求与状态 | 设计基准 | 验收 |
 | --- | --- | --- | --- |
+| Android 搜索结果 | [编号清单](requirements/search-results.md) | [搜索结果卡片](design/search-results.md) | [设备记录与复验](validation/search-results.md) |
 | 播放详情、选集与跳过设置 | [编号清单](requirements/player-detail.md) | [播放详情](design/player-detail.md) | [设备记录与复验](validation/player-detail.md) |
 | Android 下载合集 | [编号清单](requirements/download-collection.md) | [合集二级页](design/download-collection.md) | [设备记录与复验](validation/download-collection.md) |
 | Android 加载骨架 | [编号清单](requirements/loading-skeleton.md) | [共享加载规格](design/patterns/loading-skeleton.md) | [设备记录与复验](validation/loading-skeleton.md) |

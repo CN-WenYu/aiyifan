@@ -30,7 +30,7 @@ data class SearchResultPresentation(
                 ?: video.contentType?.takeIf(String::isNotBlank)
             val anime = video.mediaKey.isAnimeKey()
             val episodeLabels = if (anime && detail != null) {
-                detail.episodes.take(6).map { it.episodeTitle.substringBefore(" · ") }
+                detail.episodes.take(6).mapIndexed { index, _ -> (index + 1).toString() }
             } else {
                 video.episodePreviews.take(6).map(Episode::episodeTitle)
             }

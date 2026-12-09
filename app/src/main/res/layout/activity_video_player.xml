@@ -168,25 +168,12 @@
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/anime_playback_source"
-                        style="@style/Widget.MaterialComponents.Button.TextButton"
+                        style="@style/Widget.Aiyifan.AnimeSourceButton"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="@dimen/dp_8"
-                        android:ellipsize="end"
-                        android:gravity="start|center_vertical"
-                        android:minHeight="48dp"
-                        android:maxLines="1"
                         android:text="@string/anime_source_picker"
-                        android:textAllCaps="false"
-                        android:textColor="@color/text_primary"
-                        android:visibility="gone"
-                        app:backgroundTint="@color/field_bg"
-                        app:shapeAppearanceOverlay="@style/ShapeAppearanceOverlay.Aiyifan.ActionButton"
-                        android:insetTop="0dp"
-                        android:insetBottom="0dp"
-                        app:icon="@drawable/ic_swap_horiz"
-                        app:iconGravity="end"
-                        app:iconTint="@color/text_primary" />
+                        android:visibility="gone" />
 
                     <TextView android:id="@+id/meta" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="@dimen/dp_6" android:textColor="@color/text_secondary" android:textSize="@dimen/sp_12" />
 
