@@ -187,4 +187,3 @@ class EpisodeAdapter(
         private const val PLACEHOLDER_ORDINAL = "—"
     }
 }
-
