@@ -258,24 +258,18 @@ internal class RemoteCatalogRepository(
         if (!forceRefresh && !episode.mediaUrl.isNullOrBlank()) {
             return episode
         }
-        // 强刷永不走缓存：401/403/404/410 后的重试必须拿到新地址。
-        if (!forceRefresh) {
-            playbackUrlCache.get(detail, episode)?.let { return it }
-        }
         val requestKey = "${detail.mediaKey}|${episode.episodeKey}|${episode.uniqueId}|${episode.resolution}"
-        // 预取与点集可能同时发生：合并同集请求，避免向同一地址发两次。
-        // 强刷不合并——它本来就是「重新要一次」的语义。
-        if (!forceRefresh) {
-            return inFlightPlayback.run(requestKey) {
-                playbackUrlCache.get(detail, episode) ?: fetchPlayback(detail, episode, episode.resolution)
-                    .also { resolved -> playbackUrlCache.put(detail, resolved) }
+        return inFlightPlayback.run(requestKey, reuseResult = !forceRefresh) {
+            if (forceRefresh) {
+                // 旧地址已判定失效，强刷失败也不能让后续点集继续命中。
+                playbackUrlCache.remove(detail, episode)
+            } else {
+                playbackUrlCache.get(detail, episode)?.let { return@run it }
+            }
+            fetchPlayback(detail, episode, episode.resolution, clearUrl = forceRefresh).also { resolved ->
+                playbackUrlCache.put(detail, episode, resolved)
             }
         }
-        // 强刷成功后必须覆盖缓存：否则刚失效的旧地址仍会在 TTL 内被非强刷路径返回，
-        // 用户返回再点同一集会再吃一次 403。
-        val refreshed = fetchPlayback(detail, episode, episode.resolution, clearUrl = true)
-        playbackUrlCache.put(detail, refreshed)
-        return refreshed
     }
 
     private suspend fun fetchPlayback(

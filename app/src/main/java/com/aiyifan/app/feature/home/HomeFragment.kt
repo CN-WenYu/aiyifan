@@ -230,16 +230,16 @@ class HomeFragment : Fragment() {
         networkAvailable = true
         homeJob?.cancel()
         pageJob?.cancel()
+        snapshotJob?.cancel()
         val requestVersion = ++homeRequestVersion
         isInitialPageLoading = true
         pagination.cancelPending()
         adapter.setLoadMoreLoading(false)
-        val hasContent = pagination.hasContent
-        if (!hasContent) {
+        if (!pagination.hasContent) {
             binding.homeRefresh.isRefreshing = false
             // 先展示上次的首屏快照，网络结果回来后静默替换；
             // 快照只用于冷启动，下拉刷新与换分类不走这条路径。
-            if (!forceRefresh) showSnapshotBeforeNetwork()
+            if (!forceRefresh) showSnapshotBeforeNetwork(requestVersion)
             if (!pagination.hasContent) renderFeedStatus(HomeStatus.LOADING)
         }
         homeJob = viewLifecycleOwner.lifecycleScope.launch {
@@ -249,6 +249,9 @@ class HomeFragment : Fragment() {
                 val category = categories.firstOrNull { it.id == selectedCategory?.id }
                     ?: categories.firstOrNull { it.id == initialCategoryId }
                     ?: categories.firstOrNull()
+                if (category != null && category.id != selectedCategory?.id && pagination.hasContent) {
+                    showStatus(HomeStatus.LOADING)
+                }
                 selectedCategory = category
                 renderCategories(categories)
                 if (category == null) {
@@ -265,12 +268,13 @@ class HomeFragment : Fragment() {
                 if (isCurrentRequest(requestVersion)) {
                     when {
                         !isNetworkAvailable() -> showOffline()
-                        hasContent -> showToast(getString(R.string.home_refresh_failed))
+                        pagination.hasContent -> showToast(getString(R.string.home_refresh_failed))
                         else -> showStatus(HomeStatus.ERROR)
                     }
                 }
             } finally {
                 if (isCurrentRequest(requestVersion)) {
+                    snapshotJob?.cancel()
                     isInitialPageLoading = false
                     _binding?.homeRefresh?.isRefreshing = false
                 }
@@ -422,11 +426,10 @@ class HomeFragment : Fragment() {
      * 冷启动时先把上次的首屏摆出来，缩短「白屏/骨架 → 有内容」的等待。
      * 快照缺失、解析失败或分类不可用时静默退回原有加载流程。
      */
-    private fun showSnapshotBeforeNetwork() {
-        snapshotJob?.cancel()
+    private fun showSnapshotBeforeNetwork(requestVersion: Long) {
         snapshotJob = viewLifecycleOwner.lifecycleScope.launch {
             val snapshot = runCatching { repository.peekHomeFeedSnapshot() }.getOrNull() ?: return@launch
-            if (pagination.hasContent || !isResumed) return@launch
+            if (pagination.hasContent || !isResumed || !isCurrentRequest(requestVersion)) return@launch
             // 用户已经手动切过分类时，不要用快照覆盖他的选择。
             if (selectedCategory != null && selectedCategory?.id != snapshot.categoryId) return@launch
             // 必须按快照自己记录的分类复原：否则会把「上次浏览的分类」内容

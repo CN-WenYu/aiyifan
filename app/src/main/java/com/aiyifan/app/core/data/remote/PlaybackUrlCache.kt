@@ -45,11 +45,14 @@ internal class PlaybackUrlCache(
         }
     }
 
-    fun put(detail: com.aiyifan.app.core.model.VideoDetail, episode: Episode) {
-        if (episode.mediaUrl.isNullOrBlank()) return
-        synchronized(entries) { entries[keyOf(detail, episode)] = Entry(episode, clock()) }
+    fun put(detail: com.aiyifan.app.core.model.VideoDetail, requested: Episode, resolved: Episode) {
+        if (resolved.mediaUrl.isNullOrBlank()) return
+        synchronized(entries) { entries[keyOf(detail, requested)] = Entry(resolved, clock()) }
     }
 
+    fun remove(detail: com.aiyifan.app.core.model.VideoDetail, episode: Episode) {
+        synchronized(entries) { entries.remove(keyOf(detail, episode)) }
+    }
 
     private fun keyOf(detail: com.aiyifan.app.core.model.VideoDetail, episode: Episode) = Key(
         mediaKey = detail.mediaKey,

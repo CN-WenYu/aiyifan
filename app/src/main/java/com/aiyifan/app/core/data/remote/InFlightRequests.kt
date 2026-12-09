@@ -21,7 +21,7 @@ internal class InFlightRequests<K, V> {
 
     private val flights = HashMap<K, Flight<V>>()
 
-    suspend fun run(key: K, block: suspend () -> V): V {
+    suspend fun run(key: K, reuseResult: Boolean = true, block: suspend () -> V): V {
         while (true) {
             currentCoroutineContext().ensureActive()
             val flight: Flight<V>?
@@ -46,6 +46,8 @@ internal class InFlightRequests<K, V> {
                 currentCoroutineContext().ensureActive()
                 throw error
             }
+            // 强刷等前一个请求结束后独立执行，避免旧结果覆盖新缓存。
+            if (!reuseResult) continue
             // 发起方被取消时，等待方接手重跑一次，而不是把这次调用也判死。
             val value = shared.getOrElse { error ->
                 if (error is kotlinx.coroutines.CancellationException) continue

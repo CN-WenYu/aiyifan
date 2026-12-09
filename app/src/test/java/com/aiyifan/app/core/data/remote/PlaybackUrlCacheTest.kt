@@ -23,7 +23,7 @@ class PlaybackUrlCacheTest {
     fun `reuses a resolved url within the ttl`() {
         var now = 1_000L
         val cache = PlaybackUrlCache({ now }, ttlMs = 60_000L)
-        cache.put(detail, episode.copy(mediaUrl = "https://a/1.m3u8"))
+        cache.put(detail, episode, episode.copy(mediaUrl = "https://a/1.m3u8"))
         assertEquals("https://a/1.m3u8", cache.get(detail, episode)?.mediaUrl)
 
         now += 59_999L
@@ -34,7 +34,7 @@ class PlaybackUrlCacheTest {
     fun `expired entries are never returned`() {
         var now = 0L
         val cache = PlaybackUrlCache({ now }, ttlMs = 1_000L)
-        cache.put(detail, episode.copy(mediaUrl = "https://a/1.m3u8"))
+        cache.put(detail, episode, episode.copy(mediaUrl = "https://a/1.m3u8"))
         now = 1_000L
         assertNull("过期必须重取，不能拿旧直链", cache.get(detail, episode))
     }
@@ -42,16 +42,16 @@ class PlaybackUrlCacheTest {
     @Test
     fun `unresolved episodes are not cached`() {
         val cache = PlaybackUrlCache({ 0L })
-        cache.put(detail, episode.copy(mediaUrl = null))
+        cache.put(detail, episode, episode.copy(mediaUrl = null))
         assertNull(cache.get(detail, episode))
-        cache.put(detail, episode.copy(mediaUrl = "   "))
+        cache.put(detail, episode, episode.copy(mediaUrl = "   "))
         assertNull(cache.get(detail, episode))
     }
 
     @Test
     fun `keys separate episode identity and resolution`() {
         val cache = PlaybackUrlCache({ 0L })
-        cache.put(detail, episode.copy(mediaUrl = "https://a/1080.m3u8"))
+        cache.put(detail, episode, episode.copy(mediaUrl = "https://a/1080.m3u8"))
         assertNull(cache.get(detail, episode.copy(resolution = "720")))
         assertNull(cache.get(detail, episode.copy(episodeKey = "ep-2")))
         assertNull(cache.get(detail.copy(mediaKey = "other"), episode))
@@ -64,9 +64,9 @@ class PlaybackUrlCacheTest {
         val first = episode.copy(episodeKey = "a", mediaUrl = "https://a/a.m3u8")
         val second = episode.copy(episodeKey = "b", mediaUrl = "https://a/b.m3u8")
         val third = episode.copy(episodeKey = "c", mediaUrl = "https://a/c.m3u8")
-        cache.put(detail, first)
-        cache.put(detail, second)
-        cache.put(detail, third)
+        cache.put(detail, first, first)
+        cache.put(detail, second, second)
+        cache.put(detail, third, third)
         assertNull(cache.get(detail, first))
         assertEquals("https://a/c.m3u8", cache.get(detail, third)?.mediaUrl)
     }

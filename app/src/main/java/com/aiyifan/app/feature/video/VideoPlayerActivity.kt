@@ -336,15 +336,7 @@ class VideoPlayerActivity : AppCompatActivity() {
             stopService(FloatingPlayerService.intent(this))
         }
         val mediaKey = intent.getStringExtra(EXTRA_MEDIA_KEY).orEmpty()
-        val returnedId = intent.getStringExtra(ListenVideoActivity.EXTRA_LISTENING_ID)
-        if (returnedId != null && playbackController.requestedMediaKey == mediaKey &&
-            intent.getLongExtra(STATE_LISTENING_SELECTION, -1L) == playbackController.selectionToken
-        ) {
-            playbackController.activeSession?.offlineDownloadId?.let { intent.putExtra(EXTRA_DOWNLOAD_ID, it) }
-            playbackController.endListening(returnedId)
-        }
-        intent.removeExtra(ListenVideoActivity.EXTRA_LISTENING_ID)
-        intent.removeExtra(STATE_LISTENING_SELECTION)
+        restoreListeningPlayback()
         val needsLoad = playbackController.requestedMediaKey != mediaKey ||
             playbackController.requestedOfflineDownloadId != offlineDownloadId ||
             detailState == DetailState.Loading && playbackController.activeSession == null && !playbackController.isLoading
@@ -397,6 +389,28 @@ class VideoPlayerActivity : AppCompatActivity() {
             restoreMiniPlayerOnStart = false
             showInAppMiniPlayer()
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // A quick return can resume this Activity before it has stopped.
+        if (::binding.isInitialized && restoreListeningPlayback()) {
+            syncFromActivePlaybackSession()
+            attachPlayerToCurrentSurface()
+        }
+    }
+
+    private fun restoreListeningPlayback(): Boolean {
+        val returnedId = intent.getStringExtra(ListenVideoActivity.EXTRA_LISTENING_ID) ?: return false
+        val selection = intent.getLongExtra(STATE_LISTENING_SELECTION, -1L)
+        intent.removeExtra(ListenVideoActivity.EXTRA_LISTENING_ID)
+        intent.removeExtra(STATE_LISTENING_SELECTION)
+        if (playbackController.requestedMediaKey != intent.getStringExtra(EXTRA_MEDIA_KEY) ||
+            selection != playbackController.selectionToken
+        ) return false
+        playbackController.activeSession?.offlineDownloadId?.let { intent.putExtra(EXTRA_DOWNLOAD_ID, it) }
+        playbackController.endListening(returnedId)
+        return true
     }
 
     override fun onNewIntent(intent: Intent) {
