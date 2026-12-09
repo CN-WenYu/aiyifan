@@ -1,20 +1,12 @@
 package com.aiyifan.app.core.data.remote
 
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.withContext
 import org.json.JSONObject
-import java.io.BufferedReader
 import java.io.IOException
-import java.io.InputStreamReader
-import java.io.OutputStreamWriter
-import java.net.HttpURLConnection
-import java.net.URLEncoder
-import java.net.URL
 import java.util.logging.Logger
 
 private const val DEFAULT_REGION = "cn"
@@ -32,118 +24,6 @@ interface HttpFetcher {
 
     suspend fun postJson(url: String, body: String): HttpResponse =
         throw UnsupportedOperationException("JSON POST is not supported")
-}
-
-fun interface HttpConnectionOpener {
-    fun open(url: URL): HttpURLConnection
-}
-
-class UrlConnectionHttpFetcher(
-    private val connectionOpener: HttpConnectionOpener = HttpConnectionOpener { url ->
-        url.openConnection() as HttpURLConnection
-    },
-) : HttpFetcher {
-    override suspend fun get(url: String): HttpResponse =
-        executeGet(url)
-
-    private suspend fun executeGet(url: String): HttpResponse =
-        withContext(Dispatchers.IO) {
-            val connection = connectionOpener.open(URL(url)).apply {
-                requestMethod = "GET"
-                connectTimeout = 10_000
-                readTimeout = 10_000
-                instanceFollowRedirects = true
-                setRequestProperty("User-Agent", "Aiyifan/1.0")
-                setRequestProperty("Accept", "application/json,text/plain,*/*")
-                setRequestProperty("Accept-Language", "zh-CN")
-                setRequestProperty("X-Region", DEFAULT_REGION)
-            }
-            try {
-                val stream = if (connection.responseCode in 200..299) {
-                    connection.inputStream
-                } else {
-                    connection.errorStream
-                }
-                val body = stream?.use { input ->
-                    BufferedReader(InputStreamReader(input)).readText()
-                }.orEmpty()
-                HttpResponse(connection.responseCode, body)
-            } finally {
-                connection.disconnect()
-            }
-        }
-
-    override suspend fun postForm(url: String, params: Map<String, String>): HttpResponse =
-        withContext(Dispatchers.IO) {
-            val connection = connectionOpener.open(URL(url)).apply {
-                requestMethod = "POST"
-                connectTimeout = 10_000
-                readTimeout = 10_000
-                instanceFollowRedirects = true
-                doOutput = true
-                setRequestProperty("User-Agent", "Aiyifan/1.0")
-                setRequestProperty("Accept", "application/json,text/plain,*/*")
-                setRequestProperty("Accept-Language", "zh-CN")
-                setRequestProperty("X-Region", DEFAULT_REGION)
-                setRequestProperty("Content-Type", "application/x-www-form-urlencoded; charset=UTF-8")
-            }
-            try {
-                OutputStreamWriter(connection.outputStream, Charsets.UTF_8).use { writer ->
-                    writer.write(
-                        params.entries.joinToString("&") { (key, value) ->
-                            "${encode(key)}=${encode(value)}"
-                        },
-                    )
-                }
-                val stream = if (connection.responseCode in 200..299) {
-                    connection.inputStream
-                } else {
-                    connection.errorStream
-                }
-                val body = stream?.use { input ->
-                    BufferedReader(InputStreamReader(input)).readText()
-                }.orEmpty()
-                HttpResponse(connection.responseCode, body)
-            } finally {
-                connection.disconnect()
-            }
-        }
-
-    override suspend fun postJson(url: String, body: String): HttpResponse =
-        withContext(Dispatchers.IO) {
-            val connection = connectionOpener.open(URL(url)).apply {
-                requestMethod = "POST"
-                connectTimeout = 10_000
-                readTimeout = 10_000
-                instanceFollowRedirects = true
-                doOutput = true
-                setRequestProperty("User-Agent", "Aiyifan/1.0")
-                setRequestProperty("Accept", "application/json,text/plain,*/*")
-                setRequestProperty("Accept-Language", "zh-CN")
-                setRequestProperty("X-Region", DEFAULT_REGION)
-                setRequestProperty("BundleId", "com.cqcsy.ifvod")
-                setRequestProperty("Version", "V3")
-                setRequestProperty("Content-Type", "application/json; charset=UTF-8")
-            }
-            try {
-                OutputStreamWriter(connection.outputStream, Charsets.UTF_8).use { writer ->
-                    writer.write(body)
-                }
-                val stream = if (connection.responseCode in 200..299) {
-                    connection.inputStream
-                } else {
-                    connection.errorStream
-                }
-                val responseBody = stream?.use { input ->
-                    BufferedReader(InputStreamReader(input)).readText()
-                }.orEmpty()
-                HttpResponse(connection.responseCode, responseBody)
-            } finally {
-                connection.disconnect()
-            }
-        }
-
-    private fun encode(value: String): String = URLEncoder.encode(value, Charsets.UTF_8.name())
 }
 
 class RemoteConfigResolver(

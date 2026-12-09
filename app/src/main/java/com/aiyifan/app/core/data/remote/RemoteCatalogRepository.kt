@@ -32,8 +32,10 @@ import org.json.JSONObject
 import java.net.URLEncoder
 
 internal class RemoteCatalogRepository(
-    private val configResolver: RemoteConfigResolver = RemoteConfigResolver(UrlConnectionHttpFetcher()),
-    private val fetcher: HttpFetcher = UrlConnectionHttpFetcher(),
+    // 默认值必须是全 App 共享的那个 fetcher：漏传参数时也要保持连接复用，
+    // 不能让「各建一个实例」悄悄退化成每次重建 TCP+TLS。
+    private val fetcher: HttpFetcher = SharedHttpFetcher.get(),
+    private val configResolver: RemoteConfigResolver = RemoteConfigResolver(fetcher),
     private val historyStore: WatchHistoryStore = InMemoryWatchHistoryStore(),
     private val clock: () -> Long = System::currentTimeMillis,
     private val favoriteStore: FavoriteStore = InMemoryFavoriteStore(),

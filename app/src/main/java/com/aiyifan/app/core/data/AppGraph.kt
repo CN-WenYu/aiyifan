@@ -20,7 +20,7 @@ import com.aiyifan.app.core.data.anime.WebAnimeStreamExtractor
 import com.aiyifan.app.core.data.anime.xifanApiKey
 import com.aiyifan.app.core.data.remote.ChannelNavigationRepository
 import com.aiyifan.app.core.data.remote.RemoteCatalogRepository
-import com.aiyifan.app.core.data.remote.OkHttpHttpFetcher
+import com.aiyifan.app.core.data.remote.SharedHttpFetcher
 import com.aiyifan.app.core.data.remote.RemoteConfigResolver
 import com.aiyifan.app.feature.video.VideoPlaybackController
 import com.aiyifan.app.feature.video.VideoPlaybackControllerProvider
@@ -30,10 +30,11 @@ object AppGraph {
 
     // 配置解析有进程内缓存，必须全 App 共用同一个实例；每个仓库各建一个会让
     // 缓存退化成「每仓库各取一次」，首页冷启动仍会重复请求。
-    // OkHttp 复用连接池：同主机第 2 个请求实测 0.510s → 0.295s，且自带透明 gzip。
+    // 走 SharedHttpFetcher 而不是自己 new：仓库的默认参数也指向它，
+    // 这样「显式注入」与「用默认值」拿到的是同一个实例，连接池不会分裂。
     // 不启用 HTTP 磁盘缓存：上游对所有端点都返回 no-cache，缓存只会多一次判空，
     // 而片源解析一旦被缓存命中就是「点播黑屏」，不值得为此承担风险。
-    private val httpFetcher by lazy { OkHttpHttpFetcher.shared() }
+    private val httpFetcher by lazy { SharedHttpFetcher.get() }
     private val configResolver by lazy { RemoteConfigResolver(httpFetcher) }
 
     val channelNavigationRepository: ChannelNavigationRepository by lazy {

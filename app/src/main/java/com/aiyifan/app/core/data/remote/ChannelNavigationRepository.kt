@@ -12,7 +12,7 @@ data class NavigationTag(val id: String, val name: String, val classType: Int, v
 data class NavigationChannel(val id: String, val name: String, val tags: List<NavigationTag>)
 
 class ChannelNavigationRepository(
-    private val fetcher: HttpFetcher = UrlConnectionHttpFetcher(),
+    private val fetcher: HttpFetcher = SharedHttpFetcher.get(),
     private val resolver: RemoteConfigResolver = RemoteConfigResolver(fetcher),
     private val clock: () -> Long = System::currentTimeMillis,
 ) {
