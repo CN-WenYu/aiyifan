@@ -1,23 +1,24 @@
 package com.aiyifan.app.feature.video
 
 /**
- * 起播缓冲参数。
+ * 播放缓冲参数。
  *
- * Media3 默认要缓冲 2.5s 才开始播放（重缓冲 5s）。对点播来说，
- * 用户按下播放后等待的是「首帧出现」，而不是「已缓冲 2.5s」；
- * 首段已经足够解码时再攒 2.5s 只是把等待前置到用户身上。
+ * 默认值与 Media3 1.4.1 保持一致。这不是「没做优化」，而是实测结论：
+ * 把起播门槛从 2.5s 降到 1.0s 甚至 0，首帧没有任何改善——
+ * 首帧等的是解码器初始化与首段解码，不是「已缓冲够不够久」。
+ * 详见 [播放缓冲参数与首帧耗时验证](../../../../docs/validation/playback-buffer-decision.md)。
  *
- * 这里把起播门槛降到 1.0s，同时保留 30s 的后台缓冲上限，
- * 以及 5s 的重缓冲门槛——弱网下重缓冲时仍要求更厚的缓冲，
- * 避免画面一卡再卡。
+ * 保留这个类型是为了两件事：
+ * 1. 把缓冲参数从构建播放器的代码里拆出来，便于单测锁定取值范围；
+ * 2. 将来若要做「按网络分级」（例如弱网才降低门槛），有注入点。
+ * 改默认值前请先看上面那份验证记录，并在真机上复测。
  */
 internal data class PlaybackBufferPolicy(
-    val minBufferMs: Int = 15_000,
-    val maxBufferMs: Int = 30_000,
-    val bufferForPlaybackMs: Int = 1_000,
+    val minBufferMs: Int = 50_000,
+    val maxBufferMs: Int = 50_000,
+    val bufferForPlaybackMs: Int = 2_500,
     val bufferForPlaybackAfterRebufferMs: Int = 5_000,
-    /** 时间优先于体积：弱网下先保证能播，而不是先攒满字节配额。 */
-    val prioritizeTimeOverSizeThresholds: Boolean = true,
+    val prioritizeTimeOverSizeThresholds: Boolean = false,
 ) {
     init {
         require(minBufferMs >= 0 && maxBufferMs > 0) { "缓冲区间必须为正" }
@@ -27,13 +28,7 @@ internal data class PlaybackBufferPolicy(
     }
 
     companion object {
-        /** Media3 1.4.1 的默认值，用于对照与回退。 */
-        val Media3Default = PlaybackBufferPolicy(
-            minBufferMs = 50_000,
-            maxBufferMs = 50_000,
-            bufferForPlaybackMs = 2_500,
-            bufferForPlaybackAfterRebufferMs = 5_000,
-            prioritizeTimeOverSizeThresholds = false,
-        )
+        /** Media3 1.4.1 的默认值。默认策略即采用它。 */
+        val Media3Default = PlaybackBufferPolicy()
     }
 }

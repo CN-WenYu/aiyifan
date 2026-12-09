@@ -8,39 +8,20 @@ import org.junit.Test
 class PlaybackBufferPolicyTest {
 
     @Test
-    fun `start threshold is lower than the media3 default while keeping rebuffer headroom`() {
+    fun `defaults match media3 so behaviour does not drift silently`() {
         val policy = PlaybackBufferPolicy()
-        val media3 = PlaybackBufferPolicy.Media3Default
-
-        assertTrue(
-            "起播门槛应低于 Media3 默认值，否则这次改动没有意义",
-            policy.bufferForPlaybackMs < media3.bufferForPlaybackMs,
-        )
-        assertTrue(
-            "重缓冲门槛不应低于默认值：弱网重缓冲需要更厚的缓冲才不易连续卡顿",
-            policy.bufferForPlaybackAfterRebufferMs >= media3.bufferForPlaybackAfterRebufferMs,
-        )
-        assertEquals(
-            "重缓冲门槛必须高于起播门槛，否则会反复进出缓冲态",
-            true,
-            policy.bufferForPlaybackAfterRebufferMs > policy.bufferForPlaybackMs,
-        )
+        assertEquals(50_000, policy.minBufferMs)
+        assertEquals(50_000, policy.maxBufferMs)
+        assertEquals(2_500, policy.bufferForPlaybackMs)
+        assertEquals(5_000, policy.bufferForPlaybackAfterRebufferMs)
+        assertEquals(false, policy.prioritizeTimeOverSizeThresholds)
+        assertEquals(policy, PlaybackBufferPolicy.Media3Default)
     }
 
     @Test
-    fun `max buffer stays bounded so playback does not hoard memory`() {
+    fun `rebuffer threshold is never below the start threshold`() {
         val policy = PlaybackBufferPolicy()
-        assertTrue(policy.maxBufferMs in 1..60_000)
-        assertTrue(policy.minBufferMs <= policy.maxBufferMs)
-    }
-
-    @Test
-    fun `media3 default mirrors the documented 1_4_1 constants`() {
-        val media3 = PlaybackBufferPolicy.Media3Default
-        assertEquals(50_000, media3.minBufferMs)
-        assertEquals(50_000, media3.maxBufferMs)
-        assertEquals(2_500, media3.bufferForPlaybackMs)
-        assertEquals(5_000, media3.bufferForPlaybackAfterRebufferMs)
+        assertTrue(policy.bufferForPlaybackAfterRebufferMs >= policy.bufferForPlaybackMs)
     }
 
     @Test
@@ -56,13 +37,7 @@ class PlaybackBufferPolicyTest {
 
     @Test
     fun `policy maps onto media3 buffer durations unchanged`() {
-        // DefaultLoadControl 不暴露 getter，这里只验证参数本身与
-        // Media3 契约一致（起播门槛 <= 最小缓冲），构建不抛异常。
         val policy = PlaybackBufferPolicy()
-        assertEquals(1_000, policy.bufferForPlaybackMs)
-        assertEquals(5_000, policy.bufferForPlaybackAfterRebufferMs)
-        assertEquals(15_000, policy.minBufferMs)
-        assertEquals(30_000, policy.maxBufferMs)
         val control = DefaultLoadControl.Builder()
             .setBufferDurationsMs(
                 policy.minBufferMs,
