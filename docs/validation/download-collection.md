@@ -39,3 +39,12 @@
 - 调试 APK、设备测试 APK、12 项下载模块单测、Android Lint 和 `git diff --check` 均通过。
 - 在 Android 15 手机和平板模拟器的竖屏深浅色，以及平板深色横屏，从下载页进入合集并切换编辑。设备测试确认顶栏、列表和底部编辑栏的宽度等于窗口宽度扣除左右系统安全区，列表两侧各留 16dp。
 - 同一次测试返回下载页并打开「下载任务」作为对照。合集、编辑和下载任务截图位于 `artifacts/download-collection-width/`，分为 `phone-light`、`phone-dark`、`tablet-light`、`tablet-dark` 和 `tablet-landscape`。
+
+## MP4 入队超时复验
+
+- Aiyifan PiP API37 模拟器上，首个 MP4 超时时仍处于排队状态，`stopReason=0`，Media3 报告 `notMetRequirements=1`（网络），回环测试服务器收到 0 个请求。系统 HTTP 探测收到 204，HTTPS 探测超时。重连和临时调整探测设置后，系统仍未验证默认网络。测试后恢复了模拟器设置。
+- 使用设备测试专用参数 `offlineLoopbackOnly=true` 运行同一用例。MP4、独立音轨 HLS 和 AES HLS 下载完成后关闭测试服务器，三种媒体均能离线播放，MP4 缩略图可解码。从下载合集打开剧集时，服务器请求数保持不变。测试结束后恢复 Media3 网络要求。
+
+```powershell
+adb shell am instrument -w -e class "'com.aiyifan.app.feature.download.OfflineDownloadDeviceTest#hlsIndependentAudioAndAesAndMp4PlayAfterSourceServerStops'" -e offlineLoopbackOnly true com.aiyifan.app.test/androidx.test.runner.AndroidJUnitRunner
+```

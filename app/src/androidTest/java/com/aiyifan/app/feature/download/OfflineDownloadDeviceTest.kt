@@ -26,6 +26,7 @@ import com.aiyifan.app.feature.main.MainActivity
 import com.google.android.material.tabs.TabLayout
 import com.aiyifan.app.feature.video.VideoPlayerActivity
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
@@ -235,9 +236,15 @@ class OfflineDownloadDeviceTest {
             })
         }
         val previousNetwork = repository.mobileDataAllowed
+        val fixtureUsesLoopbackOnly = InstrumentationRegistry.getArguments().getString("offlineLoopbackOnly") == "true"
+        val previousRequirements = withContext(Dispatchers.Main) { repository.manager.requirements }
         val ids = mutableListOf<String>()
         try {
-            withContext(Dispatchers.Main) { repository.setMobileDataAllowed(true) }
+            withContext(Dispatchers.Main) {
+                repository.setMobileDataAllowed(true)
+                // The fixture server is on-device and reachable without a validated default network.
+                if (fixtureUsesLoopbackOnly) repository.manager.requirements = Requirements(0)
+            }
             for ((index, path) in listOf("/playback-test.mp4", "/download/master.m3u8", "/download/aes/index.m3u8", "/download/aes/index.m3u8").withIndex()) {
                 android.util.Log.i("OfflineFixture", "Preparing $path")
                 val episode = Episode("episode-$index", "第 ${index + 1} 集", index, server.url(path))
@@ -245,7 +252,18 @@ class OfflineDownloadDeviceTest {
                 val id = withContext(Dispatchers.Main) { repository.enqueue(detail, episode) }
                 android.util.Log.i("OfflineFixture", "Enqueued $path")
                 ids += id
-                await { repository.get(id)?.download?.state == Download.STATE_COMPLETED }
+                try {
+                    await { repository.get(id)?.download?.state == Download.STATE_COMPLETED }
+                } catch (error: TimeoutCancellationException) {
+                    val diagnostics = withContext(Dispatchers.Main) {
+                        val task = repository.get(id)?.download
+                        "state=${task?.state}, stopReason=${task?.stopReason}, " +
+                            "failureReason=${task?.failureReason}, notMetRequirements=${repository.manager.notMetRequirements}, " +
+                            "requests=${server.requests.count { it.substringBefore('?') == path }}, " +
+                            "totalRequests=${server.requests.size}"
+                    }
+                    throw AssertionError("Download did not complete for $path ($diagnostics)", error)
+                }
                 val completed = requireNotNull(repository.get(id))
                 when (path) {
                     "/playback-test.mp4" -> assertEquals(completed.bytesDownloaded, completed.download.contentLength)
@@ -341,9 +359,13 @@ class OfflineDownloadDeviceTest {
             android.util.Log.i("OfflineFixture", "Cleaning up")
             server.close()
             withContext(Dispatchers.Main) {
-                for (id in ids) repository.remove(id)
-                AppGraph.catalogRepository.removeHistory(setOf("offline-device-fixture"))
-                repository.setMobileDataAllowed(previousNetwork)
+                try {
+                    for (id in ids) repository.remove(id)
+                    AppGraph.catalogRepository.removeHistory(setOf("offline-device-fixture"))
+                } finally {
+                    if (fixtureUsesLoopbackOnly) repository.manager.requirements = previousRequirements
+                    repository.setMobileDataAllowed(previousNetwork)
+                }
             }
         }
     }
