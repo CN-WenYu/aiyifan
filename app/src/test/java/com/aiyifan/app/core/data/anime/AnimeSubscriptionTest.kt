@@ -6,15 +6,39 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AnimeSubscriptionTest {
+    /**
+     * 这个类只验证「配置解析与接收」，不触达网络与 WebView。
+     * 因此用最小提供者集合：accept 的规则与生产实现一致（web 校验选择器、
+     * json-api 只认 Xifan 且要求 apikey），但不构造需要 Context 的 WebAnimeSource。
+     */
+    private val providers = AnimeSourceProviders(
+        listOf(
+            object : AnimeSourceProvider {
+                override val factoryId = "web-selector"
+                override fun accept(id: String, config: AnimeSourceConfigDraft): Boolean {
+                    WebAnimeRules.validate(config.search)
+                    return true
+                }
+                override suspend fun search(config: AnimeSourceConfig, keyword: String) = emptyList<ProviderHit>()
+                override suspend fun title(config: AnimeSourceConfig, id: String, hint: ProviderHit?) =
+                    throw AnimeSourceUnavailable()
+                override suspend fun stream(config: AnimeSourceConfig, episode: ProviderEpisode) = null
+            },
+            XifanAnimeSourceProvider(XifanSource(AnimeTransport { _, _, _ -> "" }, apiKey = { null })),
+        ),
+    )
+
     @Test
     fun `reading never fetches and invalid updates keep the saved subscription`() = runBlocking {
         var saved: String? = null
         var requests = 0
         val valid = """{"schemaVersion":2,"mediaSources":[{"id":"sample","factoryId":"web-selector","arguments":{"name":"Sample","searchConfig":{"searchUrl":"https://example.com/?q={keyword}","subjectFormatId":"a","selectorSubjectFormatA":{"selectLists":"a"},"channelFormatId":"no-channel","selectorChannelFormatNoChannel":{"selectEpisodes":"a"},"matchVideo":{"matchVideoUrl":"mp4"}}}}]}"""
+        // 用真实的提供者集合，保证「哪些源被接受」与生产一致。
         fun open() = AnimeSubscription(
             AnimeTransport { _, _, _ -> if (++requests == 1) valid else "{}" },
             readCache = { saved },
             writeCache = { saved = it },
+            providers = { providers },
         )
         val subscription = open()
         assertTrue(subscription.current().sources.isEmpty())

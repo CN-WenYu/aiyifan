@@ -10,6 +10,7 @@ import com.aiyifan.app.core.data.anime.AnimeCatalog
 import com.aiyifan.app.core.data.anime.AnimeCatalogRepository
 import com.aiyifan.app.core.data.anime.AnimeExploreRepository
 import com.aiyifan.app.core.data.anime.AnimeOnlineSources
+import com.aiyifan.app.core.data.anime.AnimeSourceProviders
 import com.aiyifan.app.core.data.anime.AnimeSubscription
 import com.aiyifan.app.core.data.anime.BangumiClient
 import com.aiyifan.app.core.data.anime.HttpsAnimeTransport
@@ -17,6 +18,8 @@ import com.aiyifan.app.core.data.anime.XifanSource
 import com.aiyifan.app.core.data.anime.XIFAN_SOURCE_ID
 import com.aiyifan.app.core.data.anime.WebAnimeSource
 import com.aiyifan.app.core.data.anime.WebAnimeStreamExtractor
+import com.aiyifan.app.core.data.anime.WebSelectorAnimeSourceProvider
+import com.aiyifan.app.core.data.anime.XifanAnimeSourceProvider
 import com.aiyifan.app.core.data.anime.xifanApiKey
 import com.aiyifan.app.core.data.remote.ChannelNavigationRepository
 import com.aiyifan.app.core.data.remote.RemoteCatalogRepository
@@ -59,14 +62,28 @@ object AppGraph {
                     throw error
                 }
             },
+            // 订阅解析需要按 factoryId 找提供者，而提供者又持有各自实现；
+            // 用属性委托打破这个环：真正查表发生在解析配置时，那时两者都已就绪。
+            providers = ::animeSourceProviders,
         )
     }
+    private val animeSourceProvidersLazy by lazy {
+        AnimeSourceProviders(
+            listOf(
+                WebSelectorAnimeSourceProvider(WebAnimeSource(WebAnimeStreamExtractor(applicationContext))),
+                XifanAnimeSourceProvider(xifanSource),
+            ),
+        )
+    }
+
+    /** 以函数形式暴露，供构造期存在环依赖的订阅解析按需取用。 */
+    private fun animeSourceProviders(): AnimeSourceProviders = animeSourceProvidersLazy
     private val xifanSource by lazy {
         XifanSource(animeTransport, apiKey = { animeSubscription.current().source(XIFAN_SOURCE_ID)?.search?.xifanApiKey() })
     }
     internal val animeSources by lazy {
         AnimeOnlineSources(
-            animeSubscription, xifanSource, WebAnimeSource(WebAnimeStreamExtractor(applicationContext)),
+            animeSubscription, ::animeSourceProviders,
             applicationContext.getSharedPreferences("anime_sources", Context.MODE_PRIVATE),
         )
     }

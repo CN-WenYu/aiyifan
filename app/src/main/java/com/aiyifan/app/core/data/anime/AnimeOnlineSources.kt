@@ -14,8 +14,7 @@ import kotlinx.coroutines.sync.withLock
 
 internal class AnimeOnlineSources(
     private val subscription: AnimeSubscription,
-    private val xifan: XifanSource,
-    private val web: WebAnimeSource,
+    private val providers: () -> AnimeSourceProviders,
     private val preferences: SharedPreferences,
 ) {
     private var searchCache = SearchResultCache()
@@ -52,7 +51,7 @@ internal class AnimeOnlineSources(
 
     suspend fun update() {
         subscription.update()
-        xifan.invalidateMatches()
+        providers().invalidateCaches()
         synchronized(recentHits) {
             searchCache = SearchResultCache()
             recentHits.clear()
@@ -163,6 +162,7 @@ internal class AnimeOnlineSources(
         allowFuzzy: Boolean = false,
     ): List<AnimePlaybackLine> {
         val source = source(siteId)
+        val provider = providers().of(source.factory)
         val direct = AnimeSourceKey.parse(detail.mediaKey)
         val number = bangumi?.episodeNumbers?.get(episode.episodeKey) ?: episode.sourceEpisodeNumber
         var exactMatch = true
@@ -177,13 +177,13 @@ internal class AnimeOnlineSources(
                     else listOf(original) + matches.filter { it.channel != channel }
                 }
             }
-            bangumi != null && !source.isWeb -> {
-                if (number == null) emptyList() else xifan.matchEpisodes(bangumi.names, number)
+            bangumi != null && provider.supportsBangumiEpisodeMatching -> {
+                if (number == null) emptyList() else provider.bangumiEpisodes(bangumi.names, number)
             }
             else -> {
                 val names = bangumi?.names ?: AnimeSubjectNames(detail.title, detail.sourceOriginalTitle, year(detail.publishTime))
                 if (number.positiveNumber() == null) emptyList() else {
-                    val match = matchingTitle(source, names, allowFuzzy && source.isWeb)
+                    val match = matchingTitle(source, names, allowFuzzy && provider.allowsFuzzyTitleMatch)
                     exactMatch = match?.second ?: true
                     match?.first?.episodes.orEmpty().forNumber(number)
                 }
@@ -206,7 +206,7 @@ internal class AnimeOnlineSources(
         names: AnimeSubjectNames,
         allowFuzzy: Boolean,
     ): Pair<ProviderTitle, Boolean>? {
-        val queryLimit = if (source.isWeb) source.search.optInt("searchUseSubjectNamesCount", names.queries.size) else names.queries.size
+        val queryLimit = providers().of(source.factory).queryLimit(source, names.queries.size)
         val candidates = names.queries.take(queryLimit.coerceAtLeast(1)).flatMap { hits(source, it) }
             .distinctBy(ProviderHit::id)
             .filter { names.year == null || it.year == null || names.year == it.year }
@@ -228,7 +228,7 @@ internal class AnimeOnlineSources(
     private suspend fun source(id: String): AnimeSourceConfig = subscription.current().source(id) ?: throw AnimeConfigMissing()
 
     private suspend fun hits(source: AnimeSourceConfig, keyword: String) =
-        if (source.isWeb) web.search(source, keyword) else xifan.titles(keyword)
+        providers().of(source.factory).search(source, keyword)
 
     private suspend fun title(
         source: AnimeSourceConfig, id: String, hint: ProviderHit? = null, refresh: Boolean = false,
@@ -236,15 +236,16 @@ internal class AnimeOnlineSources(
         val key = TitleLookup(source.id, id)
         if (!refresh) synchronized(recentHits) { titles[key] }?.let { return it }
         val cache = synchronized(recentHits) { searchCache }
-        val result = if (source.isWeb) {
-            web.title(source, id, hint ?: synchronized(recentHits) { recentHits[AnimeSourceKey(source.id, id).encode()] })
-        } else xifan.title(id.toIntOrNull() ?: throw AnimeSourceUnavailable())
+        val result = providers().of(source.factory).title(
+            source, id,
+            hint ?: synchronized(recentHits) { recentHits[AnimeSourceKey(source.id, id).encode()] },
+        )
         synchronized(recentHits) { if (cache === searchCache) titles[key] = result }
         return result
     }
 
     private suspend fun stream(source: AnimeSourceConfig, episode: ProviderEpisode): AnimeStream? =
-        if (source.isWeb) web.stream(source, episode) else xifan.stream(episode)
+        providers().of(source.factory).stream(source, episode)
 
     private fun ProviderEpisode.key() = id + EPISODE_SEPARATOR + channel.orEmpty()
 
