@@ -3,12 +3,13 @@ package com.aiyifan.app.core.data.remote
 import com.aiyifan.app.core.data.FavoriteStore
 import com.aiyifan.app.core.data.InMemoryFavoriteStore
 import com.aiyifan.app.core.data.CatalogRepository
+import com.aiyifan.app.core.data.HomeFeedSnapshot
+import com.aiyifan.app.core.data.HomeFeedSnapshotStore
 import com.aiyifan.app.core.data.HomeVideoPage
 import com.aiyifan.app.core.data.InMemoryWatchHistoryStore
 import com.aiyifan.app.core.data.SearchResultCache
 import com.aiyifan.app.core.data.WatchHistoryStore
 import com.aiyifan.app.core.model.Category
-import com.aiyifan.app.core.model.Comment
 import com.aiyifan.app.core.model.Episode
 import com.aiyifan.app.core.model.FavoriteVideo
 import com.aiyifan.app.core.model.PlaybackLanguage
@@ -29,15 +30,18 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.net.URLEncoder
 
-class RemoteCatalogRepository(
-    private val configResolver: RemoteConfigResolver = RemoteConfigResolver(UrlConnectionHttpFetcher()),
-    private val fetcher: HttpFetcher = UrlConnectionHttpFetcher(),
+internal class RemoteCatalogRepository(
+    // 默认值必须是全 App 共享的那个 fetcher：漏传参数时也要保持连接复用，
+    // 不能让「各建一个实例」悄悄退化成每次重建 TCP+TLS。
+    private val fetcher: HttpFetcher = SharedHttpFetcher.get(),
+    private val configResolver: RemoteConfigResolver = RemoteConfigResolver(fetcher),
     private val historyStore: WatchHistoryStore = InMemoryWatchHistoryStore(),
     private val clock: () -> Long = System::currentTimeMillis,
     private val favoriteStore: FavoriteStore = InMemoryFavoriteStore(),
     private val channelNavigationRepository: ChannelNavigationRepository =
         ChannelNavigationRepository(fetcher = fetcher, resolver = configResolver, clock = clock),
     private val historyDispatcher: CoroutineDispatcher = Dispatchers.Unconfined,
+    private val snapshotStore: HomeFeedSnapshotStore? = null,
 ) : CatalogRepository {
     private val historyWrites = CoroutineScope(historyDispatcher + kotlinx.coroutines.SupervisorJob())
 
@@ -45,6 +49,8 @@ class RemoteCatalogRepository(
     private val detailLock = Mutex()
     private val pageCache = CatalogPageCache(clock)
     private val searchCache = SearchResultCache(clock)
+    private val playbackUrlCache = PlaybackUrlCache(clock)
+    private val inFlightPlayback = InFlightRequests<String, Episode>()
 
     @Volatile
     private var cachedSections: List<TripDataHomeSection>? = null
@@ -252,7 +258,33 @@ class RemoteCatalogRepository(
         if (!forceRefresh && !episode.mediaUrl.isNullOrBlank()) {
             return episode
         }
-        val unresolved = if (forceRefresh) episode.copy(mediaUrl = null) else episode
+        // 强刷永不走缓存：401/403/404/410 后的重试必须拿到新地址。
+        if (!forceRefresh) {
+            playbackUrlCache.get(detail, episode)?.let { return it }
+        }
+        val requestKey = "${detail.mediaKey}|${episode.episodeKey}|${episode.uniqueId}|${episode.resolution}"
+        // 预取与点集可能同时发生：合并同集请求，避免向同一地址发两次。
+        // 强刷不合并——它本来就是「重新要一次」的语义。
+        if (!forceRefresh) {
+            return inFlightPlayback.run(requestKey) {
+                playbackUrlCache.get(detail, episode) ?: fetchPlayback(detail, episode, episode.resolution)
+                    .also { resolved -> playbackUrlCache.put(detail, resolved) }
+            }
+        }
+        // 强刷成功后必须覆盖缓存：否则刚失效的旧地址仍会在 TTL 内被非强刷路径返回，
+        // 用户返回再点同一集会再吃一次 403。
+        val refreshed = fetchPlayback(detail, episode, episode.resolution, clearUrl = true)
+        playbackUrlCache.put(detail, refreshed)
+        return refreshed
+    }
+
+    private suspend fun fetchPlayback(
+        detail: VideoDetail,
+        episode: Episode,
+        requestedResolution: String?,
+        clearUrl: Boolean = false,
+    ): Episode {
+        val unresolved = if (clearUrl) episode.copy(mediaUrl = null) else episode
         return try {
             val baseUrl = configResolver.resolveBaseUrl()
             val response = fetcher.get(
@@ -272,7 +304,7 @@ class RemoteCatalogRepository(
             if (response.code !in 200..299) {
                 throw IllegalStateException("getPlayData failed: ${response.code}")
             }
-            parsePlayableEpisode(response.body, unresolved, episode.resolution)
+            parsePlayableEpisode(response.body, unresolved, requestedResolution)
         } catch (error: Throwable) {
             if (error is kotlinx.coroutines.CancellationException) throw error
             unresolved
@@ -299,8 +331,6 @@ class RemoteCatalogRepository(
         kotlinx.coroutines.currentCoroutineContext().ensureActive()
         return parsePlayableEpisodeStrict(response.body, episode, episode.resolution)
     }
-
-    override fun getComments(mediaKey: String): List<Comment> = emptyList()
 
     override fun saveHistory(detail: VideoDetail, episode: Episode, progressMs: Long, durationMs: Long) {
         val record = WatchHistory(
@@ -357,6 +387,20 @@ class RemoteCatalogRepository(
                 kotlinx.coroutines.currentCoroutineContext().ensureActive()
                 cachedSections = parsed
             }
+        }
+    }
+
+    override suspend fun peekHomeFeedSnapshot(): HomeFeedSnapshot? =
+        withContext(Dispatchers.IO) { snapshotStore?.read() }
+
+    override suspend fun rememberHomeFeedSnapshot(
+        categories: List<Category>,
+        categoryId: String,
+        page: HomeVideoPage,
+    ) {
+        val store = snapshotStore ?: return
+        withContext(Dispatchers.IO) {
+            runCatching { store.write(categories, categoryId, page, clock()) }
         }
     }
 

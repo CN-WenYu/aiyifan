@@ -8,13 +8,11 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
-import com.aiyifan.app.core.startup.AppMode
 import com.aiyifan.app.core.startup.StartupSession
 import com.aiyifan.app.core.ui.applySystemBarsPadding
 import com.aiyifan.app.core.ui.setupEdgeToEdge
 import com.aiyifan.app.databinding.ActivityStartupBinding
 import com.aiyifan.app.feature.download.DownloadsActivity
-import com.aiyifan.app.feature.localmedia.LocalMediaActivity
 import com.aiyifan.app.feature.main.MainActivity
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.launch
@@ -35,10 +33,9 @@ class StartupActivity : AppCompatActivity() {
                     if (!navigated) {
                         navigated = true
                         StartupSession.mode = mode
-                        val destination = if (mode == AppMode.ONLINE) MainActivity::class.java else LocalMediaActivity::class.java
-                        val root = Intent(this@StartupActivity, destination)
+                        val root = Intent(this@StartupActivity, MainActivity::class.java)
                             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
-                        if (mode == AppMode.ONLINE && intent.getBooleanExtra(EXTRA_OPEN_DOWNLOADS, false)) {
+                        if (intent.getBooleanExtra(EXTRA_OPEN_DOWNLOADS, false)) {
                             startActivities(arrayOf(root, Intent(this@StartupActivity, DownloadsActivity::class.java)))
                         } else {
                             startActivity(root)

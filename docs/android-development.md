@@ -7,7 +7,7 @@
 | 依赖 | 用途 |
 | --- | --- |
 | AndroidX、Material Components | 视图、布局、列表与基础界面组件 |
-| Media3 | 播放、本地媒体和离线下载 |
+| Media3 | 播放与离线下载 |
 | Glide | 图片加载与缓存 |
 | Kotlin Coroutines | 异步工作与生命周期中的协作 |
 | JUnit 4、Robolectric、AndroidX Test | 本地单测与设备测试 |
@@ -36,6 +36,23 @@
 设备测试需要连接真机或启动兼容模拟器。界面改动按[界面工作流](conventions/ui-workflow.md)补充设备截图。
 
 追番入口默认启用。构建时可传 `-PenableAnime=false` 关闭。应用 ID 和版本由 `app-config.gradle` 提供，文件缺失时使用[公开配置示例](../app-config.gradle.example)。发布构建需要本机配置 `STORE_PATH`、`STORE_PASSWORD`、`KEY_ALIAS` 和 `KEY_PASSWORD`。签名文件和凭据留在本机。
+
+## Robolectric 依赖目录
+
+Robolectric 运行时要下载 `android-all-instrumented` jar，合计约 400MB。Maven Central
+会对这类大文件按来源 IP 限流（返回 429），一旦触发，整套单测会有大量用例以
+`Failed to fetch maven artifact` 失败——那不是代码问题。
+
+准备步骤：先在本机把三个 jar 放到同一目录（版本见 `app/build.gradle.kts` 的
+`robolectricRuntime` 依赖或失败信息里的版本号），然后指定目录：
+
+```bash
+export ROBOLECTRIC_DEPS_DIR=/path/to/jars   # 或 -ProbolectricDepsDir=/path/to/jars
+bash gradlew :app:testDebugUnitTest
+```
+
+配置后测试 JVM 以 `robolectric.offline=true` 从本地读取，不再访问网络。
+未指定目录时退回 Robolectric 默认行为（联网下载）。
 
 ## 代码、资源与测试约定
 

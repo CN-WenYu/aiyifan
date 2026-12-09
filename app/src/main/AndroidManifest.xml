@@ -9,8 +9,6 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
-    <uses-permission android:name="android.permission.READ_MEDIA_VIDEO" />
-    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />
 
     <application
@@ -35,9 +33,6 @@
         <service android:name=".core.download.WifiDownloadJob" android:exported="true" android:permission="android.permission.BIND_JOB_SERVICE" />
         <service android:name="androidx.media3.exoplayer.scheduler.PlatformScheduler$PlatformSchedulerService" android:exported="true" android:permission="android.permission.BIND_JOB_SERVICE" />
         <activity
-            android:name=".feature.auth.LoginActivity"
-            android:exported="false" />
-        <activity
             android:name=".feature.collection.CollectionActivity"
             android:exported="false" />
         <activity
@@ -46,18 +41,10 @@
         <activity
             android:name=".feature.hot.HotActivity"
             android:exported="false" />
-        <activity
-            android:name=".feature.localmedia.LocalMediaActivity"
-            android:exported="false" />
         <activity android:name=".feature.navigation.NavigationResultsActivity" android:exported="false" />
         <activity
             android:name=".feature.navigation.NavigationActivity"
             android:exported="false" />
-        <activity
-            android:name=".feature.localmedia.LocalVideoPlayerActivity"
-            android:configChanges="keyboardHidden|orientation|screenSize|smallestScreenSize"
-            android:exported="false"
-            android:supportsPictureInPicture="true" />
         <activity android:name=".feature.anime.AnimeBrowseActivity" android:exported="false" />
         <activity
             android:name=".feature.search.SearchActivity"

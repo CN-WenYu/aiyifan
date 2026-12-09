@@ -28,22 +28,37 @@ class AnimeSourceQueryTest {
     private val exact = AnimePlaybackLine(AnimeLineKey(other.id, "main"), "1")
 
     @Test
-    fun exactMatchBecomesEligibleAtFiveSeconds() = verifyDeadline(exact, 5_000L)
+    fun exactMatchBecomesEligibleAfterExactGrace() = verifyGrace(
+        line = exact,
+        expectedGraceMs = 60L,
+        graces = 60L to 180L,
+    )
 
     @Test
-    fun fuzzyMatchBecomesEligibleAtFifteenSeconds() = verifyDeadline(exact.copy(exactMatch = false), 15_000L)
+    fun fuzzyMatchWaitsForExactGracePlusFuzzyGrace() = verifyGrace(
+        line = exact.copy(exactMatch = false),
+        expectedGraceMs = 240L,
+        graces = 60L to 180L,
+    )
 
-    private fun verifyDeadline(line: AnimePlaybackLine, expectedMs: Long) = runBlocking {
+    /**
+     * 只验证「精确匹配先于模糊匹配可用」和等待时长与注入值一致，
+     * 不把 5s/15s 的生产默认值写进用例，否则每次运行都要真等 15 秒。
+     */
+    private fun verifyGrace(line: AnimePlaybackLine, expectedGraceMs: Long, graces: Pair<Long, Long>) = runBlocking {
         val fixture = Sources(listOf(slow, other)) { if (it == slow.id) awaitCancellation() else listOf(line) }
-        val query = AnimeSourceQuery(fixture, detail, episode, coroutineContext)
+        val query = AnimeSourceQuery(
+            fixture, detail, episode, coroutineContext,
+            exactGraceMs = graces.first, fuzzyGraceMs = graces.second,
+        )
         try {
             val start = TimeSource.Monotonic.markNow()
             val selected = async(start = CoroutineStart.UNDISPATCHED) {
                 query.fallbackLine(fixture.configured, null, null, false) { true }
             }
             assertFalse(selected.isCompleted)
-            assertEquals(line, withTimeout(expectedMs + 3_000L) { selected.await() })
-            assertTrue(start.elapsedNow().inWholeMilliseconds >= expectedMs - 5L)
+            assertEquals(line, withTimeout(expectedGraceMs + 3_000L) { selected.await() })
+            assertTrue(start.elapsedNow().inWholeMilliseconds >= expectedGraceMs - 5L)
         } finally {
             query.close()
         }

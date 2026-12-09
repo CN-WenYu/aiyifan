@@ -28,6 +28,9 @@ internal class AnimeSourceQuery(
     detail: VideoDetail,
     episode: Episode,
     context: CoroutineContext,
+    /** Exact-match waits before accepting a fuzzy line; overridable so tests need not wait. */
+    private val exactGraceMs: Long = 5_000L,
+    private val fuzzyGraceMs: Long = 10_000L,
 ) {
     private val job = SupervisorJob()
     private val scope = CoroutineScope(context + job)
@@ -138,8 +141,8 @@ internal class AnimeSourceQuery(
             return withTimeoutOrNull(1_000) { awaitBest(topTier) }
                 ?: results.value?.let { best(it) { _, _ -> true } }
         }
-        return withTimeoutOrNull(5_000) { awaitBest(topTier) }
-            ?: withTimeoutOrNull(10_000) { awaitBest { line, _ -> line.exactMatch } }
+        return withTimeoutOrNull(exactGraceMs) { awaitBest(topTier) }
+            ?: withTimeoutOrNull(fuzzyGraceMs) { awaitBest { line, _ -> line.exactMatch } }
             ?: awaitBest { _, _ -> true }
     }
 }

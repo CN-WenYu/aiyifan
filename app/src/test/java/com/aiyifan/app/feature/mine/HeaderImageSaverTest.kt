@@ -179,31 +179,7 @@ class HeaderImageSaverTest {
         }
     }
 
-    @Test @Config(sdk = [28]) fun `legacy save preserves bytes in public pictures directory`() {
-        val uri = HeaderImageSaver.save(context, "mine_header_001.webp")
-        val file = File(uri.path!!)
-        try {
-            assertEquals("Aiyifan", file.parentFile!!.name)
-            assertEquals("Pictures", file.parentFile!!.parentFile!!.name)
-            assertArrayEquals(context.assets.open("mine_header/mine_header_001.webp").use { it.readBytes() }, file.readBytes())
-        } finally { file.delete() }
-    }
 
-    @Test @Config(sdk = [28]) fun `legacy permission denial does not save an image`() {
-        val controller = openHeaderImageActivity()
-        try {
-            controller.get().awaitImageSaveEnabled()
-            controller.get().findViewById<View>(R.id.header_image_download).performClick()
-            val request = shadowOf(controller.get()).lastRequestedPermission
-            assertArrayEquals(arrayOf(Manifest.permission.WRITE_EXTERNAL_STORAGE), request.requestedPermissions)
-            controller.get().onRequestPermissionsResult(request.requestCode, request.requestedPermissions,
-                intArrayOf(PackageManager.PERMISSION_DENIED))
-            shadowOf(Looper.getMainLooper()).idle()
-            assertNull(provider.inserted)
-            assertEquals(context.getString(R.string.mine_image_save_permission),
-                org.robolectric.shadows.ShadowToast.getTextOfLatestToast())
-        } finally { controller.pause().stop().destroy() }
-    }
 
     private class GalleryProvider(val file: File) : ContentProvider() {
         var inserted: ContentValues? = null

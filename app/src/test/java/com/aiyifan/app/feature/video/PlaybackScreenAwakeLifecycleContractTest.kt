@@ -16,17 +16,6 @@ class PlaybackScreenAwakeLifecycleContractTest {
         assertTrue(source.contains("screenAwakeController?.detach()"))
     }
 
-    @Test
-    fun `local playback updates screen awake only while the activity owns the player`() {
-        val source = sourceFile("app/src/main/java/com/aiyifan/app/feature/localmedia/LocalVideoPlayerActivity.kt")
-
-        assertTrue(source.contains("import com.aiyifan.app.core.ui.PlaybackScreenAwakeController"))
-        assertTrue(source.contains("PlaybackScreenAwakeController(binding.localPlayerView::setKeepScreenOn)"))
-        assertTrue(source.contains("screenAwakeController.attach(player.isPlaying)"))
-        assertTrue(source.contains("screenAwakeController.onIsPlayingChanged(isPlaying)"))
-        assertTrue(source.contains("screenAwakeController.onIsPlayingChanged(player.isPlaying)"))
-        assertTrue(source.contains("screenAwakeController.detach()"))
-    }
 
     private fun sourceFile(path: String): String = sequenceOf(
         File(path),

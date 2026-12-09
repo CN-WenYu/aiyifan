@@ -13,7 +13,13 @@ class DirectNetworkingContractTest {
         val resolver = appFile("src/main/java/com/aiyifan/app/core/data/remote/RemoteConfigResolver.kt").readText()
         val playback = appFile("src/main/java/com/aiyifan/app/feature/video/VideoPlaybackController.kt").readText()
 
-        assertTrue(graph.contains("UrlConnectionHttpFetcher()"))
+        // 断言「直连」这件事本身，而不是锁定某个 fetcher 类名：
+        // 传输层从 UrlConnection 换到 OkHttp 时，这条契约应当继续成立。
+        assertTrue("AppGraph 必须装配一个共享的 HttpFetcher", graph.contains("httpFetcher"))
+        assertTrue(
+            "AppGraph 必须把同一个 fetcher 交给配置解析，否则连接与配置都无法复用",
+            graph.contains("RemoteConfigResolver(httpFetcher)"),
+        )
         assertFalse(graph.contains("proxy"))
         assertFalse(graph.contains("Proxy"))
         assertFalse(resolver.contains("Proxy"))
