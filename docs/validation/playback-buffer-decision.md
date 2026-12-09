@@ -66,3 +66,18 @@ Media3 的 `bufferForPlaybackMs` 只在「数据已到但不足门槛」时构�
 1. 装 debug 包，`adb logcat -c && adb logcat -s PlaybackTrace`。
 2. 打开一集，读取 `SUMMARY` 行。
 3. 改动前后各取 ≥5 次，比较 `firstFrame` 一列的中位值。
+
+## 附：网络层统一到 OkHttp 的实测（2026-12-09）
+
+同一时间窗内用记录型 CONNECT 代理统计每个主机的连接数，冷启动各跑 2 次：
+
+| 实现 | api.tripdata.app 连接数 | dataexbbff.github.io 连接数 |
+| --- | --- | --- |
+| UrlConnection（每次 `disconnect()`） | 2、2 | 2 |
+| OkHttp 单实例（连接池） | 1、1 | 1 |
+
+即：旧实现每个 API 主机在一次冷启动里要重建一次 TCP+TLS；统一后复用同一条连接。
+按此前实测的同主机第二次请求 0.510s → 0.295s，省下的是 TLS 握手时间。
+
+未启用 HTTP 磁盘缓存：上游对所有端点（含 `getPlayData`）均返回 `cache-control: no-cache`，
+缓存几乎不会命中；而片源地址带时效，命中即为「点播黑屏」。收益归零、风险不为零，因此不做。
