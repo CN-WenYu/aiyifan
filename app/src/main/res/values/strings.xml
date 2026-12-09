@@ -92,7 +92,6 @@
   <string name="hardcoded_text_025">收藏</string>
   <string name="hardcoded_text_026">分享</string>
   <string name="hardcoded_text_027">选集</string>
-  <string name="hardcoded_text_029">评论</string>
   <string name="hardcoded_text_030">关闭播放</string>
   <string name="hardcoded_text_031">暂停播放</string>
   <string name="hardcoded_text_032">调整播放器大小</string>
@@ -109,9 +108,6 @@
   <string name="hardcoded_text_045">查看全部</string>
   <string name="hardcoded_text_046">立即播放</string>
   <string name="hardcoded_text_047">关闭悬浮播放器</string>
-    <string name="login_agreement_required">请先同意用户协议与隐私政策</string>
-    <string name="login_default_account">用户</string>
-    <string name="login_success">登录成功</string>
     <string name="collection_empty">暂无收藏</string>
     <string name="confirmation_cancel">取消</string>
     <string name="search_history_clear_title">清空搜索历史</string>

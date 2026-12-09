@@ -34,5 +34,6 @@
 | [专题设计](superpowers/specs/) · [实施计划](superpowers/plans/) | 追溯各专题当时的方案和实施步骤 |
 | [观影体验增强](viewing-experience-validation.md) | 追溯 2026-11-06 对继续观看、收藏、历史和定时暂停的交付及验收 |
 | [HarmonyOS 迁移计划](../HarmonyOS/docs/2026-11-06-harmonyos-next-migration.md) | 追溯 HarmonyOS 移植阶段和当时的验证范围 |
+| [播放缓冲参数与首帧验证](validation/playback-buffer-decision.md) | 起播门槛 A/B 实测、取流阶段收益与复验方式 |
 
 历史设计和计划记录写作当时的范围。遇到较新的同专题需求或设计基准时，以当前维护的条目为准。

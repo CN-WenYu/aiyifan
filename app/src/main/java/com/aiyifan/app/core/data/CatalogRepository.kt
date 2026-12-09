@@ -17,7 +17,7 @@ interface CatalogRepository {
     suspend fun peekHomeFeedSnapshot(): HomeFeedSnapshot? = null
 
     /** 首屏内容就绪后写入快照；失败或空结果不应调用。 */
-    suspend fun rememberHomeFeedSnapshot(categories: List<Category>, page: HomeVideoPage) = Unit
+    suspend fun rememberHomeFeedSnapshot(categories: List<Category>, categoryId: String, page: HomeVideoPage) = Unit
 
     suspend fun getShortDramaPage(page: Int, size: Int = 30): HomeVideoPage =
         throw UnsupportedOperationException("Short drama is unavailable")

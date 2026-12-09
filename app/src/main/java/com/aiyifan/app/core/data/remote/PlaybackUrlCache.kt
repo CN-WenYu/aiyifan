@@ -50,9 +50,6 @@ internal class PlaybackUrlCache(
         synchronized(entries) { entries[keyOf(detail, episode)] = Entry(episode, clock()) }
     }
 
-    fun clear() {
-        synchronized(entries) { entries.clear() }
-    }
 
     private fun keyOf(detail: com.aiyifan.app.core.model.VideoDetail, episode: Episode) = Key(
         mediaKey = detail.mediaKey,

@@ -65,16 +65,19 @@ class AnimeSourceProvidersTest {
         val config = AnimeSourceConfig(
             id = "rss-1", name = "RSS", factory = "rss-feed", search = JSONObject(),
         )
-        val hits = providers.of(config.factory).search(config, "关键词")
+        val hits = providers.require(config.factory).search(config, "关键词")
         assertEquals(listOf("search:关键词"), calls)
         assertEquals("命中", hits.single().name)
     }
 
     @Test
-    fun `unknown factory is treated as missing configuration`() {
+    fun `unknown factory is skipped by the parser and rejected by playback paths`() {
         val providers = AnimeSourceProviders(listOf(RecordingProvider("web-selector")))
-        val failure = runCatching { providers.of("nope") }.exceptionOrNull()
-        assertTrue("未知 factory 必须明确失败，而不是静默走进某个默认分支", failure is AnimeConfigMissing)
+        // 解析订阅时：未知类型应被跳过，而不是让整份订阅失败。
+        assertNull(providers.of("nope"))
+        // 播放路径拿到未知类型：说明代码与已存配置不一致，必须明确失败。
+        val failure = runCatching { providers.require("nope") }.exceptionOrNull()
+        assertTrue(failure is AnimeConfigMissing)
     }
 
     @Test

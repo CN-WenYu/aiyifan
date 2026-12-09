@@ -59,10 +59,6 @@ class RemoteConfigResolver(
         }
     }
 
-    /** 强制丢弃缓存，供换源或故障恢复路径使用。 */
-    fun invalidate() {
-        cached = null
-    }
 
     private fun configUrlFor(region: String): String =
         if (region.equals(DEFAULT_REGION, ignoreCase = true)) DEFAULT_CONFIG_URL

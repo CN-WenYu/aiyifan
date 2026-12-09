@@ -4,8 +4,12 @@ import com.aiyifan.app.core.model.Episode
 import com.aiyifan.app.core.model.VideoDetail
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -94,6 +98,32 @@ class InFlightRequestsTest {
         val b = async { inFlight.run("b") { runs++; 2 } }
         assertEquals(listOf(1, 2), listOf(a.await(), b.await()))
         assertEquals(2, runs)
+    }
+
+    @Test
+    fun `a cancelled owner lets the waiter run instead of failing it`() = runBlocking {
+        // 预取协程被取消时，正在等待同一 key 的点集请求必须接手执行，
+        // 否则用户点集会在没有任何提示的情况下「什么都不发生」。
+        val inFlight = InFlightRequests<String, Int>()
+        var runs = 0
+        val owner = launch {
+            inFlight.run("k") {
+                runs++
+                awaitCancellation()
+            }
+        }
+        // 让 owner 先登记。
+        while (runs == 0) delay(5)
+        val waiter = async {
+            inFlight.run("k") {
+                runs++
+                42
+            }
+        }
+        delay(20)
+        owner.cancelAndJoin()
+        assertEquals(42, withTimeout(2_000) { waiter.await() })
+        assertEquals("等待方应自己执行一次", 2, runs)
     }
 
     @Test

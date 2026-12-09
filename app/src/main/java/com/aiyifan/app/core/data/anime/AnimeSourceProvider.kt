@@ -20,10 +20,11 @@ internal interface AnimeSourceProvider {
     val factoryId: String
 
     /**
-     * 校验并接受一条配置。返回 null 表示这条配置不属于本提供者
-     * （例如 `json-api` 只服务特定 id），或本提供者不支持它。
-     * 抛异常表示配置属于本提供者但内容非法——这种情况应当让整份订阅失败，
-     * 而不是静默跳过，否则用户会看到「源消失了」却不知道为什么。
+     * 校验并接管一条配置。
+     * - 返回 false：这条配置不由本提供者处理（例如 `json-api` 只服务特定 id），
+     *   解析方会跳过它。
+     * - 抛异常：配置属于本提供者但内容非法，让整份订阅失败，
+     *   而不是静默跳过——否则用户只会看到「源消失了」。
      */
     fun accept(id: String, config: AnimeSourceConfigDraft): Boolean
 
@@ -78,8 +79,16 @@ internal data class AnimeSourceConfigDraft(
 internal class AnimeSourceProviders(private val providers: List<AnimeSourceProvider>) {
     private val byFactory = providers.associateBy { it.factoryId }
 
-    fun of(factoryId: String): AnimeSourceProvider =
-        byFactory[factoryId] ?: throw AnimeConfigMissing()
+    /** 找不到对应提供者时返回 null——供「未知类型应当跳过」的解析路径使用。 */
+    fun of(factoryId: String): AnimeSourceProvider? = byFactory[factoryId]
+
+    /**
+     * 取已解析配置对应的提供者。
+     * 配置来自本进程解析过的快照，找不到说明代码与快照不一致（例如降级安装），
+     * 这是配置缺失，不是「该跳过」。
+     */
+    fun require(factoryId: String): AnimeSourceProvider =
+        of(factoryId) ?: throw AnimeConfigMissing()
 
     /** 返回第一个接受该 draft 的提供者；都不接受时返回 null（跳过这条源）。 */
     fun accepting(draft: AnimeSourceConfigDraft): AnimeSourceProvider? =

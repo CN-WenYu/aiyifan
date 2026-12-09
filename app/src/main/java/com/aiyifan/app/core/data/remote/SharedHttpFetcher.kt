@@ -19,9 +19,4 @@ internal object SharedHttpFetcher {
     fun get(): OkHttpHttpFetcher = instance ?: synchronized(this) {
         instance ?: OkHttpHttpFetcher.shared().also { instance = it }
     }
-
-    /** 仅供测试重置，生产代码不要调用。 */
-    internal fun resetForTest() {
-        synchronized(this) { instance = null }
-    }
 }

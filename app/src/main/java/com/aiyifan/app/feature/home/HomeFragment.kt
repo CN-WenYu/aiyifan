@@ -411,6 +411,7 @@ class HomeFragment : Fragment() {
             if (response.videos.isNotEmpty()) {
                 repository.rememberHomeFeedSnapshot(
                     repository.getCategories(),
+                    category.id,
                     response,
                 )
             }
@@ -426,10 +427,11 @@ class HomeFragment : Fragment() {
         snapshotJob = viewLifecycleOwner.lifecycleScope.launch {
             val snapshot = runCatching { repository.peekHomeFeedSnapshot() }.getOrNull() ?: return@launch
             if (pagination.hasContent || !isResumed) return@launch
-            val category = snapshot.categories.firstOrNull { it.id == selectedCategory?.id }
-                ?: snapshot.categories.firstOrNull { it.id == initialCategoryId }
-                ?: snapshot.categories.firstOrNull()
-                ?: return@launch
+            // 用户已经手动切过分类时，不要用快照覆盖他的选择。
+            if (selectedCategory != null && selectedCategory?.id != snapshot.categoryId) return@launch
+            // 必须按快照自己记录的分类复原：否则会把「上次浏览的分类」内容
+            // 显示在默认分类标签下，标签与内容对不上。
+            val category = snapshot.categories.firstOrNull { it.id == snapshot.categoryId } ?: return@launch
             selectedCategory = category
             renderCategories(snapshot.categories)
             submitFeed(pagination.reset(snapshot.page.copy(hasMore = false)))

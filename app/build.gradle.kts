@@ -114,6 +114,9 @@ android {
     sourceSets {
         getByName("test").java.srcDir("src/sharedTest/java")
         getByName("androidTest").java.srcDir("src/sharedTest/java")
+        // PlaybackTrace 的实现在 debug 源集，只有 debug 的单测能引用它。
+        // 放在 src/test 里会让 :app:compileReleaseUnitTestKotlin 编译失败。
+        getByName("testDebug").java.srcDir("src/testDebug/java")
     }
 
     compileOptions {

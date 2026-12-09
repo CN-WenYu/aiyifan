@@ -51,6 +51,27 @@ class AnimeSubscriptionTest {
     }
 
     @Test
+    fun `an unknown factory is skipped instead of failing the whole subscription`() = runBlocking {
+        // 上游新增一类源时，其 arguments 结构可能与已知类型完全不同。
+        // 先解析再判断类型会让整份订阅失败，用户看到的是「片源全没了」。
+        var saved: String? = null
+        val mixed = """{"schemaVersion":2,"mediaSources":[
+            {"id":"future","factoryId":"rss-feed","arguments":{"feed":"https://example.com/rss"}},
+            {"id":"sample","factoryId":"web-selector","arguments":{"name":"Sample","searchConfig":{
+              "searchUrl":"https://example.com/?q={keyword}","subjectFormatId":"a",
+              "selectorSubjectFormatA":{"selectLists":"a"},"channelFormatId":"no-channel",
+              "selectorChannelFormatNoChannel":{"selectEpisodes":"a"},"matchVideo":{"matchVideoUrl":"mp4"}}}}]}"""
+        val subscription = AnimeSubscription(
+            AnimeTransport { _, _, _ -> mixed },
+            readCache = { saved },
+            writeCache = { saved = it },
+            providers = { providers },
+        )
+        val snapshot = subscription.update()
+        assertEquals("未知类型应被跳过，已知类型仍要保留", listOf("sample"), snapshot.sources.map { it.id })
+    }
+
+    @Test
     fun `source identities distinguish equal entries and survive round trips`() {
         val id = "https://example.com/动画/8?q=a:b"
         val key = AnimeSourceKey("sample", id).encode()

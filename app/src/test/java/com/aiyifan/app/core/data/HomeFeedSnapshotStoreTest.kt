@@ -43,21 +43,35 @@ class HomeFeedSnapshotStoreTest {
     @Test
     fun `round trips categories and first page`() {
         val store = store()
-        store.write(categories, page, savedAt = 1_000L)
+        store.write(categories, "1", page, savedAt = 1_000L)
 
         val snapshot = store.read()
         assertEquals(categories, snapshot?.categories)
         assertEquals(page.videos, snapshot?.page?.videos)
         assertEquals(true, snapshot?.page?.hasMore)
+        assertEquals("这份快照属于哪个分类必须一起存，否则恢复时标签与内容会错配", "1", snapshot?.categoryId)
+    }
+
+    @Test
+    fun `a snapshot without category id is rejected instead of showing mismatched content`() {
+        // 旧版本快照没有 categoryId：内容归属未知，必须当作不可用，
+        // 否则会把上次浏览的分类内容显示在默认分类标签下。
+        val file = File(tmp.root, "home_feed_snapshot.json")
+        file.writeText(
+            """{"version":1,"savedAt":1,"hasMore":false,
+               "categories":[{"id":"1","name":"电影","type":1,"styleType":0}],
+               "videos":[{"mediaKey":"m","title":"t","coverUrl":"","videoType":1}]}""",
+        )
+        assertNull(HomeFeedSnapshotStore(file).read())
     }
 
     @Test
     fun `empty results are never written`() {
         val store = store()
-        store.write(categories, HomeVideoPage(emptyList(), hasMore = false), savedAt = 1L)
+        store.write(categories, "1", HomeVideoPage(emptyList(), hasMore = false), savedAt = 1L)
         assertNull(store.read())
 
-        store.write(emptyList(), page, savedAt = 1L)
+        store.write(emptyList(), "1", page, savedAt = 1L)
         assertNull(store.read())
     }
 
@@ -72,7 +86,7 @@ class HomeFeedSnapshotStoreTest {
     @Test
     fun `clear removes the snapshot`() {
         val store = store()
-        store.write(categories, page, savedAt = 1L)
+        store.write(categories, "1", page, savedAt = 1L)
         assertTrue(store.read() != null)
         store.clear()
         assertNull(store.read())

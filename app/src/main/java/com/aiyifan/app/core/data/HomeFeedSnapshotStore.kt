@@ -17,6 +17,7 @@ import org.json.JSONObject
 internal class HomeFeedSnapshotStore(private val file: File) {
     private data class Snapshot(
         val categories: List<Category>,
+        val categoryId: String,
         val page: HomeVideoPage,
         val savedAt: Long,
     )
@@ -25,12 +26,12 @@ internal class HomeFeedSnapshotStore(private val file: File) {
         val raw = runCatching { AtomicFile(file).readFully().toString(Charsets.UTF_8) }.getOrNull()
         if (raw.isNullOrBlank()) return null
         val snapshot = runCatching { decode(raw) }.getOrNull() ?: return null
-        return HomeFeedSnapshot(snapshot.categories, snapshot.page)
+        return HomeFeedSnapshot(snapshot.categories, snapshot.categoryId, snapshot.page)
     }
 
-    fun write(categories: List<Category>, page: HomeVideoPage, savedAt: Long) {
+    fun write(categories: List<Category>, categoryId: String, page: HomeVideoPage, savedAt: Long) {
         if (categories.isEmpty() || page.videos.isEmpty()) return
-        val bytes = encode(categories, page, savedAt).toByteArray(Charsets.UTF_8)
+        val bytes = encode(categories, categoryId, page, savedAt).toByteArray(Charsets.UTF_8)
         val target = AtomicFile(file)
         val output = target.startWrite()
         try {
@@ -46,10 +47,11 @@ internal class HomeFeedSnapshotStore(private val file: File) {
         AtomicFile(file).delete()
     }
 
-    private fun encode(categories: List<Category>, page: HomeVideoPage, savedAt: Long): String =
+    private fun encode(categories: List<Category>, categoryId: String, page: HomeVideoPage, savedAt: Long): String =
         JSONObject()
             .put(VERSION_KEY, VERSION)
             .put("savedAt", savedAt)
+            .put("categoryId", categoryId)
             .put("hasMore", page.hasMore)
             .put("categories", JSONArray().apply {
                 categories.forEach { category ->
@@ -127,7 +129,9 @@ internal class HomeFeedSnapshotStore(private val file: File) {
                 }
             }
         }
-        return Snapshot(categories, HomeVideoPage(videos, root.optBoolean("hasMore")), root.optLong("savedAt"))
+        // 旧版本快照没有 categoryId：此时无法判断内容属于哪个分类，按缺失处理。
+        val categoryId = root.optional("categoryId") ?: throw IllegalArgumentException("snapshot without categoryId")
+        return Snapshot(categories, categoryId, HomeVideoPage(videos, root.optBoolean("hasMore")), root.optLong("savedAt"))
     }
 
     private fun JSONObject.optional(key: String): String? =

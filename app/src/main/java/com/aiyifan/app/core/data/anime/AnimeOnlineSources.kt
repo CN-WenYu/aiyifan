@@ -162,7 +162,7 @@ internal class AnimeOnlineSources(
         allowFuzzy: Boolean = false,
     ): List<AnimePlaybackLine> {
         val source = source(siteId)
-        val provider = providers().of(source.factory)
+        val provider = providers().require(source.factory)
         val direct = AnimeSourceKey.parse(detail.mediaKey)
         val number = bangumi?.episodeNumbers?.get(episode.episodeKey) ?: episode.sourceEpisodeNumber
         var exactMatch = true
@@ -206,7 +206,7 @@ internal class AnimeOnlineSources(
         names: AnimeSubjectNames,
         allowFuzzy: Boolean,
     ): Pair<ProviderTitle, Boolean>? {
-        val queryLimit = providers().of(source.factory).queryLimit(source, names.queries.size)
+        val queryLimit = providers().require(source.factory).queryLimit(source, names.queries.size)
         val candidates = names.queries.take(queryLimit.coerceAtLeast(1)).flatMap { hits(source, it) }
             .distinctBy(ProviderHit::id)
             .filter { names.year == null || it.year == null || names.year == it.year }
@@ -228,7 +228,7 @@ internal class AnimeOnlineSources(
     private suspend fun source(id: String): AnimeSourceConfig = subscription.current().source(id) ?: throw AnimeConfigMissing()
 
     private suspend fun hits(source: AnimeSourceConfig, keyword: String) =
-        providers().of(source.factory).search(source, keyword)
+        providers().require(source.factory).search(source, keyword)
 
     private suspend fun title(
         source: AnimeSourceConfig, id: String, hint: ProviderHit? = null, refresh: Boolean = false,
@@ -236,7 +236,7 @@ internal class AnimeOnlineSources(
         val key = TitleLookup(source.id, id)
         if (!refresh) synchronized(recentHits) { titles[key] }?.let { return it }
         val cache = synchronized(recentHits) { searchCache }
-        val result = providers().of(source.factory).title(
+        val result = providers().require(source.factory).title(
             source, id,
             hint ?: synchronized(recentHits) { recentHits[AnimeSourceKey(source.id, id).encode()] },
         )
@@ -245,7 +245,7 @@ internal class AnimeOnlineSources(
     }
 
     private suspend fun stream(source: AnimeSourceConfig, episode: ProviderEpisode): AnimeStream? =
-        providers().of(source.factory).stream(source, episode)
+        providers().require(source.factory).stream(source, episode)
 
     private fun ProviderEpisode.key() = id + EPISODE_SEPARATOR + channel.orEmpty()
 

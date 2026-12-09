@@ -60,6 +60,10 @@ internal class AnimeSubscription(
         val sources = (0 until entries.length()).mapNotNull { index ->
             val entry = entries.getJSONObject(index)
             val factory = entry.getString("factoryId")
+            // 当前版本不认识的 factoryId 必须**先跳过**再解析：
+            // 上游新增一类源时，其 arguments 结构可能与已知类型完全不同，
+            // 先解析会抛异常，让整份订阅失败（用户看到的是「片源全没了」）。
+            val provider = providers().of(factory) ?: return@mapNotNull null
             val id = entry.getString("id")
             require(id.matches(Regex("[a-zA-Z0-9_-]+")) && id != BANGUMI_SOURCE_ID)
             val args = entry.getJSONObject("arguments")
@@ -79,7 +83,7 @@ internal class AnimeSubscription(
                 tier = args.sourceTier("tier") ?: 2,
                 channelTiers = channelTiers,
             )
-            if (providers().accepting(draft) == null) return@mapNotNull null
+            if (!provider.accept(draft.id, draft)) return@mapNotNull null
             AnimeSourceConfig(draft.id, draft.name, factory, search, iconUrl, draft.tier, channelTiers)
         }
         require(sources.isNotEmpty() && sources.distinctBy { it.id }.size == sources.size)

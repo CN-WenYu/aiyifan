@@ -271,7 +271,11 @@ internal class RemoteCatalogRepository(
                     .also { resolved -> playbackUrlCache.put(detail, resolved) }
             }
         }
-        return fetchPlayback(detail, episode, episode.resolution, clearUrl = true)
+        // 强刷成功后必须覆盖缓存：否则刚失效的旧地址仍会在 TTL 内被非强刷路径返回，
+        // 用户返回再点同一集会再吃一次 403。
+        val refreshed = fetchPlayback(detail, episode, episode.resolution, clearUrl = true)
+        playbackUrlCache.put(detail, refreshed)
+        return refreshed
     }
 
     private suspend fun fetchPlayback(
@@ -389,10 +393,14 @@ internal class RemoteCatalogRepository(
     override suspend fun peekHomeFeedSnapshot(): HomeFeedSnapshot? =
         withContext(Dispatchers.IO) { snapshotStore?.read() }
 
-    override suspend fun rememberHomeFeedSnapshot(categories: List<Category>, page: HomeVideoPage) {
+    override suspend fun rememberHomeFeedSnapshot(
+        categories: List<Category>,
+        categoryId: String,
+        page: HomeVideoPage,
+    ) {
         val store = snapshotStore ?: return
         withContext(Dispatchers.IO) {
-            runCatching { store.write(categories, page, clock()) }
+            runCatching { store.write(categories, categoryId, page, clock()) }
         }
     }
 
