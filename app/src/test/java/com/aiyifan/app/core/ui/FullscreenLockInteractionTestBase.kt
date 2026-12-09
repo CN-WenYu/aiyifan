@@ -24,9 +24,20 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
-@RunWith(RobolectricTestRunner::class)
-@Config(application = Application::class, sdk = [28, 35])
-class FullscreenLockInteractionTest {
+/**
+ * 全屏锁定交互的共享用例。
+ *
+ * 为什么拆成按 SDK 分开的两个子类：Robolectric 在同一 JVM 里切换 SDK 时，
+ * 第二次加载 native runtime 会走 `FileSystems.newFileSystem` 并抛
+ * `FileSystemAlreadyExistsException`（Robolectric 4.14.1 的已知限制）。
+ * 表现是该类里第一个「非首个 SDK」的用例必挂，与并行、forkEvery 都无关
+ * （实测 forkEvery=1、maxParallelForks=1 均仍失败）。
+ *
+ * 所以每个 SDK 一个子类、每个子类只声明一个 SDK：JVM 内只加载一次 native runtime。
+ * 覆盖没有减少——SDK 28 与 35 各跑一遍全部用例。
+ * 不要在子类上再写 `sdk = [28, 35]`，那会让这个问题复现。
+ */
+abstract class FullscreenLockInteractionTestBase {
     @Test fun `online unlock prompt hides on timeout and repeated taps`() = withPlayer(false) { checkPromptHiding(it) }
     @Test fun `local unlock prompt hides on timeout and repeated taps`() = withPlayer(true) { checkPromptHiding(it) }
 
