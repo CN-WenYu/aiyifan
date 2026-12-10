@@ -468,18 +468,17 @@ class VideoPlayerActivity : AppCompatActivity() {
                 try {
                     AppGraph.downloadRepository.awaitLoaded()
                     val cachedEpisode = AppGraph.downloadRepository.get(downloadId)?.metadata?.episode
-                    val position = try {
+                    val history = try {
                         cachedEpisode?.let { AppGraph.catalogRepository.getEpisodeHistory(mediaKey, it.episodeKey) }
-                            ?.progressMs ?: 0L
                     } catch (error: CancellationException) {
                         throw error
                     } catch (error: Exception) {
                         Log.w(TAG, "Offline resume history unavailable: ${error.javaClass.simpleName}")
-                        0L
+                        null
                     }
                     ensureActive()
                     if (token != playbackController.selectionToken || offlineDownloadId != downloadId) return@launch
-                    val result = playbackController.loadOfflineDownload(downloadId, position)
+                    val result = playbackController.loadOfflineDownload(downloadId, history?.progressMs ?: 0L, history?.durationMs ?: 0L)
                     handleEpisodeResult(result)
                     if (result is EpisodeSwitchResult.Failed) finish()
                 } catch (error: CancellationException) {
@@ -600,7 +599,10 @@ class VideoPlayerActivity : AppCompatActivity() {
                 PlaybackResumePolicy.target(loadedDetail, history)
             } else null
             if (target != null) {
-                loadEpisodePlayback(loadedDetail, target.episode, resumePositionMs = target.positionMs, startPlaying = autoPlay)
+                loadEpisodePlayback(
+                    loadedDetail, target.episode, resumePositionMs = target.positionMs, startPlaying = autoPlay,
+                    savedDurationMs = history?.durationMs ?: 0L,
+                )
                 // 详情已渲染，用户接下来最可能点的就是这一集：提前把地址取好。
                 // 地址复用窗口只有 60 秒且强刷会绕过它，因此不会拿到过期直链；
                 // 预取与真正的点集会合并成同一个请求。
@@ -761,6 +763,7 @@ class VideoPlayerActivity : AppCompatActivity() {
         line: AnimePlaybackLine? = null,
         replacePending: Boolean = false,
         startPlaying: Boolean = false,
+        savedDurationMs: Long = 0L,
     ) {
         if (playbackController.isLoading && !replacePending) return
         val previousJob = playbackJob
@@ -781,7 +784,7 @@ class VideoPlayerActivity : AppCompatActivity() {
             if (!ownsPlaybackSelection() || detail.mediaKey != playbackController.requestedMediaKey) return@launch
             val result = if (line == null) {
                 playbackController.loadEpisode(detail, episode, resumePositionMs, preferredAnimeSite,
-                    startPlaying = startPlaying)
+                    startPlaying = startPlaying, savedDurationMs = savedDurationMs)
             } else {
                 playbackController.switchAnimeLine(detail, episode, line, resumePositionMs)
             }

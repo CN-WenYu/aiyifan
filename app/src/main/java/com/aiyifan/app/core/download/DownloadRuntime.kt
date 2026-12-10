@@ -11,8 +11,11 @@ import androidx.media3.datasource.cache.CacheDataSource
 import androidx.media3.datasource.cache.CacheKeyFactory
 import androidx.media3.datasource.cache.NoOpCacheEvictor
 import androidx.media3.datasource.cache.SimpleCache
+import androidx.media3.exoplayer.hls.offline.HlsDownloader
+import com.aiyifan.app.core.media.HlsAdPlaylistParserFactory
 import androidx.media3.exoplayer.offline.DefaultDownloadIndex
 import androidx.media3.exoplayer.offline.DefaultDownloaderFactory
+import androidx.media3.exoplayer.offline.Downloader
 import androidx.media3.exoplayer.offline.DownloaderFactory
 import androidx.media3.exoplayer.offline.DownloadManager
 import androidx.media3.exoplayer.offline.DownloadRequest
@@ -45,16 +48,24 @@ internal class DownloadRuntime private constructor(context: Context) {
     val preparers = java.util.concurrent.ConcurrentHashMap<String, suspend (DownloadRequest) -> DownloadRequest>()
     private val executor = Executors.newFixedThreadPool(3)
     val manager = DownloadManager(context, DefaultDownloadIndex(database), DownloaderFactory { request ->
-        val factory = DefaultDownloaderFactory(
-            CacheDataSource.Factory().setCache(cache).setUpstreamDataSourceFactory(policy.upstream(request.id, upstream))
-                .setCacheKeyFactory(taskCacheKeys(request.id)),
-            executor,
-        )
+        val cacheSource = CacheDataSource.Factory().setCache(cache)
+            .setUpstreamDataSourceFactory(policy.upstream(request.id, upstream))
+            .setCacheKeyFactory(taskCacheKeys(request.id))
+        val factory = DefaultDownloaderFactory(cacheSource, executor)
+        val createDownloader: (DownloadRequest) -> Downloader = { prepared ->
+            val version = DownloadMetadata.decode(prepared.data)?.hlsAdFilterVersion
+            if (version != null) {
+                HlsDownloader(
+                    prepared.toMediaItem(), HlsAdPlaylistParserFactory(version).downloadParser(), cacheSource, executor,
+                    androidx.media3.exoplayer.offline.SegmentDownloader.DEFAULT_MAX_MERGED_SEGMENT_START_TIME_DIFF_MS,
+                )
+            } else factory.createDownloader(prepared)
+        }
         if (isDeferred(request)) DeferredDownloader(request, snapshots,
             { queued -> requireNotNull(preparers[queued.id] ?: defaultPreparer).invoke(queued) },
-            factory::createDownloader,
+            createDownloader,
             { cache.keys.filter { it.startsWith(taskCachePrefix(request.id)) }.forEach(cache::removeResource) })
-        else factory.createDownloader(request)
+        else createDownloader(request)
     }).apply {
         maxParallelDownloads = policy.prefs.getInt("parallel_downloads", 2).coerceIn(1, 3)
         minRetryCount = 2

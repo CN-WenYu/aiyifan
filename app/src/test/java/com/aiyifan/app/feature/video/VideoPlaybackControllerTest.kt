@@ -474,7 +474,7 @@ class VideoPlaybackControllerTest {
         val controller = VideoPlaybackController(engine, FakeCatalogRepository(), FakePlaybackSession(), animeSources = sources, animeRecoveryDelayMs = 0L)
         controller.openVideo(detail.mediaKey)
 
-        assertEquals(EpisodeSwitchResult.Failed, controller.loadEpisode(detail, episode, 8_000L))
+        assertEquals(EpisodeSwitchResult.Failed, controller.loadEpisode(detail, episode, 8_000L, savedDurationMs = 25_000L))
         val failure = checkNotNull(controller.animePlaybackFailure)
         assertTrue(failure.noSource)
         assertEquals(null, controller.activeAnimeLine)
@@ -483,6 +483,7 @@ class VideoPlaybackControllerTest {
         assertTrue(controller.loadEpisode(detail, failure.episode, failure.resumePositionMs) is EpisodeSwitchResult.Switched)
         assertEquals(sources.other.key, controller.activeAnimeLine)
         assertEquals(8_000L, engine.currentPosition)
+        assertEquals(25_000L, engine.savedResumeDurationMs)
     }
 
     @Test
@@ -1512,6 +1513,14 @@ class VideoPlaybackControllerTest {
         }
 
         override fun prepare() = onPrepare()
+
+        var savedResumeDurationMs = 0L
+            private set
+
+        override fun seekToResume(positionMs: Long, savedDurationMs: Long) {
+            savedResumeDurationMs = savedDurationMs
+            seekTo(positionMs)
+        }
 
         override fun seekTo(positionMs: Long) {
             seekPositionMs = positionMs

@@ -2,10 +2,15 @@ package com.aiyifan.app.feature.download
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.net.Uri
 import android.text.format.Formatter
 import android.view.View
 import android.widget.TextView
+import androidx.media3.common.C
+import androidx.media3.common.MimeTypes
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.offline.DownloadRequest
 import androidx.media3.exoplayer.offline.Download
 import androidx.media3.exoplayer.scheduler.Requirements
 import androidx.test.core.app.ActivityScenario
@@ -18,12 +23,16 @@ import androidx.test.runner.lifecycle.Stage
 import com.aiyifan.app.core.data.AppGraph
 import com.aiyifan.app.core.data.CatalogRepository
 import com.aiyifan.app.core.data.FakeCatalogRepository
+import com.aiyifan.app.core.download.DownloadMetadata
+import com.aiyifan.app.core.download.DownloadRuntime
 import com.aiyifan.app.core.download.OfflineDownloadRepository
+import com.aiyifan.app.core.media.HlsAdFilter
 import com.aiyifan.app.core.download.downloadId
 import com.aiyifan.app.core.model.Episode
 import com.aiyifan.app.core.model.VideoDetail
 import com.aiyifan.app.feature.main.MainActivity
 import com.google.android.material.tabs.TabLayout
+import com.aiyifan.app.feature.video.Media3PlaybackEngine
 import com.aiyifan.app.feature.video.VideoPlayerActivity
 import com.aiyifan.app.feature.video.ListenVideoActivity
 import kotlinx.coroutines.Dispatchers
@@ -54,6 +63,184 @@ class OfflineDownloadDeviceTest {
     @org.junit.After fun clearOnlineSession() { com.aiyifan.app.core.startup.StartupSession.mode = null }
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val context = ApplicationProvider.getApplicationContext<Context>()
+
+    @Test(timeout = 90_000)
+    fun animeHlsSkipsAdInDownloadsAndExistingOfflineCache() = runBlocking {
+        FixtureServer(instrumentation.context, segmentDelayMs = 250).use { server ->
+            val detail = VideoDetail("bangumi:hls-ad-fixture", "HLS 广告验证", "", 2, episodes = emptyList())
+            val fresh = Episode("hls-ad-fresh", "1", 1, server.url("/download/ad-master.m3u8"))
+            val legacy = fresh.copy(episodeKey = "hls-ad-legacy", uniqueId = 2)
+            val freshId = downloadId(detail.mediaKey, fresh.episodeKey)
+            val legacyId = downloadId(detail.mediaKey, legacy.episodeKey)
+            val catalog = object : CatalogRepository by FakeCatalogRepository() {
+                override suspend fun resolveDownload(detail: VideoDetail, episode: Episode) = episode
+            }
+            val repository = withContext(Dispatchers.Main) {
+                OfflineDownloadRepository(context, catalog).also { it.awaitLoaded() }
+            }
+            val previousNetwork = repository.mobileDataAllowed
+            val previousRequirements = withContext(Dispatchers.Main) { repository.manager.requirements }
+            try {
+                withContext(Dispatchers.Main) {
+                    repository.remove(freshId)
+                    repository.remove(legacyId)
+                    repository.manager.requirements = Requirements(0)
+                    repository.setMobileDataAllowed(true)
+                    repository.enqueue(detail.copy(episodes = listOf(fresh, legacy)), fresh)
+                }
+                await { server.requests.any { it.endsWith("ad-master.m3u8") } }
+                withContext(Dispatchers.Main) { repository.pause(freshId) }
+                await { repository.get(freshId)?.download?.state == Download.STATE_STOPPED }
+                withContext(Dispatchers.Main) { repository.resume(freshId) }
+                await { repository.get(freshId)?.download?.state == Download.STATE_COMPLETED }
+                assertTrue(server.requests.any { it.endsWith("high/index2.ts") })
+                assertFalse(server.requests.any { it.endsWith("low/index0.ts") })
+                assertEquals(
+                    HlsAdFilter.VERSION,
+                    DownloadMetadata.decode(repository.offlineRequest(freshId).data)?.hlsAdFilterVersion,
+                )
+
+                // Seed a task using the previous downloader policy and its unfiltered cached manifest.
+                withContext(Dispatchers.Main) {
+                    val metadata = DownloadMetadata(detail, legacy, 1)
+                    val request = DownloadRequest.Builder(
+                        legacyId, Uri.parse(legacy.mediaUrl),
+                    ).setMimeType(MimeTypes.APPLICATION_M3U8).setData(metadata.encode()).build()
+                    repository.manager.addDownload(request)
+                }
+                await { repository.get(legacyId)?.download?.state == Download.STATE_COMPLETED }
+                assertTrue(server.requests.any { it.endsWith("low/index0.ts") })
+                server.close()
+                val requestCount = server.requests.size
+                val engine = withContext(Dispatchers.Main) {
+                    Media3PlaybackEngine(ExoPlayer.Builder(context).build(), repository, context)
+                }
+                try {
+                    for (id in listOf(freshId, legacyId)) {
+                        withContext(Dispatchers.Main) {
+                            engine.setOfflineMedia(id)
+                            engine.prepare()
+                            engine.seekToResume(3_000, 8_000)
+                        }
+                        await { withContext(Dispatchers.Main) { engine.isReady && engine.duration == 6_000L } }
+                        withContext(Dispatchers.Main) {
+                            assertEquals(2_000L, engine.currentPosition)
+                            assertFalse(engine.hasPlaybackError)
+                            engine.seekTo(5_000L)
+                        }
+                        await { withContext(Dispatchers.Main) { engine.isReady && engine.currentPosition == 5_000L } }
+                    }
+                } finally {
+                    withContext(Dispatchers.Main) { engine.release() }
+                }
+                assertEquals(requestCount, server.requests.size)
+            } finally {
+                withContext(Dispatchers.Main) {
+                    repository.remove(freshId)
+                    repository.remove(legacyId)
+                    repository.setMobileDataAllowed(previousNetwork)
+                    repository.manager.requirements = previousRequirements
+                }
+            }
+        }
+    }
+
+    @Test(timeout = 90_000)
+    fun animeHlsResumesAfterProcessRestart() = runBlocking {
+        val arguments = InstrumentationRegistry.getArguments()
+        val phase = arguments.getString("hlsAdColdPhase")
+        org.junit.Assume.assumeTrue(phase == "seed" || phase == "resume")
+        val port = checkNotNull(arguments.getString("hlsAdColdPort")).toInt()
+        FixtureServer(instrumentation.context, port = port).use { server ->
+            val episode = Episode("hls-ad-cold", "1", 1, server.url("/download/ad-master.m3u8"))
+            val detail = VideoDetail("bangumi:hls-ad-cold-fixture", "下载重启验证", "", 2, episodes = listOf(episode))
+            val id = downloadId(detail.mediaKey, episode.episodeKey)
+            val catalog = object : CatalogRepository by FakeCatalogRepository() {
+                override suspend fun resolveDownload(detail: VideoDetail, episode: Episode) =
+                    if (phase == "seed") episode else error("The resumed download must reuse its prepared request")
+            }
+            val repository = withContext(Dispatchers.Main) {
+                OfflineDownloadRepository(context, catalog).also { it.awaitLoaded() }
+            }
+            val previousNetwork = repository.mobileDataAllowed
+            val previousRequirements = withContext(Dispatchers.Main) { repository.manager.requirements }
+            var keepPausedTask = false
+            try {
+                withContext(Dispatchers.Main) {
+                    repository.manager.requirements = Requirements(0)
+                    repository.setMobileDataAllowed(true)
+                }
+                if (phase == "seed") {
+                    server.rejectLaterSegments = true
+                    withContext(Dispatchers.Main) {
+                        repository.remove(id)
+                        repository.enqueue(detail, episode)
+                    }
+                    await { server.requests.any { it.endsWith("high/index2.ts") } }
+                    withContext(Dispatchers.Main) { repository.pause(id) }
+                    await { repository.get(id)?.download?.state == Download.STATE_STOPPED }
+                    keepPausedTask = true
+                } else {
+                    assertEquals(Download.STATE_STOPPED, repository.get(id)?.download?.state)
+                    val saved = withContext(Dispatchers.Main) { DownloadRuntime.get(context).snapshots.source(id) }
+                    assertEquals(HlsAdFilter.VERSION, saved?.request?.let { DownloadMetadata.decode(it.data)?.hlsAdFilterVersion })
+                    withContext(Dispatchers.Main) { repository.resume(id) }
+                    await { repository.get(id)?.download?.state == Download.STATE_COMPLETED }
+                    assertTrue(server.requests.any { it.endsWith("high/index2.ts") })
+                }
+                assertFalse(server.requests.any { it.endsWith("low/index0.ts") })
+            } finally {
+                withContext(Dispatchers.Main) {
+                    if (!keepPausedTask) repository.remove(id)
+                    repository.setMobileDataAllowed(previousNetwork)
+                    repository.manager.requirements = previousRequirements
+                }
+            }
+        }
+    }
+
+    @Test(timeout = 120_000)
+    fun animeHlsLiveSamplesPlayAcrossAdJoin() = runBlocking {
+        // Supply CDN URLs and expected times explicitly for a live-source acceptance run.
+        val arguments = InstrumentationRegistry.getArguments().getString("hlsAdSamples")
+        org.junit.Assume.assumeTrue(!arguments.isNullOrBlank())
+        val player = withContext(Dispatchers.Main) { ExoPlayer.Builder(context).build() }
+        val engine = withContext(Dispatchers.Main) { Media3PlaybackEngine(player, null, context) }
+        try {
+            for (sample in checkNotNull(arguments).split(',')) {
+                val (url, raw, clean, cut) = sample.split('|')
+                val rawDuration = raw.toLong()
+                val cleanDuration = clean.toLong()
+                val join = cut.toLong()
+                withContext(Dispatchers.Main) {
+                    engine.clearMedia()
+                    engine.setMediaUrl(url, emptyMap(), MimeTypes.APPLICATION_M3U8, anime = true)
+                    engine.prepare()
+                    engine.seekToResume(join + 1000, rawDuration)
+                }
+                await {
+                    withContext(Dispatchers.Main) {
+                        check(!engine.hasPlaybackError) { "Live HLS playback failed" }
+                        engine.isReady && kotlin.math.abs(engine.duration - cleanDuration) <= 2L &&
+                            kotlin.math.abs(engine.currentPosition - join) <= 2L
+                    }
+                }
+                withContext(Dispatchers.Main) {
+                    engine.seekTo(join - 600)
+                    engine.play()
+                }
+                await {
+                    withContext(Dispatchers.Main) {
+                        engine.isAudioPlaying && player.currentTracks.isTypeSelected(C.TRACK_TYPE_VIDEO) &&
+                            engine.currentPosition > join + 600
+                    }
+                }
+                withContext(Dispatchers.Main) { engine.pause() }
+            }
+        } finally {
+            withContext(Dispatchers.Main) { engine.release() }
+        }
+    }
 
     @Test(timeout = 30_000)
     fun queueShowsActualCacheSizeAfterDownloadAndRemovalWithoutReopening() = runBlocking {
@@ -756,8 +943,9 @@ internal class FixtureServer(
     private val assetsContext: Context,
     private val segmentDelayMs: Long = 0,
     private val holdFirstPreviewRange: Boolean = false,
+    port: Int = 0,
 ) : Closeable {
-    private val socket = ServerSocket(0, 16, java.net.InetAddress.getByName("127.0.0.1"))
+    private val socket = ServerSocket(port, 16, java.net.InetAddress.getByName("127.0.0.1"))
     private val workers = Executors.newCachedThreadPool()
     private val previewRangeHeld = AtomicBoolean()
     val requests = CopyOnWriteArrayList<String>()
@@ -791,10 +979,35 @@ internal class FixtureServer(
             return
         }
         if (path.endsWith(".ts") && segmentDelayMs > 0) Thread.sleep(segmentDelayMs)
-        val bytes = if (path == "/download/live.m3u8") {
-            assetsContext.assets.open("download/high/index.m3u8").bufferedReader().use { it.readText() }
+        val bytes = when (path) {
+            "/download/ad-master.m3u8" -> """
+                #EXTM3U
+                #EXT-X-STREAM-INF:BANDWIDTH=150000,RESOLUTION=320x180
+                ad-mixed.m3u8
+            """.trimIndent().toByteArray()
+            "/download/ad-mixed.m3u8" -> """
+                #EXTM3U
+                #EXT-X-VERSION:3
+                #EXT-X-TARGETDURATION:2
+                #EXT-X-MEDIA-SEQUENCE:0
+                #EXTINF:2,
+                high/index0.ts
+                # ppvod-ad-injected v1
+                #EXT-X-DISCONTINUITY
+                #EXTINF:2,
+                low/index0.ts
+                #EXT-X-DISCONTINUITY
+                #EXTINF:2,
+                high/index1.ts
+                #EXTINF:2,
+                high/index2.ts
+                #EXT-X-ENDLIST
+            """.trimIndent().toByteArray()
+            "/download/live.m3u8" -> assetsContext.assets.open("download/high/index.m3u8")
+                .bufferedReader().use { it.readText() }
                 .replace("#EXT-X-ENDLIST", "").replace("index", "high/index").toByteArray()
-        } else assetsContext.assets.open(path.removePrefix("/")).use { it.readBytes() }
+            else -> assetsContext.assets.open(path.removePrefix("/")).use { it.readBytes() }
+        }
         val start = range?.substringAfter("bytes=")?.substringBefore('-')?.toIntOrNull() ?: 0
         val end = range?.substringAfter('-')?.toIntOrNull()?.coerceAtMost(bytes.lastIndex) ?: bytes.lastIndex
         val type = when { path.endsWith(".m3u8") -> "application/vnd.apple.mpegurl"; path.endsWith(".ts") -> "video/mp2t"; path.endsWith(".mp4") -> "video/mp4"; else -> "application/octet-stream" }

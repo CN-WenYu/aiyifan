@@ -42,6 +42,7 @@
 | #52 | 按 Animeko v6.4.1 并行查站和分阶段选源，手选可抢占，失败时复用本集候补并保留进度 | 已验收 | `AnimeSourceQuery`、`VideoPlaybackController`、`AnimePlaybackSourceSheet` | `artifacts/detail-page/anime-source-selection/pixel-7a/` |
 | #53 | 首播、切集和手动切源时，播放器显示圆形进度及当前加载阶段 | 已验收 | `VideoPlayerActivity`、`VideoPlaybackController` | `artifacts/detail-page/rounded-actions-and-replay/` |
 | #54 | 已出首帧的同一集复播优先直解成功线路，失效时重新匹配 | 已验收 | `VideoPlaybackController`、`AnimeOnlineSources` | `artifacts/detail-page/rounded-actions-and-replay/replay-page.png`、`artifacts/detail-page/rounded-actions-and-replay/replay-process.png` |
+| #62 | Android 追番在线播放与离线播放自动去掉已确认的 HLS 中插广告，新下载直接排除广告分片 | 已验收 | `HlsAdFilter`、`HlsAdPlaylistParserFactory`、`VideoPlaybackController`、`DownloadRuntime` | [Pixel 6 设备复验](../validation/player-detail.md#追番-hls-中插广告62) |
 
 ### 播放器布局与手势
 

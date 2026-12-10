@@ -28,7 +28,14 @@ internal class DeferredDownloader(
             if (previous != null && previous.generation == generation) return@runBlocking previous.request
             val resolved = prepare(request)
             ensureActive()
-            if (previous != null && requiresDownloadReplacement(previous.request.uri.toString(), resolved.uri.toString())) clearCache()
+            if (previous != null) {
+                val oldRequest = previous.request
+                val oldVersion = DownloadMetadata.decode(oldRequest.data)?.hlsAdFilterVersion
+                val newVersion = DownloadMetadata.decode(resolved.data)?.hlsAdFilterVersion
+                if (oldVersion != newVersion ||
+                    requiresDownloadReplacement(oldRequest.uri.toString(), resolved.uri.toString())
+                ) clearCache()
+            }
             ensureActive()
             store.saveSource(generation, resolved)
             resolved

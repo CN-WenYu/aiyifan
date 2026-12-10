@@ -33,11 +33,13 @@ class DeferredDownloadTest {
     @Test fun `snapshots retain selected tracks and all episodes across store reconstruction`() {
         val dir = temporary.newFolder()
         val store = DownloadSnapshotStore(dir)
-        val request = source("one")
+        val request = source("one", filterVersion = 1)
         store.saveSource("generation1", request)
         store.saveFilm(detail)
         val restored = DownloadSnapshotStore(dir)
-        assertEquals(request, restored.source("task")!!.request)
+        val persisted = restored.source("task")!!.request
+        assertEquals(request, persisted)
+        assertEquals(1, DownloadMetadata.decode(persisted.data)!!.hlsAdFilterVersion)
         assertEquals(listOf("one", "two"), restored.film("film")!!.episodes.map { it.episodeKey })
         restored.removeSource("task")
         assertNull(DownloadSnapshotStore(dir).source("task"))
@@ -97,7 +99,10 @@ class DeferredDownloadTest {
         assertNull(store.source("task"))
     }
 
-    private fun source(name: String) = DownloadRequest.Builder("task", Uri.parse("https://example.test/$name.m3u8"))
+    private fun source(name: String, filterVersion: Int? = null) = DownloadRequest.Builder("task", Uri.parse("https://example.test/$name.m3u8"))
         .setMimeType("application/x-mpegURL").setStreamKeys(listOf(StreamKey(0, 0, 1), StreamKey(0, 1, 0)))
-        .setData(metadata.copy(episode = episode.copy(mediaUrl = "https://example.test/$name.m3u8")).encode()).build()
+        .setData(metadata.copy(
+            episode = episode.copy(mediaUrl = "https://example.test/$name.m3u8"),
+            hlsAdFilterVersion = filterVersion,
+        ).encode()).build()
 }

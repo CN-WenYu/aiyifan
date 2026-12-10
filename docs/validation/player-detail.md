@@ -4,6 +4,12 @@
 
 以下汇总 2026-12-05 至 12-07 的验收。设备产物路径指向执行验收时的本地工作区。播放控件复验使用仓库中的 [PlayerExperienceDeviceTest](../../app/src/androidTest/java/com/aiyifan/app/feature/video/PlayerExperienceDeviceTest.kt) 和项目的[设备测试流程](../android-development.md#构建与验证)。
 
+## 追番 HLS 中插广告（#62）
+
+- Pixel 6（Android 16，API 36）复验《FX战士久留美》第 1 集海星「播放Ⅰ」和「播放Ⅱ」、第 2 集「播放Ⅰ」及《学生会也有洞！》第 2 集「播放Ⅰ」。四个样本在已知广告点续播后落到正片接点，拖动到接点前能继续播放并越过接点。第 1 集「播放Ⅰ」净时长为 23 分 15 秒。「播放Ⅱ」只移除了 08:16.663 到 08:33.129 的广告。
+- `OfflineDownloadDeviceTest.animeHlsSkipsAdInDownloadsAndExistingOfflineCache` 使用记录请求的测试服务验证新下载的广告分片请求数为 0，服务关闭后新下载和已有缓存均能续播并拖动。
+- `OfflineDownloadDeviceTest.animeHlsResumesAfterProcessRestart` 先以 `-e hlsAdColdPhase seed -e hlsAdColdPort 38137` 生成暂停任务，停止应用进程后再以相同端口和 `-e hlsAdColdPhase resume` 恢复。恢复后的任务沿用已保存的规则版本并完成下载，两次的广告分片请求数均为 0。
+
 ## 番剧加载与复播（#53、#54）
 
 - Android Studio `salt_x86`（API 36）在线验证《FX战士久留美》第 1 集和第 2 集。首播查询和第 2 集缓冲时均有中央圆形指示。回到列表再进详情及停止进程后重开，第 1 集恢复播放。播放器在已存线路失效时仍可退回自动匹配。

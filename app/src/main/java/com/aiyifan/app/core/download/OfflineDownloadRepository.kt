@@ -16,6 +16,10 @@ import androidx.media3.exoplayer.DefaultRendererCapabilitiesList
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.hls.playlist.HlsMultivariantPlaylist
 import androidx.media3.exoplayer.hls.HlsManifest
+import androidx.media3.exoplayer.hls.HlsMediaSource
+import com.aiyifan.app.core.data.anime.isAnimeKey
+import com.aiyifan.app.core.media.HlsAdFilter
+import com.aiyifan.app.core.media.HlsAdPlaylistParserFactory
 import androidx.media3.exoplayer.offline.Download
 import androidx.media3.exoplayer.offline.DownloadHelper
 import androidx.media3.exoplayer.offline.DownloadManager
@@ -428,11 +432,15 @@ class OfflineDownloadRepository(
         catch (_: Exception) { /* A poster failure never fails the video download. */ }
     }
 
-    private suspend fun prepareRequest(id: String, metadata: DownloadMetadata): DownloadRequest {
-        val uri = Uri.parse(metadata.episode.mediaUrl)
+    private suspend fun prepareRequest(id: String, resolved: DownloadMetadata): DownloadRequest {
+        val uri = Uri.parse(resolved.episode.mediaUrl)
         requireDownload(uri.scheme == "https" || uri.scheme == "http", DownloadFailure.SOURCE)
         val type = Util.inferContentType(uri)
         requireDownload(type == C.CONTENT_TYPE_HLS || type == C.CONTENT_TYPE_OTHER, DownloadFailure.FORMAT)
+        val filterVersion = HlsAdFilter.VERSION.takeIf {
+            type == C.CONTENT_TYPE_HLS && resolved.detail.mediaKey.isAnimeKey()
+        }
+        val metadata = resolved.copy(hlsAdFilterVersion = filterVersion)
         val item = MediaItem.Builder().setUri(uri).apply {
             if (type == C.CONTENT_TYPE_HLS) setMimeType(MimeTypes.APPLICATION_M3U8)
         }.build()
@@ -441,11 +449,19 @@ class OfflineDownloadRepository(
             .setForceHighestSupportedBitrate(true)
             .build()
         // Also prepare progressive sources so encrypted MP4 tracks are rejected before enqueueing.
+        val upstream = runtime.policy.upstream(id, runtime.upstream)
+        val loadPolicy = DefaultLoadErrorHandlingPolicy(2)
+        val source = if (filterVersion != null) {
+            HlsMediaSource.Factory(upstream)
+                .setPlaylistParserFactory(HlsAdPlaylistParserFactory(filterVersion))
+                .setLoadErrorHandlingPolicy(loadPolicy)
+                .createMediaSource(item)
+        } else {
+            DefaultMediaSourceFactory(upstream).setLoadErrorHandlingPolicy(loadPolicy).createMediaSource(item)
+        }
         val helper = DownloadHelper(
             item,
-            DefaultMediaSourceFactory(runtime.policy.upstream(id, runtime.upstream))
-                .setLoadErrorHandlingPolicy(DefaultLoadErrorHandlingPolicy(2))
-                .createMediaSource(item),
+            source,
             parameters,
             DefaultRendererCapabilitiesList.Factory(DefaultRenderersFactory(context)).createRendererCapabilitiesList(),
         )

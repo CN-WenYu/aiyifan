@@ -51,11 +51,12 @@ internal enum class DownloadQueueAction {
 
 /** Only an offline playback snapshot is stored; favorites, history and unrelated episodes stay out. */
 data class DownloadMetadata(val detail: VideoDetail, val episode: Episode, val episodeOrder: Int,
-    val generation: String? = null, val estimatedTotalBytes: Long? = null) {
+    val generation: String? = null, val estimatedTotalBytes: Long? = null, val hlsAdFilterVersion: Int? = null) {
     fun encode(): ByteArray = JSONObject().apply {
         put("version", 2)
         put("generation", generation)
         put("estimatedTotalBytes", estimatedTotalBytes)
+        put("hlsAdFilterVersion", hlsAdFilterVersion)
         put("mediaKey", detail.mediaKey)
         put("title", detail.title)
         put("coverUrl", detail.coverUrl)
@@ -103,7 +104,8 @@ data class DownloadMetadata(val detail: VideoDetail, val episode: Episode, val e
             require(detail.mediaKey.isNotBlank() && episode.episodeKey.isNotBlank() &&
                 (generation != null || !episode.mediaUrl.isNullOrBlank()))
             DownloadMetadata(detail, episode, json.getInt("episodeOrder"), generation,
-                json.optionalLong("estimatedTotalBytes")?.takeIf { it > 0 })
+                json.optionalLong("estimatedTotalBytes")?.takeIf { it > 0 },
+                json.optInt("hlsAdFilterVersion").takeIf { it > 0 })
         }.getOrNull()
 
         private fun JSONObject.optionalString(key: String): String? =
