@@ -33,7 +33,7 @@ internal class FadingHorizontalRecyclerView(context: Context, attrs: AttributeSe
     }
 }
 
-internal class FadingHorizontalScrollView(context: Context, attrs: AttributeSet) : HorizontalScrollView(context, attrs) {
+internal class FadingHorizontalScrollView(context: Context, attrs: AttributeSet? = null) : HorizontalScrollView(context, attrs) {
     private val edgeFade = HorizontalEdgeFade(this)
 
     override fun dispatchDraw(canvas: Canvas) {

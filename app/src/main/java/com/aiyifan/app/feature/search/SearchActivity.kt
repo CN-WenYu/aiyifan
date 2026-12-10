@@ -55,6 +55,7 @@ class SearchActivity : AppCompatActivity() {
     private lateinit var resultAdapter: SearchResultAdapter
     private lateinit var suggestionAdapter: SearchSuggestionAdapter
     private val anime by lazy { BuildConfig.ANIME_ENABLED && intent.getBooleanExtra(EXTRA_ANIME, false) }
+    private val shortDrama by lazy { intent.getBooleanExtra(EXTRA_SHORT_DRAMA, false) }
     private lateinit var model: SearchViewModel
     private var suggestionJob: Job? = null
     private var resultDetailsJob: Job? = null
@@ -81,7 +82,8 @@ class SearchActivity : AppCompatActivity() {
                         savedInstanceState?.getString(STATE_SOURCE) ?: BANGUMI_SOURCE_ID,
                         savedInstanceState?.getString(STATE_SOURCE_NAME) ?: bangumiName,
                     ),
-                    SearchHistory(applicationContext, anime),
+                    SearchHistory(applicationContext, anime, shortDrama),
+                    if (shortDrama) applicationContext else null,
                 )
             }
         })[SearchViewModel::class.java]
@@ -91,6 +93,7 @@ class SearchActivity : AppCompatActivity() {
         binding.root.applySystemBarsPadding(left = true, right = true, bottom = true)
         binding.topBar.applySystemBarsPadding(top = true, growHeight = true)
 
+        if (shortDrama) binding.searchEdit.setHint(R.string.catalog_search_short)
         if (anime) {
             binding.searchEdit.setHint(R.string.anime_search_hint)
             binding.animeSearchSource.isVisible = true
@@ -406,7 +409,11 @@ class SearchActivity : AppCompatActivity() {
         internal fun animeIntent(context: Context): Intent =
             Intent(context, SearchActivity::class.java).putExtra(EXTRA_ANIME, true)
 
+        internal fun shortDramaIntent(context: Context): Intent =
+            Intent(context, SearchActivity::class.java).putExtra(EXTRA_SHORT_DRAMA, true)
+
         private const val EXTRA_ANIME = "anime"
+        private const val EXTRA_SHORT_DRAMA = "shortDrama"
         private const val STATE_SOURCE = "anime_search_source"
         private const val STATE_SOURCE_NAME = "anime_search_source_name"
         private const val HISTORY_PREVIEW_SIZE = 10

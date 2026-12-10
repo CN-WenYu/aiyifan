@@ -1,0 +1,8 @@
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:state_selected="true">
+        <shape>
+            <corners android:radius="28dp" />
+            <solid android:color="@color/chip_selected" />
+        </shape>
+    </item>
+</selector>

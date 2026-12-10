@@ -44,6 +44,7 @@ import com.aiyifan.app.core.startup.StartupSession
 import com.aiyifan.app.feature.main.MainActivity
 import com.aiyifan.app.feature.hot.HotActivity
 import com.aiyifan.app.feature.navigation.NavigationActivity
+import com.aiyifan.app.feature.navigation.NavigationResultsActivity
 import com.aiyifan.app.feature.search.SearchActivity
 import com.aiyifan.app.feature.video.VideoPlayerActivity
 import kotlinx.coroutines.CompletableDeferred
@@ -62,10 +63,16 @@ class LoadingSkeletonDeviceTest {
 
     @Test fun homeKeepsVisibleSnapshotWhenFirstNetworkPageFails() = withFixture { fixture ->
         val snapshotPage = HomeVideoPage(fixture.videos(1..12), true)
-        fixture.homeSnapshot = HomeFeedSnapshot(listOf(fixture.homeCategory), fixture.homeCategory.id, snapshotPage)
+        val recommendation = Category("0", "推荐", 0, 0)
+        fixture.homeSnapshot = HomeFeedSnapshot(listOf(recommendation, fixture.homeCategory), fixture.homeCategory.id, snapshotPage)
         fixture.homeCategories.complete(listOf(fixture.homeCategory))
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             scenario.await("snapshot is visible before the network response") { it.shows(R.id.cardFrame) }
+            scenario.onActivity { activity ->
+                val tabs = activity.findViewById<android.widget.LinearLayout>(R.id.categoryContainer)
+                assertEquals(1, tabs.childCount)
+                assertEquals(fixture.homeCategory.name, (tabs.getChildAt(0) as TextView).text)
+            }
             fixture.homePage.completeExceptionally(IOException("fixture"))
             instrumentation.waitForIdleSync()
             scenario.onActivity {
@@ -86,11 +93,16 @@ class LoadingSkeletonDeviceTest {
         var now = 0L
         val fetcher = object : HttpFetcher {
             override suspend fun get(url: String) = HttpResponse(200, """{"api":"https://example.test/"}""")
-            override suspend fun postJson(url: String, body: String): HttpResponse = when (++navigationRequests) {
-                1 -> firstResponse.await()
-                2 -> retryResponse.await()
-                3 -> HttpResponse(200, """{"ret":200,"data":{"list":[]}}""")
-                else -> error("Opening a prefetched navigation page must not make a request")
+            override suspend fun postJson(url: String, body: String): HttpResponse {
+                if (url.endsWith("GetConditionFilterData")) {
+                    return HttpResponse(200, """{"ret":200,"data":{"list":[{"mediaKey":"category-video","title":"分类视频"}]}}""")
+                }
+                return when (++navigationRequests) {
+                    1 -> firstResponse.await()
+                    2 -> retryResponse.await()
+                    3 -> HttpResponse(200, """{"ret":200,"data":{"list":[]}}""")
+                    else -> error("Opening prefetched navigation must not reload categories")
+                }
             }
         }
         val navigation = ChannelNavigationRepository(fetcher, RemoteConfigResolver(fetcher), clock = { now })
@@ -133,12 +145,12 @@ class LoadingSkeletonDeviceTest {
                 while (!ready && SystemClock.elapsedRealtime() < deadline) {
                     instrumentation.runOnMainSync {
                         val activity = ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED)
-                            .filterIsInstance<NavigationActivity>().singleOrNull()
-                        val tags = activity?.findViewById<RecyclerView>(R.id.navigationRecycler)
+                            .filterIsInstance<NavigationResultsActivity>().singleOrNull()
+                        val filter = activity?.findViewById<View>(R.id.filterAction)
                         ready = activity?.hasWindowFocus() == true &&
-                            (tags?.findViewHolderForAdapterPosition(0)?.itemView as? TextView)?.text == "喜剧"
+                            filter?.contentDescription == activity.getString(R.string.catalog_filter) &&
+                            activity.shows(R.id.cardFrame)
                         if (ready) {
-                            assertFalse(activity!!.shows(R.id.navigationSkeleton))
                             assertEquals(3, navigationRequests)
                         }
                     }
@@ -149,7 +161,7 @@ class LoadingSkeletonDeviceTest {
                 shot("home-navigation-cached")
                 instrumentation.runOnMainSync {
                     ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED)
-                        .filterIsInstance<NavigationActivity>().single().finish()
+                        .filterIsInstance<NavigationResultsActivity>().single().finish()
                 }
             }
         }
@@ -233,6 +245,126 @@ class LoadingSkeletonDeviceTest {
             block()
         } finally {
             instrumentation.runOnMainSync { value.set(delegate, original) }
+        }
+    }
+
+    @Test fun categoryResultsUsePosterSkeletonForFirstPageAndRetry() = withFixture {
+        val first = CompletableDeferred<HttpResponse>()
+        val retry = CompletableDeferred<HttpResponse>()
+        var requests = 0
+        val fetcher = object : HttpFetcher {
+            override suspend fun get(url: String) = HttpResponse(200, """{"api":"https://example.test/"}""")
+            override suspend fun postJson(url: String, body: String) = if (++requests == 1) first.await() else retry.await()
+        }
+        val tag = com.aiyifan.app.core.data.remote.NavigationTag("19", "喜剧", 1, 1, "")
+        val channel = com.aiyifan.app.core.data.remote.NavigationChannel("3", "电影", listOf(tag))
+        val intent = NavigationResultsActivity.intent(instrumentation.targetContext, channel, tag)
+        withNavigationRepository(ChannelNavigationRepository(fetcher, RemoteConfigResolver(fetcher))) {
+            ActivityScenario.launch<NavigationResultsActivity>(intent).use { scenario ->
+                scenario.await("result grid displays a poster skeleton") {
+                    it.shows(R.id.resultSkeleton) && it.shows(R.id.skeletonPoster)
+                }
+                if (android.animation.ValueAnimator.areAnimatorsEnabled()) {
+                    var initialAlpha = 1f
+                    scenario.onActivity { initialAlpha = it.findViewById<View>(R.id.resultSkeleton).alpha }
+                    scenario.await("poster skeleton opacity animates") {
+                        kotlin.math.abs(it.findViewById<View>(R.id.resultSkeleton).alpha - initialAlpha) > 0.08f
+                    }
+                }
+                shot("category-result-loading")
+                first.complete(HttpResponse(503, "{}"))
+                scenario.await("skeleton is replaced by retry") {
+                    !it.shows(R.id.resultSkeleton) && it.shows(R.id.retryButton)
+                }
+                scenario.onActivity {
+                    assertTrue(it.findViewById<View>(R.id.resultStatus).findViewById<View>(R.id.retryButton).performClick())
+                }
+                scenario.await("retry restores the poster skeleton") { it.shows(R.id.resultSkeleton) }
+                retry.complete(HttpResponse(200, """{"ret":200,"data":{"list":[{"mediaKey":"film","title":"测试影片"}]}}"""))
+                scenario.await("result replaces the skeleton") { !it.shows(R.id.resultSkeleton) && it.shows(R.id.cardFrame) }
+            }
+        }
+    }
+
+    @Test fun catalogContinuesAfterAnEntirePageOfDuplicates() = withFixture {
+        val requestedPages = mutableListOf<Int>()
+        val fetcher = object : HttpFetcher {
+            override suspend fun get(url: String) = HttpResponse(200, """{"api":"https://example.test/"}""")
+            override suspend fun postJson(url: String, body: String): HttpResponse {
+                val page = org.json.JSONObject(body).getInt("page")
+                requestedPages += page
+                val rows = if (page <= 2) List(30) { """{"mediaKey":"first","title":"首部作品"}""" }
+                    else listOf("""{"mediaKey":"next","title":"下一部作品"}""")
+                return HttpResponse(200, """{"ret":200,"data":{"list":[${rows.joinToString()}]}}""")
+            }
+        }
+        val tag = com.aiyifan.app.core.data.remote.NavigationTag("19", "喜剧", 1, 1, "")
+        val channel = com.aiyifan.app.core.data.remote.NavigationChannel("3", "电影", listOf(tag))
+        val intent = NavigationResultsActivity.forChannels(instrumentation.targetContext, listOf(channel), channel.id)
+        withNavigationRepository(ChannelNavigationRepository(fetcher, RemoteConfigResolver(fetcher))) {
+            ActivityScenario.launch<NavigationResultsActivity>(intent).use { scenario ->
+                scenario.await("duplicate page offers continuation") { activity ->
+                    val button = activity.findViewById<View>(R.id.pageStatus).findViewById<TextView>(R.id.retryButton)
+                    button.isShown && button.text == activity.getString(R.string.catalog_continue_search)
+                }
+                shot("catalog-duplicate-page-continue")
+                scenario.onActivity { activity ->
+                    assertEquals(listOf(1, 2), requestedPages)
+                    assertTrue(activity.findViewById<View>(R.id.pageStatus).findViewById<View>(R.id.retryButton).performClick())
+                }
+                scenario.await("next unique result is visible") {
+                    it.findViewById<RecyclerView>(R.id.recycler)?.adapter?.itemCount == 2
+                }
+                scenario.onActivity {
+                    assertEquals(listOf(1, 2, 3), requestedPages)
+                    assertFalse(it.shows(R.id.pageStatus))
+                }
+            }
+        }
+    }
+
+    @Test fun homeAndShortDramaShowCardsBeforeReleaseDatesArrive() = withFixture { fixture ->
+        val homeDates = CompletableDeferred<Map<String, String>>()
+        val shortDramaDates = CompletableDeferred<Map<String, String>>()
+        val homeDatesStarted = CompletableDeferred<Unit>()
+        val dramaDatesStarted = CompletableDeferred<Unit>()
+        fixture.loadReleaseDates = { channelId ->
+            if (channelId == fixture.homeCategory.id) {
+                homeDatesStarted.complete(Unit)
+                homeDates.await()
+            } else {
+                assertEquals("8", channelId)
+                dramaDatesStarted.complete(Unit)
+                shortDramaDates.await()
+            }
+        }
+        fixture.homeCategories.complete(listOf(fixture.homeCategory))
+        fixture.homePage.complete(HomeVideoPage(fixture.videos(1..12), false))
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            scenario.await("home content while dates wait") {
+                homeDatesStarted.isCompleted && !it.shows(R.id.homeFeedSkeleton) && it.shows(R.id.cardFrame) &&
+                    it.findViewById<TextView>(R.id.cardTitle).text == "短剧 6"
+            }
+            homeDates.complete(mapOf("skeleton-fixture-6" to "2026-12-01"))
+            scenario.await("home date is filled") {
+                it.findViewById<TextView>(R.id.cardMeta)?.text?.startsWith("2026-12-01") == true
+            }
+            shot("home-release-date-filled")
+            scenario.onActivity { it.selectDestination(MainActivity.Destination.SHORT_DRAMA) }
+            scenario.await("short drama first page starts") { it.shows(R.id.dramaSkeleton) }
+            fixture.dramaFailure.complete(Unit)
+            scenario.await("short drama retry is available") { it.noticeIs(R.string.content_load_failed) }
+            scenario.onActivity { it.findViewById<View>(R.id.dramaNotice).findViewById<View>(R.id.retryButton).performClick() }
+            fixture.dramaRecovery.complete(Unit)
+            scenario.await("short drama content while dates wait") {
+                dramaDatesStarted.isCompleted && !it.shows(R.id.dramaSkeleton) &&
+                    it.dramaGrid().findViewById<TextView>(R.id.cardTitle)?.text == "短剧 1"
+            }
+            shortDramaDates.complete(mapOf("skeleton-fixture-1" to "2026-12-02"))
+            scenario.await("short drama date is filled") {
+                it.dramaGrid().findViewById<TextView>(R.id.cardMeta)?.text?.startsWith("2026-12-02") == true
+            }
+            shot("short-drama-release-date-filled")
         }
     }
 
@@ -745,6 +877,7 @@ class LoadingSkeletonDeviceTest {
         val category = ShortDramaCategory("fixture-category", "轻喜剧", 1, 1)
         var categoryResponse: CompletableDeferred<List<ShortDramaCategory>>? = null
         var loadShortDramaCategories: (suspend (Boolean) -> List<ShortDramaCategory>)? = null
+        var loadReleaseDates: (suspend (String) -> Map<String, String>)? = null
         val dramaFailure = CompletableDeferred<Unit>()
         val dramaRecovery = CompletableDeferred<Unit>()
         val appendStarted = CompletableDeferred<Unit>()
@@ -794,6 +927,9 @@ class LoadingSkeletonDeviceTest {
 
         override suspend fun getShortDramaCategories(refresh: Boolean) =
             loadShortDramaCategories?.invoke(refresh) ?: categoryResponse?.await() ?: listOf(category)
+
+        override suspend fun loadCardReleaseDates(channelId: String, page: Int, videos: List<VideoSummary>, size: Int) =
+            loadReleaseDates?.invoke(channelId).orEmpty()
 
         override suspend fun getShortDramaPage(page: Int, size: Int): HomeVideoPage {
             if (page == 2) {

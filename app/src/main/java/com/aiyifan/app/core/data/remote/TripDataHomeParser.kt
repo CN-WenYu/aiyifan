@@ -65,6 +65,7 @@ object TripDataHomeParser {
                         updateStatus = item.optionalRemoteText("updateStatus"),
                         duration = item.optionalRemoteText("duration"),
                         year = publishTime.takeIf { it.length >= 4 }?.substring(0, 4),
+                        releaseDate = publishTime.takeIf(String::isNotBlank),
                         area = item.optionalRemoteText("regional"),
                         actor = item.optionalRemoteText("actor"),
                         director = item.optionalRemoteText("director"),

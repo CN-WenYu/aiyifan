@@ -1,0 +1,15 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="wrap_content"
+    android:minHeight="@dimen/dp_48" android:paddingVertical="@dimen/dp_4"
+    android:orientation="vertical" android:gravity="center"
+    android:background="@drawable/bg_bottom_destination"
+    android:importantForAccessibility="noHideDescendants">
+
+    <ImageView android:id="@+id/destinationIcon" android:layout_width="@dimen/dp_20"
+        android:layout_height="@dimen/dp_20" android:importantForAccessibility="no" />
+
+    <TextView android:id="@+id/destinationLabel" android:layout_width="wrap_content"
+        android:layout_height="wrap_content" android:layout_marginTop="@dimen/dp_2"
+        android:gravity="center" android:maxLines="1" android:ellipsize="end"
+        android:textSize="@dimen/sp_11" />
+</LinearLayout>

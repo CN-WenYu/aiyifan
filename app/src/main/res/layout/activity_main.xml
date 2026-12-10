@@ -15,11 +15,13 @@
     <com.google.android.material.tabs.TabLayout
         android:id="@+id/bottomTabs"
         android:layout_width="match_parent"
-        android:layout_height="@dimen/dp_56"
-        android:background="@color/page_bg"
+        android:layout_height="@dimen/dp_64"
+        android:background="@color/surface"
         app:tabGravity="fill"
         app:tabIndicatorHeight="0dp"
         app:tabMode="fixed"
+        app:tabPaddingStart="3dp"
+        app:tabPaddingEnd="3dp"
         app:tabRippleColor="@android:color/transparent"
         app:tabSelectedTextColor="@color/accent"
         app:tabTextColor="@color/text_secondary" />

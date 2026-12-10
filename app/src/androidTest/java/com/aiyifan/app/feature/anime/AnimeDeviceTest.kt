@@ -66,7 +66,7 @@ class AnimeDeviceTest {
                 scenario.onActivity { activity ->
                     val tabs = activity.findViewById<TabLayout>(R.id.bottomTabs)
                     assertEquals(2, tabs.selectedTabPosition)
-                    assertTrue(activity.findViewById<View>(R.id.animeSearch).performClick())
+                    assertTrue(activity.findViewById<View>(R.id.animeCatalogActions).findViewById<View>(R.id.catalogSearch).performClick())
                 }
                 val search = checkNotNull(instrumentation.waitForMonitorWithTimeout(monitor, 6_000L))
                 instrumentation.runOnMainSync {
@@ -161,8 +161,8 @@ class AnimeDeviceTest {
             scenario.onActivity { activity ->
                 val list = activity.findViewById<RecyclerView>(R.id.animeExploreList)
                 val trending = list.findViewById<RecyclerView>(R.id.animeTrendingList)
-                val featured = trending.findViewHolderForAdapterPosition(0)?.itemView?.findViewById<ImageView>(R.id.animePoster)
-                val recommended = list.findViewHolderForAdapterPosition(1)?.itemView?.findViewById<ImageView>(R.id.animePoster)
+                val featured = trending.findViewHolderForAdapterPosition(0)?.itemView?.findViewById<ImageView>(R.id.cardPoster)
+                val recommended = list.findViewHolderForAdapterPosition(1)?.itemView?.findViewById<ImageView>(R.id.cardPoster)
                 loaded = featured?.drawable is BitmapDrawable && recommended?.drawable is BitmapDrawable
             }
             loaded
@@ -362,9 +362,9 @@ class AnimeDeviceTest {
             setNightMode(AppCompatDelegate.MODE_NIGHT_YES)
             ActivityScenario.launch(MainActivity::class.java).use { scenario ->
                 selectExplore(scenario)
-                verifySearchCards(scenario, R.id.animeSearch, "anime-search-linglong")
+                verifySearchCards(scenario, R.id.animeCatalogActions, "anime-search-linglong")
                 scenario.onActivity { it.findViewById<TabLayout>(R.id.bottomTabs).getTabAt(0)?.select() }
-                verifySearchCards(scenario, R.id.searchBox, "home-search-linglong")
+                verifySearchCards(scenario, R.id.homeCatalogActions, "home-search-linglong")
             }
         } finally {
             setNightMode(originalMode)
@@ -374,7 +374,7 @@ class AnimeDeviceTest {
     private fun verifySearchCards(scenario: ActivityScenario<MainActivity>, entryId: Int, screenshotName: String) {
         val monitor = instrumentation.addMonitor(SearchActivity::class.java.name, null, false)
         try {
-            scenario.onActivity { assertTrue(it.findViewById<View>(entryId).performClick()) }
+            scenario.onActivity { assertTrue(it.findViewById<View>(entryId).findViewById<View>(R.id.catalogSearch).performClick()) }
             val search = checkNotNull(instrumentation.waitForMonitorWithTimeout(monitor, 8_000L))
             try {
                 val results = search.findViewById<RecyclerView>(R.id.resultRecycler)

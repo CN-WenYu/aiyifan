@@ -12,11 +12,16 @@ import androidx.core.view.updateLayoutParams
 import androidx.core.view.updatePadding
 import com.aiyifan.app.R
 
-fun Activity.setupEdgeToEdge(statusBarOverContent: () -> Boolean = { false }) =
-    window.setupPageSystemBars(statusBarOverContent)
+fun Activity.setupEdgeToEdge(
+    navigationBackdropColor: Int? = null,
+    statusBarOverContent: () -> Boolean = { false },
+) = window.setupPageSystemBars(navigationBackdropColor, statusBarOverContent)
 
 @Suppress("DEPRECATION")
-fun Window.setupPageSystemBars(statusBarOverContent: () -> Boolean = { false }) {
+fun Window.setupPageSystemBars(
+    navigationBackdropColor: Int? = null,
+    statusBarOverContent: () -> Boolean = { false },
+) {
     val decor = decorView
     val pageColor = decor.context.getColor(R.color.page_bg)
     val useDarkIcons = usesLightSystemBarIcons(decor.resources.configuration.uiMode)
@@ -24,7 +29,7 @@ fun Window.setupPageSystemBars(statusBarOverContent: () -> Boolean = { false }) 
     val navigationColor = if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O && useDarkIcons) {
         Color.BLACK
     } else {
-        pageColor
+        navigationBackdropColor ?: pageColor
     }
     WindowCompat.setDecorFitsSystemWindows(this, false)
     statusBarColor = Color.TRANSPARENT

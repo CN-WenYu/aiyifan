@@ -224,6 +224,8 @@ internal fun matchSourceEpisode(number: String, candidates: List<SourceEpisode>)
 internal class BangumiClient(private val transport: AnimeTransport) {
     private val headers = mapOf("User-Agent" to "Aiyifan/1.0 (Android; Bangumi catalog)")
 
+    suspend fun browse(query: AnimeBrowseQuery, page: Int) = browseBangumi(query, page, ::request)
+
     suspend fun search(keyword: String): List<VideoSummary> {
         if (keyword.isBlank()) return emptyList()
         val payload = JSONObject().put("keyword", keyword)
@@ -247,6 +249,7 @@ internal class BangumiClient(private val transport: AnimeTransport) {
                             .distinct().take(3).joinToString(" / ").takeIf(String::isNotEmpty)
                     },
                     year = year(item.text("date")),
+                    releaseDate = item.text("date"),
                     score = item.optJSONObject("rating")?.text("score"),
                     director = infobox.credit("导演") ?: infobox.credit("总导演"),
                     actor = infobox.credit("主演"),

@@ -14,4 +14,8 @@
         android:background="@drawable/bg_loading_block"
         app:ratioHeight="3"
         app:ratioWidth="2" />
+    <View android:layout_width="match_parent" android:layout_height="@dimen/dp_14"
+        android:layout_marginTop="@dimen/dp_6" android:background="@drawable/bg_loading_block" />
+    <View android:layout_width="@dimen/dp_64" android:layout_height="@dimen/dp_12"
+        android:layout_marginTop="@dimen/dp_2" android:background="@drawable/bg_loading_block" />
 </LinearLayout>

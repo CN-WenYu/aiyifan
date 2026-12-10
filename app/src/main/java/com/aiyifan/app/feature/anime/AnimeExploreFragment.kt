@@ -20,6 +20,8 @@ import com.aiyifan.app.core.data.anime.isAnimeKey
 import com.aiyifan.app.core.ui.resumedImageRequests
 import com.aiyifan.app.databinding.FragmentAnimeExploreBinding
 import com.aiyifan.app.feature.search.SearchActivity
+import com.aiyifan.app.feature.history.HistoryActivity
+import com.aiyifan.app.feature.navigation.NavigationResultsActivity
 import com.aiyifan.app.feature.video.VideoPlayerActivity
 import com.bumptech.glide.RequestManager
 import kotlinx.coroutines.flow.combine
@@ -51,7 +53,13 @@ internal class AnimeExploreFragment : Fragment(R.layout.fragment_anime_explore) 
                 if (position in sections.itemCount until sections.itemCount + posters.itemCount) 1 else grid.spanCount
         }
 
-        binding.animeSearch.setOnClickListener { startActivity(SearchActivity.animeIntent(requireContext())) }
+        binding.animeCatalogActions.catalogSearch.setOnClickListener { startActivity(SearchActivity.animeIntent(requireContext())) }
+        binding.animeCatalogActions.catalogHistory.setOnClickListener {
+            startActivity(HistoryActivity.forAnime(requireContext()))
+        }
+        binding.animeNavigation.setOnClickListener {
+            startActivity(NavigationResultsActivity.forAnime(requireContext()))
+        }
         binding.animeExploreList.apply {
             layoutManager = grid
             itemAnimator = null

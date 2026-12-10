@@ -45,6 +45,7 @@ object AppGraph {
     }
 
     private val animeTransport by lazy { HttpsAnimeTransport() }
+    internal val bangumiClient by lazy { BangumiClient(animeTransport) }
     private val animeSubscription by lazy {
         val file = AtomicFile(File(applicationContext.noBackupFilesDir, "anime-subscription.json"))
         AnimeSubscription(
@@ -88,7 +89,7 @@ object AppGraph {
         )
     }
     internal val animeCatalog by lazy {
-        AnimeCatalog(BangumiClient(animeTransport), xifanSource, online = animeSources)
+        AnimeCatalog(bangumiClient, xifanSource, online = animeSources)
     }
 
     internal val animeExplore by lazy { AnimeExploreRepository(HttpsAnimeTransport()) }

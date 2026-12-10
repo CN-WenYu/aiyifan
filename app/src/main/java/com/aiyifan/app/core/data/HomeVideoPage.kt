@@ -6,3 +6,6 @@ data class HomeVideoPage(
     val videos: List<VideoSummary>,
     val hasMore: Boolean,
 )
+
+internal fun VideoSummary.withReleaseDate(dates: Map<String, String>): VideoSummary =
+    dates[mediaKey]?.takeIf { releaseDate.isNullOrBlank() }?.let { copy(releaseDate = it) } ?: this

@@ -45,6 +45,14 @@ interface CatalogRepository {
         size: Int = 30,
     ): HomeVideoPage
 
+    /** Optional metadata for a page already delivered to the caller. */
+    suspend fun loadCardReleaseDates(
+        channelId: String,
+        page: Int,
+        videos: List<VideoSummary>,
+        size: Int = 30,
+    ): Map<String, String> = emptyMap()
+
     suspend fun refreshHome()
 
     suspend fun getHotVideos(refresh: Boolean = false): List<VideoSummary>

@@ -3,9 +3,13 @@ package com.aiyifan.app.feature.search
 import android.content.Context
 import org.json.JSONArray
 
-internal class SearchHistory(context: Context, anime: Boolean) {
+internal class SearchHistory(context: Context, anime: Boolean, shortDrama: Boolean = false) {
     private val preferences = context.getSharedPreferences(
-        if (anime) "anime_search_history" else "search_history",
+        when {
+            anime -> "anime_search_history"
+            shortDrama -> "short_drama_search_history"
+            else -> "search_history"
+        },
         Context.MODE_PRIVATE,
     )
 

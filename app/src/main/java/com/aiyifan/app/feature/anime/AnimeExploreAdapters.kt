@@ -17,7 +17,8 @@ import com.aiyifan.app.core.data.anime.AnimeExploreSubject
 import com.aiyifan.app.core.model.WatchHistory
 import com.aiyifan.app.databinding.ItemAnimeExploreHeaderBinding
 import com.aiyifan.app.databinding.ViewContentStatusBinding
-import com.aiyifan.app.databinding.ItemAnimePosterBinding
+import com.aiyifan.app.databinding.ItemHomeVideoBinding
+import com.aiyifan.app.core.ui.bindPosterCaption
 import com.aiyifan.app.databinding.ItemContinueCardBinding
 import com.aiyifan.app.feature.history.WatchProgressPresentation
 import com.aiyifan.app.core.ui.clipToRoundedOutline
@@ -29,12 +30,12 @@ internal class AnimePosterAdapter(
     private val horizontal: Boolean = false,
     private val onOpen: (String) -> Unit,
 ) : ListAdapter<AnimeExploreSubject, AnimePosterAdapter.Holder>(byKey(AnimeExploreSubject::mediaKey) { old, new -> old == new }) {
-    class Holder(val binding: ItemAnimePosterBinding) : RecyclerView.ViewHolder(binding.root)
+    class Holder(val binding: ItemHomeVideoBinding) : RecyclerView.ViewHolder(binding.root)
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): Holder {
-        val binding = ItemAnimePosterBinding.inflate(LayoutInflater.from(parent.context), parent, false)
+        val binding = ItemHomeVideoBinding.inflate(LayoutInflater.from(parent.context), parent, false)
         // 圆角海报靠代码裁剪：XML 的 android:clipToOutline 在 minSdk 24 上不生效
-        binding.animePoster.clipToRoundedOutline()
+        binding.cardPoster.clipToRoundedOutline()
         if (horizontal) binding.root.layoutParams.width =
             parent.resources.getDimensionPixelSize(R.dimen.anime_trending_poster_width)
         return Holder(binding)
@@ -43,16 +44,14 @@ internal class AnimePosterAdapter(
     override fun onBindViewHolder(holder: Holder, position: Int) {
         val subject = getItem(position)
         with(holder.binding) {
-            animePosterTitle.text = subject.title
-            animePosterMeta.text = subject.metadata
-            animePosterMeta.isVisible = !subject.metadata.isNullOrBlank()
-            animePoster.loadAnimePoster(subject.coverUrl, images)
+            bindPosterCaption(subject.title, subject.releaseDate, subject.genre, subject.score, subject.metadata)
+            cardPoster.loadAnimePoster(subject.coverUrl, images)
             root.setOnClickListener { onOpen(subject.mediaKey) }
         }
     }
 
     override fun onViewRecycled(holder: Holder) {
-        images.clear(holder.binding.animePoster)
+        images.clear(holder.binding.cardPoster)
         super.onViewRecycled(holder)
     }
 }

@@ -25,7 +25,6 @@ internal class AnimeRecommendationSkeletonAdapter : RecyclerView.Adapter<AnimeRe
             configureColumns(R.dimen.anime_grid_poster_min_width, minColumns = 1, maxColumns = 8)
             showSkeletonGrid(
                 R.layout.item_anime_poster_skeleton,
-                cardMargin = R.dimen.dp_4,
                 extraRowHeight = resources.getDimensionPixelSize(R.dimen.dp_32),
             )
         }

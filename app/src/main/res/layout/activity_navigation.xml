@@ -27,6 +27,7 @@
             android:layout_height="wrap_content"
             android:layout_weight="1"
             android:gravity="center"
+            android:id="@+id/navigationTitle"
             android:text="@string/navigation_title"
             android:textColor="@color/text_primary"
             android:textSize="@dimen/sp_17" />

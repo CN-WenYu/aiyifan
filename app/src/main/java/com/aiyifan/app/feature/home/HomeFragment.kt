@@ -11,7 +11,6 @@ import android.util.Log
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
-import android.widget.TextView
 import android.widget.Toast
 import androidx.annotation.VisibleForTesting
 import androidx.core.view.children
@@ -24,19 +23,24 @@ import androidx.recyclerview.widget.RecyclerView
 import androidx.core.view.isVisible
 import com.aiyifan.app.R
 import com.aiyifan.app.core.data.AppGraph
+import com.aiyifan.app.core.data.HomeVideoPage
+import com.aiyifan.app.core.data.withReleaseDate
 import com.aiyifan.app.core.model.Category
 import com.aiyifan.app.core.model.VideoSummary
-import com.aiyifan.app.core.ui.ChipAppearanceResolver
+import com.aiyifan.app.core.ui.catalogChip
 import com.aiyifan.app.core.ui.hasValidatedInternet
 import com.aiyifan.app.core.ui.resumedImageRequests
 import com.aiyifan.app.databinding.FragmentHomeBinding
 import com.aiyifan.app.feature.history.HistoryActivity
 import com.aiyifan.app.feature.navigation.NavigationActivity
+import com.aiyifan.app.feature.navigation.NavigationResultsActivity
 import com.aiyifan.app.feature.search.SearchActivity
 import com.aiyifan.app.feature.video.VideoPlayerActivity
 import com.bumptech.glide.RequestManager
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelChildren
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 
 class HomeFragment : Fragment() {
@@ -63,6 +67,7 @@ class HomeFragment : Fragment() {
     private var navigationJob: Job? = null
     private var navigationRefreshPending = false
     private var pageJob: Job? = null
+    private lateinit var releaseDateJobs: Job
     private var connectivityCallback: ConnectivityManager.NetworkCallback? = null
     private val mainHandler = Handler(Looper.getMainLooper())
     private var networkAvailable: Boolean? = null
@@ -78,6 +83,7 @@ class HomeFragment : Fragment() {
     }
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
+        releaseDateJobs = Job(viewLifecycleOwner.lifecycleScope.coroutineContext[Job])
         images = resumedImageRequests()
         bannerAdapter = HomeBannerAdapter(images) { video ->
             startActivity(VideoPlayerActivity.intent(requireContext(), video.mediaKey))
@@ -128,10 +134,12 @@ class HomeFragment : Fragment() {
                 }
             }
         })
-        binding.searchBox.setOnClickListener { startActivity(Intent(requireContext(), SearchActivity::class.java)) }
-        binding.historyButton.setOnClickListener { startActivity(Intent(requireContext(), HistoryActivity::class.java)) }
+        binding.homeCatalogActions.catalogSearch.setOnClickListener { startActivity(Intent(requireContext(), SearchActivity::class.java)) }
+        binding.homeCatalogActions.catalogHistory.setOnClickListener { startActivity(Intent(requireContext(), HistoryActivity::class.java)) }
         binding.navigationButton.setOnClickListener {
-            startActivity(NavigationActivity.fromHome(requireContext()))
+            val channels = AppGraph.channelNavigationRepository.cachedChannels()
+            startActivity(if (channels.isEmpty()) NavigationActivity.fromHome(requireContext())
+                else NavigationResultsActivity.forChannels(requireContext(), channels, selectedCategory?.id))
         }
         binding.homeRefresh.setOnRefreshListener { loadHome(forceRefresh = true) }
         // 顶部栏可随列表滚出屏幕：只有列表真正到顶时才允许下拉刷新，
@@ -189,6 +197,7 @@ class HomeFragment : Fragment() {
     private fun showOffline() {
         networkAvailable = false
         cancelRequests()
+        releaseDateJobs.cancelChildren()
         showStatus(HomeStatus.OFFLINE)
         refreshContinueWatching()
     }
@@ -230,6 +239,7 @@ class HomeFragment : Fragment() {
         networkAvailable = true
         homeJob?.cancel()
         pageJob?.cancel()
+        releaseDateJobs.cancelChildren()
         snapshotJob?.cancel()
         val requestVersion = ++homeRequestVersion
         isInitialPageLoading = true
@@ -346,22 +356,11 @@ class HomeFragment : Fragment() {
     private fun renderCategories(categories: List<Category>) {
         binding.categoryContainer.removeAllViews()
         categories.forEach { category ->
-            val appearance = ChipAppearanceResolver.forSelection(category.id == selectedCategory?.id)
-            val tab = TextView(requireContext()).apply {
-                text = category.name
-                textSize = 14f
+            val tab = requireContext().catalogChip(category.name) {
+                if (selectCategory(category)) binding.categoryScroll.smoothCenterChild(it)
+            }.apply {
                 tag = category.id
-                setTextColor(resources.getColor(appearance.textColorRes, null))
-                setBackgroundResource(appearance.backgroundRes)
-                val params = ViewGroup.MarginLayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT,
-                )
-                params.setMargins(4)
-                layoutParams = params
-                setOnClickListener {
-                    if (selectCategory(category)) binding.categoryScroll.smoothCenterChild(it)
-                }
+                isSelected = category.id == selectedCategory?.id
             }
             binding.categoryContainer.addView(tab)
         }
@@ -375,13 +374,12 @@ class HomeFragment : Fragment() {
         }
         homeJob?.cancel()
         pageJob?.cancel()
+        releaseDateJobs.cancelChildren()
         val requestVersion = ++homeRequestVersion
         selectedCategory = category
         isInitialPageLoading = true
         binding.categoryContainer.children.forEach { tab ->
-            val appearance = ChipAppearanceResolver.forSelection(tab.tag == category.id)
-            tab.setBackgroundResource(appearance.backgroundRes)
-            (tab as TextView).setTextColor(resources.getColor(appearance.textColorRes, null))
+            tab.isSelected = tab.tag == category.id
         }
         pagination.clear()
         binding.homeRefresh.isRefreshing = false
@@ -413,11 +411,30 @@ class HomeFragment : Fragment() {
             submitFeed(pagination.reset(response))
             // 空结果不写快照：一次抖动不该让下次启动展示空首页。
             if (response.videos.isNotEmpty()) {
-                repository.rememberHomeFeedSnapshot(
-                    repository.getCategories(),
-                    category.id,
-                    response,
-                )
+                val categories = repository.getCategories()
+                repository.rememberHomeFeedSnapshot(categories, category.id, response)
+                loadReleaseDates(category, 1, response, requestVersion, categories)
+            }
+        }
+    }
+
+    private fun loadReleaseDates(
+        category: Category,
+        page: Int,
+        response: HomeVideoPage,
+        requestVersion: Long,
+        snapshotCategories: List<Category>? = null,
+    ) {
+        if (category.type != 1 || !isCurrentRequest(requestVersion)) return
+        viewLifecycleOwner.lifecycleScope.launch(releaseDateJobs) {
+            val dates = repository.loadCardReleaseDates(category.id, page, response.videos)
+            ensureActive()
+            if (dates.isEmpty()) return@launch
+            pagination.updateReleaseDates(dates)
+            adapter.updateReleaseDates(dates)
+            if (snapshotCategories != null) {
+                val updated = response.copy(videos = response.videos.map { it.withReleaseDate(dates) })
+                repository.rememberHomeFeedSnapshot(snapshotCategories, category.id, updated)
             }
         }
     }
@@ -434,9 +451,10 @@ class HomeFragment : Fragment() {
             if (selectedCategory != null && selectedCategory?.id != snapshot.categoryId) return@launch
             // 必须按快照自己记录的分类复原：否则会把「上次浏览的分类」内容
             // 显示在默认分类标签下，标签与内容对不上。
-            val category = snapshot.categories.firstOrNull { it.id == snapshot.categoryId } ?: return@launch
+            val categories = snapshot.categories.filterNot { it.type == 0 }
+            val category = categories.firstOrNull { it.id == snapshot.categoryId } ?: return@launch
             selectedCategory = category
-            renderCategories(snapshot.categories)
+            renderCategories(categories)
             submitFeed(pagination.reset(snapshot.page.copy(hasMore = false)))
         }
     }
@@ -449,6 +467,7 @@ class HomeFragment : Fragment() {
                 val response = repository.getHomeVideoPage(category, page)
                 if (isCurrentRequest(requestVersion) && selectedCategory?.id == categoryId) {
                     submitFeed(pagination.append(page, response))
+                    loadReleaseDates(category, page, response, requestVersion)
                 }
             } catch (exception: Throwable) {
                 if (exception is CancellationException) throw exception

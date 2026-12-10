@@ -20,27 +20,29 @@
             android:background="@drawable/bg_page"
             app:elevation="0dp">
 
-            <TextView android:layout_width="match_parent" android:layout_height="@dimen/dp_56"
-                android:gravity="center_vertical" android:paddingStart="@dimen/dp_16"
-                android:paddingEnd="@dimen/dp_16" android:text="@string/tab_short_drama"
-                android:textColor="@color/text_primary" android:textSize="@dimen/sp_20" android:textStyle="bold"
-                app:layout_scrollFlags="scroll|enterAlways|snap" />
-
-            <com.aiyifan.app.core.ui.FadingHorizontalScrollView android:id="@+id/dramaCategoryScroll" android:layout_width="match_parent"
-                android:layout_height="wrap_content" android:scrollbars="none"
+            <LinearLayout style="@style/Widget.Aiyifan.PageTopBar.Catalog"
                 app:layout_scrollFlags="scroll|enterAlways|snap">
-                <FrameLayout android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:paddingStart="@dimen/dp_12" android:paddingEnd="@dimen/dp_12"
-                    android:paddingBottom="@dimen/dp_10" android:paddingTop="@dimen/dp_6">
-                    <LinearLayout android:id="@+id/dramaCategoryContainer" android:layout_width="wrap_content"
-                        android:layout_height="wrap_content" android:orientation="horizontal" />
+                <TextView style="@style/Widget.Aiyifan.PageTitle" android:text="@string/tab_short_drama" />
+                <include android:id="@+id/dramaCatalogActions" layout="@layout/catalog_toolbar_actions" />
+            </LinearLayout>
 
-                    <include android:id="@+id/dramaCategorySkeleton" layout="@layout/view_category_skeleton"
-                        android:layout_width="wrap_content" android:layout_height="match_parent"
-                        android:layout_marginStart="@dimen/dp_4" />
-                </FrameLayout>
-            </com.aiyifan.app.core.ui.FadingHorizontalScrollView>
+            <LinearLayout android:layout_width="match_parent" android:layout_height="@dimen/dp_48"
+                app:layout_scrollFlags="scroll|enterAlways|snap">
+                <com.aiyifan.app.core.ui.FadingHorizontalScrollView android:id="@+id/dramaCategoryScroll"
+                    android:layout_width="0dp" android:layout_weight="1"
+                    android:layout_height="match_parent" android:overScrollMode="never" android:scrollbars="none">
+                    <FrameLayout android:layout_width="wrap_content" android:layout_height="match_parent"
+                        android:paddingStart="@dimen/page_content_inset" android:paddingEnd="@dimen/page_content_inset">
+                        <LinearLayout android:id="@+id/dramaCategoryContainer" android:layout_width="wrap_content"
+                            android:layout_height="match_parent" android:gravity="center_vertical" android:orientation="horizontal" />
+
+                        <include android:id="@+id/dramaCategorySkeleton" layout="@layout/view_category_skeleton"
+                            android:layout_width="wrap_content" android:layout_height="match_parent" />
+                    </FrameLayout>
+                </com.aiyifan.app.core.ui.FadingHorizontalScrollView>
+                <ImageButton android:id="@+id/dramaNavigation" style="@style/Widget.Aiyifan.CatalogIcon"
+                    android:contentDescription="@string/catalog_short_drama" android:src="@drawable/ic_grid" />
+            </LinearLayout>
         </com.google.android.material.appbar.AppBarLayout>
 
         <androidx.swiperefreshlayout.widget.SwipeRefreshLayout
@@ -50,7 +52,9 @@
             <FrameLayout android:layout_width="match_parent" android:layout_height="match_parent">
                 <com.aiyifan.app.core.ui.PosterGridView android:id="@+id/dramaRecycler"
                     android:layout_width="match_parent" android:layout_height="match_parent"
-                    android:clipToPadding="false" android:padding="@dimen/dp_10" />
+                    android:clipToPadding="false" android:paddingStart="@dimen/poster_grid_inset"
+                    android:paddingEnd="@dimen/poster_grid_inset" android:paddingTop="@dimen/dp_10"
+                    android:paddingBottom="@dimen/dp_16" />
 
                 <com.aiyifan.app.core.ui.SkeletonLayout android:id="@+id/dramaSkeleton"
                     android:layout_width="match_parent" android:layout_height="match_parent"
@@ -59,7 +63,9 @@
                     android:contentDescription="@string/short_drama_loading">
                     <com.aiyifan.app.core.ui.PosterGridView android:id="@+id/dramaSkeletonGrid"
                         android:layout_width="match_parent" android:layout_height="match_parent"
-                        android:clipToPadding="false" android:padding="@dimen/dp_10"
+                        android:clipToPadding="false" android:paddingStart="@dimen/poster_grid_inset"
+                        android:paddingEnd="@dimen/poster_grid_inset" android:paddingTop="@dimen/dp_10"
+                        android:paddingBottom="@dimen/dp_16"
                         android:importantForAccessibility="noHideDescendants" />
                 </com.aiyifan.app.core.ui.SkeletonLayout>
 

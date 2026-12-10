@@ -1,6 +1,7 @@
 package com.aiyifan.app.feature.home
 
 import com.aiyifan.app.core.data.HomeVideoPage
+import com.aiyifan.app.core.data.withReleaseDate
 import com.aiyifan.app.core.model.VideoSummary
 
 class HomeFeedPagination {
@@ -51,6 +52,10 @@ class HomeFeedPagination {
 
     fun cancelPending() {
         loadingPage = null
+    }
+
+    internal fun updateReleaseDates(dates: Map<String, String>) {
+        shownItems = shownItems.map { it.withReleaseDate(dates) }
     }
 
     fun reset(selected: List<VideoSummary>): List<VideoSummary> =
