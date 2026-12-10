@@ -155,3 +155,8 @@ rtk proxy bash gradlew :app:connectedDebugAndroidTest \
 ```
 
 核对首次播放前可保存跳过设置、零跳过时仍显示时间轴及左右标签、从弹窗重选当前集时回到视口中央。按[界面工作流](../conventions/ui-workflow.md)保留截图。
+
+## 2026-12-09 听视频返回画面（#59）
+
+- `OfflineDownloadDeviceTest#offlineListeningSkipsMissingDownloadAndReturnsToTheCurrentEpisode` 在离线听视频页跳过未下载的一集，定位后立即返回。修复前详情页恢复时播放器视图没有绑定播放实例。修复后确认详情页回到前台，保留当前下载剧集、4 秒进度和暂停状态，并重新绑定视频画面。
+- API 35 手机模拟器通过上述离线用例及 `PlayerExperienceDeviceTest#listenVideoContinuesWithAudioOnlyAndReturnsToVideo`。离线用例使用回环服务器，运行时临时停用模拟器 HTTP 代理，测试结束后恢复原设置。

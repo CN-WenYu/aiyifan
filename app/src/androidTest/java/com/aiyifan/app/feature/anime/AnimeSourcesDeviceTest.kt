@@ -31,12 +31,15 @@ import com.aiyifan.app.core.data.anime.AnimeCatalog
 import com.aiyifan.app.core.data.anime.XIFAN_SOURCE_ID
 import com.aiyifan.app.core.data.anime.AnimeHttpException
 import com.aiyifan.app.core.data.anime.AnimeOnlineSources
+import com.aiyifan.app.core.data.anime.AnimeSourceProviders
 import com.aiyifan.app.core.data.anime.AnimeSubscription
 import com.aiyifan.app.core.data.anime.AnimeTransport
 import com.aiyifan.app.core.data.anime.BANGUMI_SOURCE_ID
 import com.aiyifan.app.core.data.anime.BangumiClient
 import com.aiyifan.app.core.data.anime.WebAnimeSource
 import com.aiyifan.app.core.data.anime.WebAnimeStreamExtractor
+import com.aiyifan.app.core.data.anime.WebSelectorAnimeSourceProvider
+import com.aiyifan.app.core.data.anime.XifanAnimeSourceProvider
 import com.aiyifan.app.core.data.anime.XifanSource
 import com.aiyifan.app.core.model.Episode
 import com.aiyifan.app.core.startup.AppMode
@@ -266,10 +269,14 @@ class AnimeSourcesDeviceTest {
     }
 
     private fun withSearchCatalog(transport: AnimeTransport, subscriptionJson: String?, test: () -> Unit) {
-        val subscription = AnimeSubscription(transport, { subscriptionJson }, {})
         val xifan = XifanSource(transport, { "fixture-key" }, requestIntervalMs = 0)
+        val providers = AnimeSourceProviders(listOf(
+            WebSelectorAnimeSourceProvider(WebAnimeSource(WebAnimeStreamExtractor(context))),
+            XifanAnimeSourceProvider(xifan),
+        ))
+        val subscription = AnimeSubscription(transport, { subscriptionJson }, {}, { providers })
         val sources = AnimeOnlineSources(
-            subscription, xifan, WebAnimeSource(WebAnimeStreamExtractor(context)),
+            subscription, { providers },
             context.getSharedPreferences("anime_search_fallback_fixture", Context.MODE_PRIVATE),
         )
         val catalog = AnimeCatalog(BangumiClient(transport), xifan, online = sources)

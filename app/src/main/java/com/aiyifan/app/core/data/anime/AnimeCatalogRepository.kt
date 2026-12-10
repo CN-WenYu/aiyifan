@@ -41,9 +41,6 @@ internal class AnimeCatalogRepository(
             throw DownloadPreparationException(error, DownloadFailure.NO_SOURCE)
         }
 
-    override fun getComments(mediaKey: String) =
-        if (mediaKey.isAnimeKey()) emptyList() else remote.getComments(mediaKey)
-
     override suspend fun checkFavoriteUpdates(mediaKey: String, force: Boolean) {
         if (!mediaKey.isAnimeKey()) {
             remote.checkFavoriteUpdates(mediaKey, force)

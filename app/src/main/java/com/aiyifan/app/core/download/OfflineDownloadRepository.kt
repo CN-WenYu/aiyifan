@@ -66,6 +66,9 @@ class OfflineDownloadRepository(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private fun mutation(id: String) = runtime.mutations.getOrPut(id) { Mutex() }
     private val refreshLock = Mutex()
+    // 必须早于 init 块声明：init 里的 refresh() 会经 Main.immediate 同步执行，
+    // 若此字段在 init 之后初始化，构造期就会对 null 解引用。
+    private val refreshCoalescer = RefreshCoalescer()
     private val initialized = CompletableDeferred<Unit>()
     private val mutableTasks = MutableStateFlow<List<DownloadTask>>(emptyList())
     val tasks: StateFlow<List<DownloadTask>> = mutableTasks.asStateFlow()
@@ -273,7 +276,33 @@ class OfflineDownloadRepository(
         .setCacheWriteDataSinkFactory(null)
 
     fun refresh() {
-        scope.launch { refreshNow() }
+        scope.launch { refreshCoalesced() }
+    }
+
+    /**
+     * 合并同一时段内的多次刷新请求。
+     *
+     * 批量入队时每一集都会触发一次 refresh；不合并就是 N 次全量索引扫描。
+     * 合并不改变可见性：正在跑的那次结束时会立刻补跑被合并的那次，
+     * 不会把状态推迟到定时窗口。
+     */
+    private suspend fun refreshCoalesced() {
+        if (!refreshCoalescer.begin()) return
+        // 异常必须在这里显式处理：早期写成 try/finally + return，
+        // 会让 running 标志在异常路径上永久为 true，此后所有刷新都被丢弃。
+        while (true) {
+            try {
+                refreshNow()
+            } catch (error: Exception) {
+                if (error is kotlinx.coroutines.CancellationException) {
+                    refreshCoalescer.finish()
+                    throw error
+                }
+                // 单次刷新失败不应让整条列表停止更新：记录后继续下一次。
+                android.util.Log.w("OfflineDownloads", "Could not refresh download list", error)
+            }
+            if (!refreshCoalescer.finish()) return
+        }
     }
 
     /** Called from a visible screen, where Android permits starting the foreground service. */

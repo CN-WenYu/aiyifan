@@ -60,7 +60,6 @@ import com.aiyifan.app.core.data.anime.isAnimeKey
 import com.aiyifan.app.feature.download.DownloadSelectionDialog
 import com.aiyifan.app.core.model.Episode
 import com.aiyifan.app.core.model.VideoDetail
-import com.aiyifan.app.core.ui.CommentAdapter
 import com.aiyifan.app.core.ui.EpisodeAdapter
 import com.aiyifan.app.core.ui.FullscreenLockState
 import com.aiyifan.app.core.ui.OptionsSheetToggle
@@ -100,6 +99,7 @@ class VideoPlayerActivity : AppCompatActivity() {
     private var playbackJob: Job? = null
     private var automaticAdvanceJob: Job? = null
     private var detailJob: Job? = null
+    private var prefetchJob: Job? = null
     private enum class DetailState { Loading, Content, Failed, MissingAnimeConfig }
     private var detailState = DetailState.Loading
     private var preferredAnimeSite: String? = null
@@ -336,15 +336,7 @@ class VideoPlayerActivity : AppCompatActivity() {
             stopService(FloatingPlayerService.intent(this))
         }
         val mediaKey = intent.getStringExtra(EXTRA_MEDIA_KEY).orEmpty()
-        val returnedId = intent.getStringExtra(ListenVideoActivity.EXTRA_LISTENING_ID)
-        if (returnedId != null && playbackController.requestedMediaKey == mediaKey &&
-            intent.getLongExtra(STATE_LISTENING_SELECTION, -1L) == playbackController.selectionToken
-        ) {
-            playbackController.activeSession?.offlineDownloadId?.let { intent.putExtra(EXTRA_DOWNLOAD_ID, it) }
-            playbackController.endListening(returnedId)
-        }
-        intent.removeExtra(ListenVideoActivity.EXTRA_LISTENING_ID)
-        intent.removeExtra(STATE_LISTENING_SELECTION)
+        restoreListeningPlayback()
         val needsLoad = playbackController.requestedMediaKey != mediaKey ||
             playbackController.requestedOfflineDownloadId != offlineDownloadId ||
             detailState == DetailState.Loading && playbackController.activeSession == null && !playbackController.isLoading
@@ -397,6 +389,28 @@ class VideoPlayerActivity : AppCompatActivity() {
             restoreMiniPlayerOnStart = false
             showInAppMiniPlayer()
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // A quick return can resume this Activity before it has stopped.
+        if (::binding.isInitialized && restoreListeningPlayback()) {
+            syncFromActivePlaybackSession()
+            attachPlayerToCurrentSurface()
+        }
+    }
+
+    private fun restoreListeningPlayback(): Boolean {
+        val returnedId = intent.getStringExtra(ListenVideoActivity.EXTRA_LISTENING_ID) ?: return false
+        val selection = intent.getLongExtra(STATE_LISTENING_SELECTION, -1L)
+        intent.removeExtra(ListenVideoActivity.EXTRA_LISTENING_ID)
+        intent.removeExtra(STATE_LISTENING_SELECTION)
+        if (playbackController.requestedMediaKey != intent.getStringExtra(EXTRA_MEDIA_KEY) ||
+            selection != playbackController.selectionToken
+        ) return false
+        playbackController.activeSession?.offlineDownloadId?.let { intent.putExtra(EXTRA_DOWNLOAD_ID, it) }
+        playbackController.endListening(returnedId)
+        return true
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -504,8 +518,6 @@ class VideoPlayerActivity : AppCompatActivity() {
             applyDetailContentWidth()
         }
         applyDetailContentWidth()
-
-        binding.commentRecycler.layoutManager = LinearLayoutManager(this)
     }
 
     private fun centerEpisodeRail() {
@@ -549,6 +561,7 @@ class VideoPlayerActivity : AppCompatActivity() {
         }
         detailJob?.cancel()
         detail = null
+        if (playbackTraceOn()) playbackTraceStart("detail")
         renderDetailState(DetailState.Loading)
         renderAnimePlaybackRetry()
         detailJob = lifecycleScope.launch {
@@ -564,6 +577,7 @@ class VideoPlayerActivity : AppCompatActivity() {
                 renderDetailState(state)
                 return@launch
             }
+            if (playbackTraceOn()) playbackTraceMark("detailLoaded")
             val history = try {
                 AppGraph.catalogRepository.latestHistory(setOf(mediaKey))[mediaKey]
             } catch (error: CancellationException) {
@@ -574,6 +588,7 @@ class VideoPlayerActivity : AppCompatActivity() {
             }
             ensureActive()
             if (!ownsPlaybackSelection()) return@launch
+            if (playbackTraceOn()) playbackTraceMark("historyLoaded")
             detail = loadedDetail
             AppGraph.downloadRepository.rememberFilm(loadedDetail)
             renderDetail(loadedDetail)
@@ -586,8 +601,42 @@ class VideoPlayerActivity : AppCompatActivity() {
             } else null
             if (target != null) {
                 loadEpisodePlayback(loadedDetail, target.episode, resumePositionMs = target.positionMs, startPlaying = autoPlay)
+                // 详情已渲染，用户接下来最可能点的就是这一集：提前把地址取好。
+                // 地址复用窗口只有 60 秒且强刷会绕过它，因此不会拿到过期直链；
+                // 预取与真正的点集会合并成同一个请求。
+                if (target.episode.mediaUrl.isNullOrBlank()) {
+                    prefetchEpisodes(loadedDetail, listOf(target.episode))
+                }
             } else if (mediaKey.isAnimeKey() && binding.playerView.player == null) {
                 binding.playerView.showController()
+            }
+        }
+    }
+
+    /**
+     * 提前解析播放地址，缩短用户点集到首帧的等待。
+     *
+     * 只在详情渲染后触发，且受当前选择守卫约束：预取结果回来时若用户已切走，
+     * 直接丢弃。番剧链路不走这里——它每次解析都会打上游站点，预取可能触发限流。
+     */
+    private fun prefetchEpisodes(detail: VideoDetail, episodes: List<Episode>) {
+        if (detail.mediaKey.isAnimeKey() || detail.episodes.isEmpty()) return
+        prefetchJob?.cancel()
+        prefetchJob = lifecycleScope.launch {
+            for (episode in episodes) {
+                ensureActive()
+                try {
+                    val resolved = AppGraph.catalogRepository.resolvePlayback(detail, episode)
+                    if (!ownsPlaybackSelection() || this@VideoPlayerActivity.detail?.mediaKey != detail.mediaKey) {
+                        return@launch
+                    }
+                    if (resolved.mediaUrl.isNullOrBlank()) return@launch
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (_: Exception) {
+                    // 预取失败不影响正常路径：用户点集时会重新解析。
+                    return@launch
+                }
             }
         }
     }
@@ -627,14 +676,6 @@ class VideoPlayerActivity : AppCompatActivity() {
 
         val anime = detail.mediaKey.isAnimeKey()
 
-        val commentAdapter = CommentAdapter()
-        binding.commentRecycler.adapter = commentAdapter
-        // 上游目前不返回评论，标题和列表都为空。空标题既没有信息也不好看，按实际内容隐藏。
-        val comments = if (playbackController.isOffline) emptyList() else AppGraph.catalogRepository.getComments(detail.mediaKey)
-        val showComments = !playbackController.isOffline && !anime && comments.isNotEmpty()
-        binding.commentRecycler.isVisible = showComments
-        binding.commentTitle.isVisible = showComments
-        commentAdapter.submitList(comments)
         binding.downloadButton.isVisible = !playbackController.isOffline
         binding.favoriteButton.isVisible = !playbackController.isOffline
         renderDetailState(DetailState.Content)
@@ -1601,6 +1642,7 @@ class VideoPlayerActivity : AppCompatActivity() {
         playbackJob?.cancel()
         automaticAdvanceJob?.cancel()
         detailJob?.cancel()
+        prefetchJob?.cancel()
         sourceSheet?.dismiss()
         seriesSkipSheet?.dismiss()
         resetFullscreenLock()

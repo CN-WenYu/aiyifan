@@ -53,16 +53,6 @@ data class PlaybackLanguage(
     val name: String,
 )
 
-data class Comment(
-    val id: Long,
-    val content: String,
-    val userName: String,
-    val avatarUrl: String? = null,
-    val postTime: String,
-    val likeCount: Int = 0,
-    val liked: Boolean = false,
-    val replies: List<Comment> = emptyList(),
-)
 
 data class VideoDetail(
     val mediaKey: String,

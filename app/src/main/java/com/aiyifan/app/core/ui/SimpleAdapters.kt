@@ -6,10 +6,8 @@ import android.view.ViewGroup
 import androidx.core.view.isVisible
 import androidx.recyclerview.widget.RecyclerView
 import com.aiyifan.app.R
-import com.aiyifan.app.core.model.Comment
 import com.aiyifan.app.core.model.Episode
 import com.aiyifan.app.core.model.EpisodeTitles
-import com.aiyifan.app.databinding.ItemCommentBinding
 import com.aiyifan.app.databinding.ItemEpisodeCardBinding
 
 /**
@@ -187,35 +185,5 @@ class EpisodeAdapter(
         }
 
         private const val PLACEHOLDER_ORDINAL = "—"
-    }
-}
-
-class CommentAdapter : RecyclerView.Adapter<CommentAdapter.CommentViewHolder>() {
-    private val items = mutableListOf<Comment>()
-
-    fun submitList(comments: List<Comment>) {
-        items.clear()
-        items.addAll(comments)
-        notifyDataSetChanged()
-    }
-
-    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): CommentViewHolder {
-        val binding = ItemCommentBinding.inflate(LayoutInflater.from(parent.context), parent, false)
-        return CommentViewHolder(binding)
-    }
-
-    override fun onBindViewHolder(holder: CommentViewHolder, position: Int) {
-        holder.bind(items[position])
-    }
-
-    override fun getItemCount(): Int = items.size
-
-    class CommentViewHolder(
-        private val binding: ItemCommentBinding,
-    ) : RecyclerView.ViewHolder(binding.root) {
-        fun bind(comment: Comment) {
-            binding.user.text = "${comment.userName} · ${comment.postTime}"
-            binding.content.text = "${comment.content}  赞 ${comment.likeCount}"
-        }
     }
 }

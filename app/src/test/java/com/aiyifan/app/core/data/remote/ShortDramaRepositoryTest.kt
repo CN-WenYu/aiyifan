@@ -76,6 +76,7 @@ class ShortDramaRepositoryTest {
     @Test fun `detail episode identity and type drive playback with available quality`() = runBlocking {
         var playbackUrl = ""
         var playable = true
+        var now = 0L
         val fetcher = object : HttpFetcher {
             override suspend fun get(url: String): HttpResponse = when {
                 url.contains("VideoDetails") -> HttpResponse(200, """{"ret":200,"data":{"detailInfo":{
@@ -91,7 +92,7 @@ class ShortDramaRepositoryTest {
                 else -> HttpResponse(200, """{"api":"https://catalog.example"}""")
             }
         }
-        val repo = RemoteCatalogRepository(configResolver = RemoteConfigResolver(fetcher), fetcher = fetcher)
+        val repo = RemoteCatalogRepository(configResolver = RemoteConfigResolver(fetcher), fetcher = fetcher, clock = { now })
         val detail = repo.getVideoDetail("drama")
         val episode = detail.episodes.single()
         val result = repo.resolvePlayback(detail, episode)
@@ -101,6 +102,8 @@ class ShortDramaRepositoryTest {
         assertEquals("episode", result.episodeKey)
         assertNotNull(result.mediaUrl)
         playable = false
+        assertEquals(result, repo.resolvePlayback(detail, episode))
+        now += 60_000L
         assertNull(repo.resolvePlayback(detail, episode).mediaUrl)
     }
 }

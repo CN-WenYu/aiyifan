@@ -95,3 +95,8 @@ adb shell am instrument -w -e class com.aiyifan.app.core.ui.LoadingSkeletonDevic
 - 在热门请求待完成时打开飞行模式，等待默认网络失去互联网验证，再让请求失败。检查断网文案、图标和重试按钮。恢复网络后点击重试可显示列表。在线的受控请求失败仍显示「加载失败」，同组用例还覆盖短剧分类为空、无缓存导航、搜索和追番的加载与重试。
 - Debug 应用与测试包构建、Android Lint 和 49 项相关单测通过。单测使用本机 Robolectric 依赖缓存。
 - Android 15 手机（1080×2400 / 420 dpi）和平板（1600×2560 / 320 dpi）分别通过浅色、深色每组 8 项设备用例，共 32 次。截图和日志见 `artifacts/content-recovery-review/`，总览从左到右是热门断网、热门服务失败、短剧分类恢复和首页打开分类导航。静态差异检查通过。
+
+## 2026-12-09 首页快照刷新失败（#5、#11）
+
+- `LoadingSkeletonDeviceTest#homeKeepsVisibleSnapshotWhenFirstNetworkPageFails` 先显示上次首页快照，再让第一页请求失败。确认仍显示影片卡片，下拉可重新请求。
+- 在 API 35 模拟器以手机（1080×2400 / 420 dpi）和平板（1600×2560 / 320 dpi）规格复验浅色和深色，四次均通过。截图位于 `artifacts/loading-skeleton/home-snapshot-refresh-failure/`。

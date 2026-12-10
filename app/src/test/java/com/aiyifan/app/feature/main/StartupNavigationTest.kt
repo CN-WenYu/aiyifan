@@ -60,7 +60,6 @@ class StartupNavigationTest {
             com.aiyifan.app.feature.history.HistoryActivity::class.java,
             com.aiyifan.app.feature.collection.CollectionActivity::class.java,
             com.aiyifan.app.feature.download.DownloadsActivity::class.java,
-            com.aiyifan.app.feature.localmedia.LocalVideoPlayerActivity::class.java,
         )
         StartupSession.mode = null
         for (type in activities) {

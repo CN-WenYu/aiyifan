@@ -26,6 +26,7 @@ import com.aiyifan.app.R
 import com.aiyifan.app.core.data.AppGraph
 import com.aiyifan.app.core.data.CatalogRepository
 import com.aiyifan.app.core.data.FakeCatalogRepository
+import com.aiyifan.app.core.data.HomeFeedSnapshot
 import com.aiyifan.app.core.data.HomeVideoPage
 import com.aiyifan.app.core.data.remote.ChannelNavigationRepository
 import com.aiyifan.app.core.data.remote.HttpFetcher
@@ -58,6 +59,25 @@ import java.io.IOException
 class LoadingSkeletonDeviceTest {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val context = ApplicationProvider.getApplicationContext<Context>()
+
+    @Test fun homeKeepsVisibleSnapshotWhenFirstNetworkPageFails() = withFixture { fixture ->
+        val snapshotPage = HomeVideoPage(fixture.videos(1..12), true)
+        fixture.homeSnapshot = HomeFeedSnapshot(listOf(fixture.homeCategory), fixture.homeCategory.id, snapshotPage)
+        fixture.homeCategories.complete(listOf(fixture.homeCategory))
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            scenario.await("snapshot is visible before the network response") { it.shows(R.id.cardFrame) }
+            fixture.homePage.completeExceptionally(IOException("fixture"))
+            instrumentation.waitForIdleSync()
+            scenario.onActivity {
+                assertTrue(it.shows(R.id.cardFrame))
+                assertFalse(it.shows(R.id.statusIcon))
+            }
+            shot("home-snapshot-after-refresh-failure")
+            pullToRefresh(scenario, R.id.homeRefresh)
+            scenario.await("snapshot still allows retry") { fixture.homeRefreshStarted.isCompleted }
+            fixture.homeRefresh.complete(snapshotPage)
+        }
+    }
 
     @Test fun homeNavigationOpensFromCacheAfterCategoryRetry() = withFixture { fixture ->
         val firstResponse = CompletableDeferred<HttpResponse>()
@@ -703,6 +723,7 @@ class LoadingSkeletonDeviceTest {
     private class Fixture : CatalogRepository by FakeCatalogRepository() {
         val homeCategory = Category("home-fixture", "电影", 1, 1)
         val secondHomeCategory = Category("second-home-fixture", "电视剧", 1, 2)
+        var homeSnapshot: HomeFeedSnapshot? = null
         val homeCategories = CompletableDeferred<List<Category>>()
         var homeCategoryRecovery: CompletableDeferred<List<Category>>? = null
         var history: List<WatchHistory> = emptyList()
@@ -742,6 +763,8 @@ class LoadingSkeletonDeviceTest {
         }
 
         override suspend fun getHistory() = history
+
+        override suspend fun peekHomeFeedSnapshot() = homeSnapshot
 
         override suspend fun getHomeVideoPage(category: Category, page: Int, size: Int) =
             (if (category == homeCategory) homePage else secondHomePage).await()

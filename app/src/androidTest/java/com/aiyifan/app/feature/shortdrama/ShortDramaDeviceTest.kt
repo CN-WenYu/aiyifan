@@ -45,7 +45,7 @@ class ShortDramaDeviceTest {
                 activity.supportFragmentManager.executePendingTransactions()
                 val rows = activity.findViewById<android.view.ViewGroup>(R.id.contentGroup)
                 assertFalse((0 until rows.childCount).any {
-                    rows.getChildAt(it).contentDescription == activity.getString(R.string.local_media_title)
+                    rows.getChildAt(it).contentDescription == "本地媒体"
                 })
             }
             screenshot("mine-without-local-entry")

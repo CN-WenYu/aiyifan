@@ -150,6 +150,12 @@ class OfflineDownloadDeviceTest {
                     controller.seekTo(4_000L)
                     checkNotNull(page()).onBackPressedDispatcher.onBackPressed()
                 }
+                await {
+                    withContext(Dispatchers.Main) {
+                        ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED)
+                            .any { it is VideoPlayerActivity }
+                    }
+                }
                 scenario.onActivity {
                     assertEquals("listen-three", controller.activeSession?.episode?.episodeKey)
                     assertEquals(ids.last(), controller.requestedOfflineDownloadId)

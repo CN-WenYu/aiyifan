@@ -140,12 +140,20 @@ class AnimeSearchFallbackTest {
 
         init {
             val context = RuntimeEnvironment.getApplication()
-            val subscription = AnimeSubscription(transport, { saved }, { saved = it })
             val xifan = XifanSource(transport, { "fixture-key" }, requestIntervalMs = 0)
+            // 提供者集合需要在订阅解析前就可用（订阅按 factoryId 决定是否接管），
+            // 而提供者又持有 xifan/web 实现；这里用可变引用打破环。
+            lateinit var providers: AnimeSourceProviders
+            val subscription = AnimeSubscription(transport, { saved }, { saved = it }, { providers })
+            providers = AnimeSourceProviders(
+                listOf(
+                    WebSelectorAnimeSourceProvider(WebAnimeSource(WebAnimeStreamExtractor(context))),
+                    XifanAnimeSourceProvider(xifan),
+                ),
+            )
             val online = AnimeOnlineSources(
                 subscription,
-                xifan,
-                WebAnimeSource(WebAnimeStreamExtractor(context)),
+                { providers },
                 context.getSharedPreferences("fallback", Context.MODE_PRIVATE),
             )
             catalog = AnimeCatalog(BangumiClient(transport), xifan, online = online)

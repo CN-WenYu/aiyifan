@@ -1,7 +1,6 @@
 package com.aiyifan.app.core.data
 
 import com.aiyifan.app.core.model.Category
-import com.aiyifan.app.core.model.Comment
 import com.aiyifan.app.core.model.Episode
 import com.aiyifan.app.core.model.FavoriteVideo
 import com.aiyifan.app.core.model.PlaybackLanguage
@@ -185,12 +184,6 @@ class FakeCatalogRepository(
         resolvePlaybackFailure?.let { throw it }
         return episode
     }
-
-    override fun getComments(mediaKey: String): List<Comment> =
-        listOf(
-            Comment(1, "这个开场节奏很像原版视频站的浏览体验。", "清风", postTime = "刚刚", likeCount = 12),
-            Comment(2, "先把主链路跑通很重要，收藏和历史也顺手了。", "南星", postTime = "10 分钟前", likeCount = 8),
-        )
 
     override fun saveHistory(detail: VideoDetail, episode: Episode, progressMs: Long, durationMs: Long) {
         history[detail.mediaKey] = WatchHistory(
