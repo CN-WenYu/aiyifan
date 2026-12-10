@@ -109,21 +109,10 @@
     <dimen name="episode_rail_negative_margin">-16dp</dimen>
     <!-- 选集轨卡片间距：写在卡片自身，而不是 RecyclerView 的 itemDecoration。 -->
     <dimen name="episode_card_gap">8dp</dimen>
-    <!-- 跳过时间弹窗的时间轴：轨道 10dp 高、5dp 圆角（预览 .track），下方标签小一号 -->
-    <dimen name="series_skip_track_height">10dp</dimen>
-    <dimen name="series_skip_track_radius">5dp</dimen>
-    <!-- 时间轴区块与上方说明的间距（预览 .timeline margin-top: 16px） -->
-    <!-- 时间轴与下方设置项之间的分组间距（预览 .timeline margin-bottom: 22px） -->
-    <!-- 单条设置项的上下内边距（预览 .set-row padding: 18px 0），让读数与操作各自成行 -->
-    <!--
-      跳过时间弹窗的手动调整按钮：无描边、无背景，热区必须靠 padding 撑住。
-      视觉位置用与 padding 等值的负 margin 拉回，否则文字会比正文和输入框右缩一个 padding。
-      两个值必须同步改（见 docs/design/patterns/button-alignment.md）。
-    -->
-    <!-- 跳过时间输入框：预览里 44dp 高、1dp outline 描边、9dp 圆角，单位后缀贴右内缘 -->
+    <dimen name="series_skip_track_height">8dp</dimen>
+    <dimen name="series_skip_track_radius">4dp</dimen>
     <dimen name="series_skip_field_height">48dp</dimen>
     <dimen name="series_skip_field_radius">9dp</dimen>
-    <dimen name="series_skip_field_unit_inset">4dp</dimen>
     <!-- 单列选集行：行高不随内容塌陷，集号列固定宽度保证纵向对齐 -->
     <dimen name="episode_row_min_height">48dp</dimen>
     <dimen name="episode_row_number_width">32dp</dimen>

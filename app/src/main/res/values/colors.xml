@@ -12,6 +12,8 @@
     <color name="white">#FFFFFF</color>
     <color name="outline">#D6D9DE</color>
     <color name="field_bg">#F0F2F5</color>
+    <color name="series_skip_track">#BBC4D0</color>
+    <color name="series_skip_panel_text">#626A78</color>
     <color name="chip_bg">#EEF0F4</color>
     <color name="chip_selected">#FFE6D6</color>
     <!-- 当前集卡片底：品牌橙 11% 压在 chip 上，与未选卡拉开但不喧宾夺主 -->

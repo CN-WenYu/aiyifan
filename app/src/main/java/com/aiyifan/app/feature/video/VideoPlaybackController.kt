@@ -73,6 +73,7 @@ interface PlaybackEngine {
     val hasRenderedFirstFrame: Boolean get() = false
     val isAudioPlaying: Boolean get() = false
     val isBuffering: Boolean get() = false
+    val supportsSeeking: Boolean get() = true
 
     fun setOfflineMedia(downloadId: String) { error("Offline playback is unavailable") }
 
@@ -230,6 +231,7 @@ class VideoPlaybackController internal constructor(
     private var automaticAdvanceAtEnd = false
     private var requestVersion = 0L
     private var lastSaveAt = 0L
+    private var seekPreview: SeekPreview? = null
     private var lastPlayWhenReady = engine.playWhenReady
     private val stateListeners = linkedSetOf<() -> Unit>()
     private var screenObserver: ScreenOffPlaybackObserver? = null
@@ -322,6 +324,7 @@ class VideoPlaybackController internal constructor(
         val sourceChanged = requestedOfflineDownloadId != offlineDownloadId
         sleepTimer.onSelection(mediaKey, null)
         saveHistory()
+        seekPreview = null
         requestVersion++
         animeRecoveryJob?.cancel()
         animeRecoveryJob = null
@@ -374,6 +377,9 @@ class VideoPlaybackController internal constructor(
     val canSeek: Boolean
         get() = isPrepared && !isLoading && engine.isReady && durationMs > 0L
 
+    internal val supportsSeeking: Boolean
+        get() = !released && engine.supportsSeeking
+
     internal val seekPreviewSource: SeekPreviewSource?
         get() = (engine as? Media3PlaybackEngine)?.seekPreviewSource
 
@@ -416,6 +422,7 @@ class VideoPlaybackController internal constructor(
         consumeSleepExpiry()
         sleepTimer.onSelection(detail.mediaKey, episode.episodeKey)
         saveHistory()
+        seekPreview = null
         requestVersion++
         isLoading = false
         pendingEpisode = null
@@ -509,9 +516,43 @@ class VideoPlaybackController internal constructor(
 
     fun seekTo(positionMs: Long) {
         if (isPrepared) {
+            seekPreview = null
             pendingInitialIntro = false
             engine.seekTo(positionMs.coerceAtLeast(0L))
             saveHistory()
+        }
+    }
+
+    internal fun beginSeekPreview(): SeekPreview? {
+        if (!canSeek || !supportsSeeking || hasPlaybackError || seekPreview?.isActive == true) return null
+        return SeekPreview(currentPositionMs, requestVersion).also {
+            seekPreview = it
+            if (playWhenReady) pause()
+        }
+    }
+
+    internal inner class SeekPreview(private val startPositionMs: Long, private val version: Long) {
+        var settledPositionMs: Long? = null
+            private set
+        val isActive: Boolean get() = settledPositionMs == null
+
+        private fun canMove(): Boolean = seekPreview === this && isActive && version == requestVersion &&
+            isPrepared && supportsSeeking && !isLoading && !hasPlaybackError && durationMs > 0L
+
+        fun moveTo(positionMs: Long) {
+            if (!canMove()) return
+            pendingInitialIntro = false
+            val target = positionMs.coerceIn(0L, durationMs - 1L)
+            if (target != currentPositionMs) engine.seekTo(target)
+        }
+
+        fun finish(positionMs: Long?) {
+            if (seekPreview !== this || !isActive) return
+            val canCommit = positionMs != null && canMove()
+            moveTo(positionMs ?: startPositionMs)
+            if (seekPreview !== this) return
+            settledPositionMs = currentPositionMs
+            if (canCommit) persistHistory()
         }
     }
 
@@ -987,6 +1028,7 @@ class VideoPlaybackController internal constructor(
         episode: Episode, position: Long, shouldPlay: Boolean, savedDurationMs: Long,
     ): Boolean {
         val startup = CompletableDeferred<Boolean>()
+        seekPreview = null
         animeStartup = startup
         testingAnimeMedia = true
         try {
@@ -1105,9 +1147,20 @@ class VideoPlaybackController internal constructor(
     fun addPositionListener(listener: (Long) -> Unit): () -> Unit = engine.addPositionListener(listener)
 
     fun saveHistory() {
+        val preview = seekPreview
+        if (preview != null) {
+            // Player callbacks also save while paused and after a seek settles.
+            if (preview.isActive || (!playWhenReady && preview.settledPositionMs == currentPositionMs)) return
+            seekPreview = null
+        }
+        if (!engine.isReady && engine.currentPosition <= 0L) return
+        persistHistory()
+    }
+
+    private fun persistHistory() {
         val detail = activeDetail ?: return
         val episode = activeEpisode ?: return
-        if (released || replacingMedia || testingAnimeMedia || (!engine.isReady && engine.currentPosition <= 0L)) return
+        if (released || replacingMedia || testingAnimeMedia) return
 
         repository.saveHistory(
             detail = detail,
@@ -1122,6 +1175,7 @@ class VideoPlaybackController internal constructor(
         if (released) return
 
         saveHistory()
+        seekPreview = null
         released = true
         sleepTimer.clear()
         removeTimerTicker?.invoke()
@@ -1304,6 +1358,8 @@ internal class Media3PlaybackEngine(
             .filterIsInstance<HttpDataSource.InvalidResponseCodeException>()
             .firstOrNull()?.responseCode
     override val isBuffering: Boolean get() = player.playbackState == Player.STATE_BUFFERING
+    override val supportsSeeking: Boolean
+        get() = player.isCommandAvailable(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM)
 
     override fun addSeekListener(listener: () -> Unit): () -> Unit {
         seekListeners += listener

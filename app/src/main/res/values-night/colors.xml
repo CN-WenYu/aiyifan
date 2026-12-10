@@ -11,6 +11,8 @@
     <color name="white">#FFFFFF</color>
     <color name="outline">#2B323D</color>
     <color name="field_bg">#1D222A</color>
+    <color name="series_skip_track">#525C69</color>
+    <color name="series_skip_panel_text">@color/text_secondary</color>
     <color name="chip_bg">#15181D</color>
     <color name="chip_selected">#3A2418</color>
     <color name="episode_card_current_bg">#2A1A10</color>

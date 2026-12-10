@@ -4,6 +4,21 @@
 
 以下汇总 2026-12-05 至 12-07 的验收。设备产物路径指向执行验收时的本地工作区。播放控件复验使用仓库中的 [PlayerExperienceDeviceTest](../../app/src/androidTest/java/com/aiyifan/app/feature/video/PlayerExperienceDeviceTest.kt) 和项目的[设备测试流程](../android-development.md#构建与验证)。
 
+## 本剧跳过时间
+
+- 2026-12-10 使用 API 35 模拟器 PocketTools（1080×2400 / 420 dpi）和 TabletTest（1600×2560 / 320 dpi）。手机深色、平板浅色各通过 5 项设备用例。手机浅色、平板深色以 1.5 倍字号各通过 1 项横竖屏拖动定位用例。
+- 播放 20 秒测试片，从竖屏和全屏的播放器菜单打开「设置本剧跳过时间」。开始播放后读数从 `00:02` 更新至 `00:03`。拖至约 40% 后连续移动至约 60%，确认松手前播放器已先后进入 7–9 秒和 11–13 秒区间。松手后保持暂停，标记值取播放器位置，并核对截图中的帧时间与弹窗读数。
+- 复验首播前隐藏标记卡、同一弹窗在进度可用时显示、横竖屏跳过时长分行、提示的位置、手动校验、保存、关闭放弃和恢复默认。窄抽屉用例通过模拟可用状态切换确认卡片隐藏和恢复时保留手动草稿。媒体通过本地测试片播放，线上片源缓冲未单独测量。
+- 截图和设备日志位于 `artifacts/detail-page/series-skip-timeline/{emulator-5554,emulator-5556}/{light,dark}/`。主要证据为 `series-skip-scrub-portrait.png`、`series-skip-scrub-fullscreen.png`、`series-skip-before-playback.png` 和 `series-skip-manual-fullscreen.png`。复验使用 `PlayerExperienceDeviceTest` 的 `seriesSkipTimelineTracksPlaybackAndSeeksTheVideoBeforeRelease`、`animeSkipSettingsCanBeSavedBeforeFirstPlayback`、`seriesSkipSettingsPersistAndWarningFollowsThePlayer`、`seriesSkipMarkersSaveFromBothPlayerSizesWithoutKeyboard` 和 `narrowDrawerKeepsTimeFieldsAndNumberedEpisodesReadable`。
+- 静态检查通过 `git diff --check`。Debug 应用、设备测试 APK 和 Android Lint 通过，`SeriesSkipMarkersTest` 与 `AutoSkipPolicyTest` 共 15 项本地单测通过。
+
+### 跳过时间审查复验（#66）
+
+- API 35 手机（1080×2400 / 420 dpi）和平板（1600×2560 / 320 dpi）在浅色和深色各通过 3 项设备用例。竖屏和全屏从 2 秒开始播放，核对弹窗读数随实际进度更新，再拖至约 40% 和 60%，确认松手前视频画面已定位。松手后保持暂停，标记写入对应时长。
+- `narrowDrawerKeepsTimeFieldsAndNumberedEpisodesReadable` 注入有进度但不支持定位的状态，核对滑块只读且标记可用。按钮绘制后将样本从 2.000 秒推进至 2.600 秒，确认点击时填入按钮显示的 2 秒。真实在线不可定位片源待实测。
+- Debug 应用 APK、设备测试 APK、Android Lint 和 `git diff --check` 通过。`VideoPlaybackControllerTest`、`SeriesSkipMarkersTest`、`AutoSkipPolicyTest` 共 86 项本地单测通过，覆盖拖动中不写入历史、松手后只写入最终位置（含零点）及取消后恢复起点。
+- 截图和日志位于 `artifacts/detail-page/series-skip-review/{emulator-5554,emulator-5556}/{light,dark}/`。通过 `PlayerExperienceDeviceTest` 的 `seriesSkipTimelineTracksPlaybackAndSeeksTheVideoBeforeRelease`、`seriesSkipMarkersSaveFromBothPlayerSizesWithoutKeyboard` 和 `narrowDrawerKeepsTimeFieldsAndNumberedEpisodesReadable` 复验，传入 `playerTestTheme=light` 或 `dark`。
+
 ## 追番 HLS 中插广告（#62）
 
 - Pixel 6（Android 16，API 36）复验《FX战士久留美》第 1 集海星「播放Ⅰ」和「播放Ⅱ」、第 2 集「播放Ⅰ」及《学生会也有洞！》第 2 集「播放Ⅰ」。四个样本在已知广告点续播后落到正片接点，拖动到接点前能继续播放并越过接点。第 1 集「播放Ⅰ」净时长为 23 分 15 秒。「播放Ⅱ」只移除了 08:16.663 到 08:33.129 的广告。

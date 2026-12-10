@@ -583,6 +583,10 @@ class PlayerExperienceDeviceTest {
                 await { preferences.isEnabled() }
                 screenshot("review-anime-settings-before-play.png")
                 assertTrue(waitForText("设置本剧跳过时间").performAction(AccessibilityNodeInfo.ACTION_CLICK))
+                waitForNode("saveButton")
+                scenario.onActivity { assertFalse(seriesSkipSheet(it).findViewById<View>(R.id.markCard).isShown) }
+                screenshot("series-skip-before-playback.png")
+                assertTrue(waitForNode("manualToggle").performAction(AccessibilityNodeInfo.ACTION_CLICK))
                 waitForNode("introSeconds")
                 scenario.onActivity { activity ->
                     assertNull(activity.findViewById<androidx.media3.ui.PlayerView>(R.id.playerView).player)
@@ -936,6 +940,8 @@ class PlayerExperienceDeviceTest {
             }
             preferences.setEnabled(false)
             preferences.setSeriesTimes(mediaKey, SeriesSkipTimes())
+            mainValue { controller.seekTo(2_000L) }
+            await { controller.canSeek && controller.currentPositionMs == 2_000L }
             showPlayerSettings(scenario)
             val autoSkip = waitForNode("optionSwitch")
             assertFalse(autoSkip.isChecked)
@@ -944,15 +950,16 @@ class PlayerExperienceDeviceTest {
             assertTrue(waitForNode("optionSwitch").isChecked)
             screenshot("series-skip-gear.png")
             assertTrue(waitForText("设置本剧跳过时间").performAction(AccessibilityNodeInfo.ACTION_CLICK))
-            waitForNode("introSeconds")
+            waitForNode("markIntroButton")
             scenario.onActivity { activity ->
                 val sheet = seriesSkipSheet(activity)
                 assertTrue(sheet.findViewById<View>(R.id.skipTimeline).isShown)
-                assertEquals("片头 00:00", sheet.findViewById<TextView>(R.id.trackIntroLabel).text.toString())
-                assertEquals("片尾 00:00", sheet.findViewById<TextView>(R.id.trackOutroLabel).text.toString())
+                assertEquals("片头 默认", sheet.findViewById<TextView>(R.id.trackIntroLabel).text.toString())
+                assertEquals("片尾 默认", sheet.findViewById<TextView>(R.id.trackOutroLabel).text.toString())
             }
             screenshot("review-zero-skip-timeline.png")
             screenshot("series-skip-sheet.png")
+            assertTrue(waitForNode("manualToggle").performAction(AccessibilityNodeInfo.ACTION_CLICK))
             scenario.onActivity { activity ->
                 val sheet = seriesSkipSheet(activity)
                 sheet.findViewById<android.widget.EditText>(R.id.introMinutes).setText("")
@@ -1014,24 +1021,38 @@ class PlayerExperienceDeviceTest {
         fun openFromGear() {
             showPlayerSettings(scenario)
             assertTrue(waitForText("设置本剧跳过时间").performAction(AccessibilityNodeInfo.ACTION_CLICK))
-            waitForNode("markIntroButton")
+            waitForNode("saveButton")
         }
-        fun assertFieldsVisibleAndKeyboardHidden() {
+        fun assertTimelineAndKeyboardHidden(positionMs: Long) {
             scenario.onActivity { activity ->
                 val sheet = seriesSkipSheet(activity)
-                assertTrue(sheet.findViewById<View>(R.id.introMinutes).isShown)
-                assertTrue(sheet.findViewById<View>(R.id.outroSeconds).isShown)
-                for ((fieldId, markId) in listOf(
-                    R.id.introSeconds to R.id.markIntroButton,
-                    R.id.outroSeconds to R.id.markOutroButton,
+                assertFalse(sheet.findViewById<View>(R.id.manualFields).isShown)
+                val track = sheet.findViewById<View>(R.id.skipTimeline)
+                assertTrue(track.isShown && sheet.findViewById<View>(R.id.playbackTimeBar).isShown)
+                val expectedTime = "${SeriesSkipLabels.duration(positionMs / 1_000L)} / " +
+                    SeriesSkipLabels.duration(controller.durationMs / 1_000L)
+                assertEquals(expectedTime, sheet.findViewById<TextView>(R.id.playbackTime).text.toString())
+                val intro = sheet.findViewById<View>(R.id.markIntroButton)
+                val outro = sheet.findViewById<View>(R.id.markOutroButton)
+                assertEquals(intro.top, outro.top)
+                assertTrue(kotlin.math.abs(intro.width - outro.width) <= 1)
+                for ((titleId, durationId) in listOf(
+                    R.id.markIntroTitle to R.id.markIntroDuration,
+                    R.id.markOutroTitle to R.id.markOutroDuration,
                 )) {
-                    val field = sheet.findViewById<View>(fieldId)
-                    val mark = sheet.findViewById<View>(markId)
-                    val fieldPosition = IntArray(2).also(field::getLocationOnScreen)
-                    val markPosition = IntArray(2).also(mark::getLocationOnScreen)
-                    assertTrue(markPosition[0] >= fieldPosition[0] + field.width)
-                    assertTrue(kotlin.math.abs(markPosition[1] + mark.height / 2 - fieldPosition[1] - field.height / 2) <= 2)
+                    val title = sheet.findViewById<View>(titleId)
+                    val duration = sheet.findViewById<TextView>(durationId)
+                    val bounds = Rect()
+                    assertTrue(title.bottom <= duration.top && duration.text.startsWith("跳过"))
+                    assertTrue(duration.getGlobalVisibleRect(bounds) && bounds.height() == duration.height)
                 }
+                val card = sheet.findViewById<View>(R.id.markCard)
+                val hint = sheet.findViewById<View>(R.id.applyHint)
+                val manual = sheet.findViewById<View>(R.id.manualToggle)
+                assertTrue(card.bottom <= hint.top && hint.bottom <= manual.top)
+                val visible = Rect()
+                val save = sheet.findViewById<View>(R.id.saveButton)
+                assertTrue(save.getGlobalVisibleRect(visible) && visible.height() == save.height)
                 val insets = androidx.core.view.ViewCompat.getRootWindowInsets(sheet.window!!.decorView)
                 assertNotNull(insets)
                 assertFalse(insets!!.isVisible(androidx.core.view.WindowInsetsCompat.Type.ime()))
@@ -1048,18 +1069,19 @@ class PlayerExperienceDeviceTest {
             openFromGear()
             assertFalse(waitForNode("markIntroButton").isEnabled)
             assertFalse(waitForNode("markOutroButton").isEnabled)
-            scenario.onActivity { seriesSkipSheet(it).cancel() }
-
+            waitForNode("manualToggle")
             mainValue { controller.seekTo(2_000L) }
             await { controller.canSeek && controller.currentPositionMs == 2_000L }
-            openFromGear()
             val introButton = waitForNode("markIntroButton")
             assertTrue("The ready player should allow marking the intro", introButton.isEnabled)
+            assertTrue(introButton.contentDescription.toString().contains("跳过 00:02"))
             assertTrue(introButton.performAction(AccessibilityNodeInfo.ACTION_CLICK))
-            assertEquals("02", waitForNode("introSeconds").text.toString())
-            assertFieldsVisibleAndKeyboardHidden()
-            assertEquals(SeriesSkipTimes(), preferences.getSeriesTimes(mediaKey))
+            waitForText("片头 跳过 00:02")
+            assertTimelineAndKeyboardHidden(2_000L)
             screenshot("series-skip-markers-portrait.png")
+            assertTrue(waitForNode("manualToggle").performAction(AccessibilityNodeInfo.ACTION_CLICK))
+            assertEquals("02", waitForNode("introSeconds").text.toString())
+            assertEquals(SeriesSkipTimes(), preferences.getSeriesTimes(mediaKey))
             assertTrue(waitForNode("saveButton").performAction(AccessibilityNodeInfo.ACTION_CLICK))
             await { preferences.getSeriesTimes(mediaKey) == SeriesSkipTimes(2L, 0L) }
 
@@ -1069,21 +1091,29 @@ class PlayerExperienceDeviceTest {
             }
             await { controller.canSeek && controller.durationMs - controller.currentPositionMs == 3_000L }
             openFromGear()
+            assertTrue(waitForNode("markOutroButton").contentDescription.toString().contains("跳过 00:03"))
             assertTrue(waitForNode("markOutroButton").performAction(AccessibilityNodeInfo.ACTION_CLICK))
-            assertEquals("03", waitForNode("outroSeconds").text.toString())
-            assertFieldsVisibleAndKeyboardHidden()
+            waitForText("片尾 跳过 00:03")
+            assertTimelineAndKeyboardHidden(mainValue { controller.durationMs - 3_000L })
             screenshot("series-skip-markers-fullscreen.png")
-            scenario.onActivity { seriesSkipSheet(it).cancel() }
+            assertTrue(waitForNode("manualToggle").performAction(AccessibilityNodeInfo.ACTION_CLICK))
+            assertEquals("03", waitForNode("outroSeconds").text.toString())
+            screenshot("series-skip-manual-fullscreen.png")
+            assertTrue(waitForNode("closeButton").performAction(AccessibilityNodeInfo.ACTION_CLICK))
             assertEquals(SeriesSkipTimes(2L, 0L), preferences.getSeriesTimes(mediaKey))
 
             openFromGear()
-            assertTrue(waitForNode("outroSeconds").isShowingHintText)
+            waitForText("片尾 默认")
             assertTrue(waitForNode("markOutroButton").performAction(AccessibilityNodeInfo.ACTION_CLICK))
+            assertTrue(waitForNode("manualToggle").performAction(AccessibilityNodeInfo.ACTION_CLICK))
             assertEquals("03", waitForNode("outroSeconds").text.toString())
             assertTrue(waitForNode("saveButton").performAction(AccessibilityNodeInfo.ACTION_CLICK))
             await { preferences.getSeriesTimes(mediaKey) == SeriesSkipTimes(2L, 3L) }
             openFromGear()
             assertTrue(waitForNode("resetButton").performAction(AccessibilityNodeInfo.ACTION_CLICK))
+            waitForText("片头 默认")
+            waitForText("片尾 默认")
+            assertTrue(waitForNode("manualToggle").performAction(AccessibilityNodeInfo.ACTION_CLICK))
             assertTrue(waitForNode("introSeconds").isShowingHintText)
             assertTrue(waitForNode("outroSeconds").isShowingHintText)
             assertEquals(SeriesSkipTimes(2L, 3L), preferences.getSeriesTimes(mediaKey))
@@ -1422,17 +1452,109 @@ class PlayerExperienceDeviceTest {
     }
 
     @Test
+    fun seriesSkipTimelineTracksPlaybackAndSeeksTheVideoBeforeRelease() = withPlayback { scenario, controller ->
+        val originalFlags = automation.serviceInfo.flags
+        try {
+            automation.serviceInfo = automation.serviceInfo.apply {
+                flags = flags or AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS or
+                    AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
+            }
+            repeat(2) { pass ->
+                scenario.onActivity { activity ->
+                    if (pass == 1) activity.findViewById<View>(R.id.fullScreenButton).performClick()
+                    controller.pause()
+                    controller.seekTo(2_000L)
+                }
+                await { controller.canSeek && controller.currentPositionMs == 2_000L }
+                showPlayerSettings(scenario)
+                assertTrue(waitForText("设置本剧跳过时间").performAction(AccessibilityNodeInfo.ACTION_CLICK))
+                waitForNode("playbackTimeBar")
+                lateinit var playbackTime: TextView
+                scenario.onActivity { activity ->
+                    playbackTime = seriesSkipSheet(activity).findViewById(R.id.playbackTime)
+                    assertEquals("00:02 / 00:20", playbackTime.text.toString())
+                }
+                mainValue { controller.togglePlayPause() }
+                await {
+                    val elapsed = controller.currentPositionMs / 1_000L
+                    playbackTime.isShown && elapsed in 3L..8L &&
+                        playbackTime.text.toString() == "${SeriesSkipLabels.duration(elapsed)} / 00:20"
+                }
+                val down = SystemClock.uptimeMillis()
+                scenario.onActivity { activity ->
+                    dispatchScrubEvent(seriesSkipSheet(activity).findViewById(R.id.playbackTimeBar),
+                        down, MotionEvent.ACTION_DOWN, .4f)
+                }
+                await { !controller.playWhenReady && controller.currentPositionMs in 7_000L..9_000L }
+                SystemClock.sleep(170L)
+                scenario.onActivity { activity ->
+                    dispatchScrubEvent(seriesSkipSheet(activity).findViewById(R.id.playbackTimeBar),
+                        down, MotionEvent.ACTION_MOVE, .6f)
+                }
+                await { controller.currentPositionMs in 11_000L..13_000L }
+                scenario.onActivity { activity ->
+                    dispatchScrubEvent(seriesSkipSheet(activity).findViewById(R.id.playbackTimeBar),
+                        down, MotionEvent.ACTION_UP, .6f)
+                }
+                await { controller.canSeek && controller.currentPositionMs in 11_000L..13_000L }
+                val marked = mainValue { SeriesSkipMarkers.fromPlayback(controller.currentPositionMs, controller.durationMs).introSeconds!! }
+                assertTrue(waitForNode("markIntroButton").performAction(AccessibilityNodeInfo.ACTION_CLICK))
+                waitForText("片头 跳过 ${SeriesSkipLabels.duration(marked)}")
+                screenshot(if (pass == 0) "series-skip-scrub-portrait.png" else "series-skip-scrub-fullscreen.png")
+                assertTrue(waitForNode("closeButton").performAction(AccessibilityNodeInfo.ACTION_CLICK))
+                await { node("saveButton") == null }
+            }
+        } finally {
+            automation.serviceInfo = automation.serviceInfo.apply { flags = originalFlags }
+        }
+    }
+
+    @Test
     @androidx.test.filters.SdkSuppress(minSdkVersion = 30)
-    fun narrowDrawerKeepsTimeFieldsAndNumberedEpisodesReadable() = withPlayback { scenario, _ ->
+    fun narrowDrawerKeepsTimeFieldsAndNumberedEpisodesReadable() = withPlayback { scenario, controller ->
         lateinit var drawer: PlayerSidePanel
+        lateinit var refreshPlayback: () -> Unit
+        var playback: SeriesAutoSkipSheet.Playback? = SeriesAutoSkipSheet.Playback(null, 20_000L, 2_000L)
         scenario.onActivity { activity ->
             val density = activity.resources.displayMetrics.density
             drawer = PlayerSidePanel(activity, (500 * density).toInt(), wide = true)
-            SeriesAutoSkipSheet.show(activity, SeriesSkipTimes(59_999, 599), SeriesSkipMarkers(2, 12),
-                episode = null, durationMs = 20_000, sidePanel = drawer, onSave = {})
+            SeriesAutoSkipSheet.show(activity, SeriesSkipTimes(59_999, 599),
+                playback = { playback },
+                observePlayback = { refresh -> refreshPlayback = refresh; {} },
+                beginSeekPreview = controller::beginSeekPreview,
+                sidePanel = drawer, onSave = {})
+            drawer.findViewById<View>(R.id.manualToggle).performClick()
         }
         await { drawer.findViewById<View>(R.id.introSeconds).width > 0 }
         scenario.onActivity {
+            val card = drawer.findViewById<View>(R.id.markCard)
+            val manual = drawer.findViewById<View>(R.id.manualFields)
+            val introMinutes = drawer.findViewById<android.widget.EditText>(R.id.introMinutes)
+            assertTrue(card.isShown)
+            val timeBar = drawer.findViewById<View>(R.id.playbackTimeBar)
+            assertFalse(timeBar.isEnabled)
+            val markIntro = drawer.findViewById<View>(R.id.markIntroButton)
+            val markOutro = drawer.findViewById<View>(R.id.markOutroButton)
+            assertTrue(markIntro.isEnabled && markOutro.isEnabled)
+            assertTrue(markIntro.contentDescription.toString().contains("00:02"))
+            assertTrue(markOutro.contentDescription.toString().contains("00:18"))
+            playback = playback?.copy(positionMs = 2_600L)
+            assertTrue(markIntro.performClick())
+            assertTrue(markOutro.performClick())
+            assertEquals("02", drawer.findViewById<TextView>(R.id.introSeconds).text.toString())
+            assertEquals("18", drawer.findViewById<TextView>(R.id.outroSeconds).text.toString())
+            introMinutes.setText("999")
+            playback = null
+            refreshPlayback()
+            assertFalse(card.isShown)
+            assertTrue(manual.isShown)
+            assertEquals("999", introMinutes.text.toString())
+            playback = SeriesAutoSkipSheet.Playback(null, 20_000L, 5_000L, supportsSeeking = true)
+            refreshPlayback()
+            assertTrue(card.isShown)
+            assertTrue(timeBar.isEnabled)
+            assertEquals("00:05 / 00:20", drawer.findViewById<TextView>(R.id.playbackTime).text.toString())
+            assertEquals("999", introMinutes.text.toString())
             for (id in listOf(R.id.introMinutes, R.id.introSeconds, R.id.outroMinutes, R.id.outroSeconds)) {
                 val input = drawer.findViewById<android.widget.EditText>(id)
                 val textWidth = input.paint.measureText(input.text.toString())
