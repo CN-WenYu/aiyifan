@@ -76,6 +76,7 @@ class MainActivity : AppCompatActivity() {
                 left = if (compact) bars.left else 0,
                 top = if (compact && currentDestination == Destination.MINE) 0 else bars.top,
                 right = if (compact) bars.right else 0,
+                bottom = if (!compact && currentDestination == Destination.DOWNLOADS) bars.bottom else 0,
             )
             insets
         }

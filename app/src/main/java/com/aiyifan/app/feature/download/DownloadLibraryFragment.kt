@@ -9,6 +9,7 @@ import android.os.Bundle
 import android.view.View
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.view.children
 import androidx.core.view.isVisible
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.Lifecycle
@@ -22,6 +23,7 @@ import com.aiyifan.app.core.download.DownloadTask
 import com.aiyifan.app.databinding.FragmentDownloadLibraryBinding
 import com.aiyifan.app.feature.main.MainActivity
 import com.aiyifan.app.feature.video.VideoPlayerActivity
+import com.google.android.material.appbar.AppBarLayout
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
@@ -56,9 +58,11 @@ class DownloadLibraryFragment : Fragment(R.layout.fragment_download_library) {
             render()
         }
         binding.editActions.removeSelected.setOnClickListener { confirmRemoveFilms() }
-        binding.films.layoutManager = LinearLayoutManager(requireContext())
+        val layoutManager = LinearLayoutManager(requireContext())
+        binding.films.layoutManager = layoutManager
         binding.films.adapter = adapter
         binding.films.itemAnimator = null
+        configureAppBar(binding, layoutManager)
         binding.queueEntry.setOnClickListener { startActivity(Intent(requireContext(), DownloadsActivity::class.java)) }
         binding.browseHome.setOnClickListener { (requireActivity() as MainActivity).selectHome() }
         viewLifecycleOwner.lifecycleScope.launch {
@@ -73,6 +77,35 @@ class DownloadLibraryFragment : Fragment(R.layout.fragment_download_library) {
                 combine(repository.tasks, repository.pendingCompletedRemovals) { tasks, _ -> tasks }
                     .collect(::renderDownloads)
             }
+        }
+    }
+
+    private fun configureAppBar(binding: FragmentDownloadLibraryBinding, layoutManager: LinearLayoutManager) {
+        val appBar = binding.downloadAppBar
+        val list = binding.films
+        fun contentOverflows(): Boolean {
+            if (!list.isVisible) return false
+            if (list.canScrollVertically(-1) || list.canScrollVertically(1)) return true
+            val lastRow = layoutManager.findViewByPosition(layoutManager.itemCount - 1) ?: return false
+            // ScrollingViewBehavior includes any collapsible app bar height in the list viewport.
+            val expandedListBottom = list.height - appBar.totalScrollRange - list.paddingBottom
+            return layoutManager.getDecoratedBottom(lastRow) > expandedListBottom
+        }
+
+        var collapsible = false
+        binding.downloadScrollArea.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+            val overflows = contentOverflows()
+            if (overflows == collapsible) return@addOnLayoutChangeListener
+            collapsible = overflows
+            // Material uses the same scroll flags for layout, gestures and accessibility actions.
+            val flags = if (overflows) {
+                AppBarLayout.LayoutParams.SCROLL_FLAG_SCROLL or AppBarLayout.LayoutParams.SCROLL_FLAG_ENTER_ALWAYS or
+                    AppBarLayout.LayoutParams.SCROLL_FLAG_SNAP
+            } else {
+                AppBarLayout.LayoutParams.SCROLL_FLAG_NO_SCROLL
+            }
+            appBar.children.forEach { (it.layoutParams as AppBarLayout.LayoutParams).scrollFlags = flags }
+            appBar.setExpanded(true, false)
         }
     }
 
@@ -101,7 +134,8 @@ class DownloadLibraryFragment : Fragment(R.layout.fragment_download_library) {
         binding.filmCount.text = getString(R.string.download_film_count, films.size)
         binding.queueEntry.isVisible = !editing && queue.isNotEmpty()
         binding.queueSummary.text = queueSummary(queue)
-        binding.emptyState.isVisible = films.isEmpty()
+        binding.films.isVisible = films.isNotEmpty()
+        binding.emptyScroll.isVisible = films.isEmpty()
         binding.browseHome.isVisible = queue.isEmpty()
         binding.emptyMessage.setText(if (queue.isEmpty()) R.string.download_library_empty else R.string.download_library_pending)
     }

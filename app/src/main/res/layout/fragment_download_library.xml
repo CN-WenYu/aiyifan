@@ -1,80 +1,95 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  标题栏与下载任务入口随列表上滑移出屏幕、下滑回位，与首页一致。
+  长列表可带动标题栏与下载任务入口折叠，底部编辑栏独立布局。
   「已下载影片」小标题与数量属于列表内容，保留在滚动区域内。
 -->
-<androidx.coordinatorlayout.widget.CoordinatorLayout
+<LinearLayout
     xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@drawable/bg_page">
+    android:background="@drawable/bg_page"
+    android:orientation="vertical">
 
-    <com.google.android.material.appbar.AppBarLayout
-        android:id="@+id/downloadAppBar"
+    <androidx.coordinatorlayout.widget.CoordinatorLayout
+        android:id="@+id/downloadScrollArea"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:background="@drawable/bg_page"
-        app:elevation="0dp">
+        android:layout_height="0dp"
+        android:layout_weight="1">
 
-        <LinearLayout style="@style/Widget.Aiyifan.PageTopBar"
-            android:clipToPadding="false"
-            app:layout_scrollFlags="scroll|enterAlways|snap">
-            <TextView style="@style/Widget.Aiyifan.PageTitle" android:text="@string/download_action" />
-            <com.google.android.material.button.MaterialButton android:id="@+id/editLibrary" style="@style/Widget.Aiyifan.TopBarAction"
-                android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/download_edit"
-                android:layout_marginEnd="@dimen/action_bar_label_edge_compensation" android:visibility="gone" />
-        </LinearLayout>
+        <com.google.android.material.appbar.AppBarLayout
+            android:id="@+id/downloadAppBar"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="@drawable/bg_page"
+            app:elevation="0dp">
 
-        <LinearLayout android:id="@+id/queueEntry" android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:layout_marginHorizontal="@dimen/page_content_inset" android:minHeight="64dp" android:orientation="horizontal" android:gravity="center_vertical"
-            android:padding="12dp" android:background="@drawable/bg_surface" android:foreground="?attr/selectableItemBackground"
-            android:clickable="true" android:focusable="true" android:visibility="gone"
-            app:layout_scrollFlags="scroll|enterAlways|snap">
-            <ImageView android:layout_width="26dp" android:layout_height="26dp" android:importantForAccessibility="no"
-                android:src="@drawable/ic_download" app:tint="@color/accent" />
-            <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
-                android:layout_marginHorizontal="12dp" android:orientation="vertical">
-                <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
-                    android:text="@string/download_queue_title" android:textColor="@color/text_primary" android:textStyle="bold" android:textSize="15sp" />
-                <TextView android:id="@+id/queueSummary" android:layout_width="match_parent" android:layout_height="wrap_content"
-                    android:layout_marginTop="3dp" android:maxLines="2" android:ellipsize="end" android:textColor="@color/text_secondary" android:textSize="12sp" />
+            <LinearLayout style="@style/Widget.Aiyifan.PageTopBar"
+                android:clipToPadding="false">
+                <TextView style="@style/Widget.Aiyifan.PageTitle" android:text="@string/download_action" />
+                <com.google.android.material.button.MaterialButton android:id="@+id/editLibrary" style="@style/Widget.Aiyifan.TopBarAction"
+                    android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/download_edit"
+                    android:layout_marginEnd="@dimen/action_bar_label_edge_compensation" android:visibility="gone" />
             </LinearLayout>
-            <ImageView android:layout_width="20dp" android:layout_height="20dp" android:importantForAccessibility="no"
-                android:src="@drawable/ic_chevron_right" app:tint="@color/text_secondary" />
-        </LinearLayout>
-    </com.google.android.material.appbar.AppBarLayout>
 
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:orientation="vertical"
-        app:layout_behavior="@string/appbar_scrolling_view_behavior">
-
-        <!-- 紧跟 AppBar，顶部留白同时承担与「下载任务」卡片的间隔 -->
-        <LinearLayout android:id="@+id/libraryHeader" android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:orientation="horizontal" android:gravity="center_vertical" android:layout_marginHorizontal="@dimen/page_content_inset" android:paddingTop="18dp" android:paddingBottom="6dp" android:visibility="gone">
-            <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
-                android:text="@string/download_library_title" android:textColor="@color/text_primary" android:textSize="15sp" android:textStyle="bold" />
-            <TextView android:id="@+id/filmCount" android:layout_width="wrap_content" android:layout_height="wrap_content"
-                android:textColor="@color/text_secondary" android:textSize="12sp" />
-        </LinearLayout>
-
-        <FrameLayout android:layout_marginHorizontal="@dimen/page_content_inset" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1">
-            <androidx.recyclerview.widget.RecyclerView android:id="@+id/films" android:layout_width="match_parent" android:layout_height="match_parent" />
-            <LinearLayout android:id="@+id/emptyState" android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:layout_gravity="center" android:gravity="center" android:orientation="vertical" android:visibility="gone">
-                <ImageView android:layout_width="32dp" android:layout_height="32dp" android:importantForAccessibility="no"
+            <LinearLayout android:id="@+id/queueEntry" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:layout_marginHorizontal="@dimen/page_content_inset" android:minHeight="64dp" android:orientation="horizontal" android:gravity="center_vertical"
+                android:padding="12dp" android:background="@drawable/bg_surface" android:foreground="?attr/selectableItemBackground"
+                android:clickable="true" android:focusable="true" android:visibility="gone">
+                <ImageView android:layout_width="26dp" android:layout_height="26dp" android:importantForAccessibility="no"
                     android:src="@drawable/ic_download" app:tint="@color/accent" />
-                <TextView android:id="@+id/emptyMessage" android:layout_width="wrap_content" android:layout_height="wrap_content"
-                    android:layout_marginTop="12dp" android:textSize="16sp" android:textColor="@color/text_primary" />
-                <com.google.android.material.button.MaterialButton android:id="@+id/browseHome"
-                    style="@style/Widget.MaterialComponents.Button.TextButton"
-                    android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="8dp"
-                    android:text="@string/download_browse_home" android:textColor="@color/accent" />
+                <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+                    android:layout_marginHorizontal="12dp" android:orientation="vertical">
+                    <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+                        android:text="@string/download_queue_title" android:textColor="@color/text_primary" android:textStyle="bold" android:textSize="15sp" />
+                    <TextView android:id="@+id/queueSummary" android:layout_width="match_parent" android:layout_height="wrap_content"
+                        android:layout_marginTop="3dp" android:maxLines="2" android:ellipsize="end" android:textColor="@color/text_secondary" android:textSize="12sp" />
+                </LinearLayout>
+                <ImageView android:layout_width="20dp" android:layout_height="20dp" android:importantForAccessibility="no"
+                    android:src="@drawable/ic_chevron_right" app:tint="@color/text_secondary" />
             </LinearLayout>
-        </FrameLayout>
+        </com.google.android.material.appbar.AppBarLayout>
 
-        <include android:id="@+id/editActions" layout="@layout/download_edit_actions" />
-    </LinearLayout>
-</androidx.coordinatorlayout.widget.CoordinatorLayout>
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:orientation="vertical"
+            app:layout_behavior="@string/appbar_scrolling_view_behavior">
+
+            <!-- 紧跟 AppBar，顶部留白同时承担与「下载任务」卡片的间隔 -->
+            <LinearLayout android:id="@+id/libraryHeader" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:orientation="horizontal" android:gravity="center_vertical" android:layout_marginHorizontal="@dimen/page_content_inset" android:paddingTop="18dp" android:paddingBottom="6dp" android:visibility="gone">
+                <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+                    android:text="@string/download_library_title" android:textColor="@color/text_primary" android:textSize="15sp" android:textStyle="bold" />
+                <TextView android:id="@+id/filmCount" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:textColor="@color/text_secondary" android:textSize="12sp" />
+            </LinearLayout>
+
+            <FrameLayout android:layout_marginHorizontal="@dimen/page_content_inset" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1">
+                <androidx.recyclerview.widget.RecyclerView android:id="@+id/films" android:layout_width="match_parent" android:layout_height="match_parent"
+                    android:overScrollMode="ifContentScrolls" />
+                <ScrollView
+                    android:id="@+id/emptyScroll"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:fillViewport="true"
+                    android:overScrollMode="ifContentScrolls"
+                    android:visibility="gone">
+                    <LinearLayout android:id="@+id/emptyState" android:layout_width="match_parent" android:layout_height="wrap_content"
+                        android:gravity="center" android:orientation="vertical">
+                        <ImageView android:layout_width="32dp" android:layout_height="32dp" android:importantForAccessibility="no"
+                            android:src="@drawable/ic_download" app:tint="@color/accent" />
+                        <TextView android:id="@+id/emptyMessage" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                            android:layout_marginTop="12dp" android:textSize="16sp" android:textColor="@color/text_primary" />
+                        <com.google.android.material.button.MaterialButton android:id="@+id/browseHome"
+                            style="@style/Widget.MaterialComponents.Button.TextButton"
+                            android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="8dp"
+                            android:text="@string/download_browse_home" android:textColor="@color/accent" />
+                    </LinearLayout>
+                </ScrollView>
+            </FrameLayout>
+        </LinearLayout>
+    </androidx.coordinatorlayout.widget.CoordinatorLayout>
+
+    <include android:id="@+id/editActions" layout="@layout/download_edit_actions" />
+</LinearLayout>

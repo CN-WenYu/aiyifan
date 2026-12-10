@@ -9,3 +9,4 @@
 | #3 | 排查导航栏、工具栏和操作组。下载库、下载合集和任务页的「编辑／完成」以文字可见边缘对齐各自正文，同组操作紧凑，独立组之间留出更大的间距。普通和编辑态的触控、阅读顺序和可用宽度均可复验。 | 已修 | `fragment_download_library.xml`、`activity_download_collection.xml`、`activity_downloads.xml`、`download_edit_actions.xml`、`HarmonyOS/entry/src/main/ets/pages/` | 下载三页的设备截图已留存。HarmonyOS 设备验收待补 |
 | #4 | Android 操作按钮使用统一圆角，详情收藏和分享去除描边，三枚按钮完整显示轮廓 | 已修 | `DESIGN.md`、共享按钮样式 | 手机和平板模拟器截图，见[验收记录](../validation/ui-consistency.md#android-操作按钮圆角4) |
 | #5 | Android 首页左上角的 App 图标固定为圆形。 | 已验收 | `fragment_home.xml`、`ic_home_logo.xml` | API 37 手机和平板窗口的浅色、深色截图，见[验收记录](../validation/ui-consistency.md#android-首页圆形图标5) |
+| #6 | Android 下载 Tab 空库时顶栏固定，空态内容放不下时可独立滚动到「去首页看看」。短列表保持位置，长列表可通过触摸及无障碍操作折叠顶栏。点击「编辑」或长按后，「全选」「删除」立即完整可见，有选中项后可删除。手机在 Tabs 上方，宽屏在系统安全区内。 | 已验收 | `fragment_download_library.xml`、`DownloadLibraryFragment`、`MainActivity` | 手机、平板窗口及矮窗口截图，见[验收记录](../validation/ui-consistency.md#android-下载-tab-底部编辑栏6) |

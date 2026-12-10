@@ -2,6 +2,15 @@
 
 [编号清单](../requirements/ui-consistency.md) · [弹窗容器](../design/components/dialogs.md) · [操作栏与分组](../design/patterns/action-bars.md)
 
+## Android 下载 Tab 底部编辑栏（#6）
+
+- 原因是底部编辑栏随下载页的滚动容器一起偏移，顶栏展开时按钮被裁切。将编辑栏移出滚动容器后，由主界面给宽屏下载页补足底部系统安全区。顶栏根据展开时的列表可用高度决定是否折叠。
+- 从底部「下载」进入，分别在空库和仅有一部影片时上滑，检查顶栏和内容位置保持不变。点击「编辑」，点「全选」和「删除」并取消确认，再退出编辑并长按影片。两条入口都应完整显示底部按钮。切换至 24 部影片并在编辑态上滑，检查顶栏折叠、列表滚动及编辑栏固定。列表缩短后检查顶栏恢复。
+- 评审复验覆盖空态入口和无障碍折叠。原空态借用按折叠态测量的列表区域，矮窗口会裁掉入口。空态改用顶栏下方的独立滚动区，顶栏的可滚动配置由列表溢出状态统一决定。空库和短列表的顶栏无向前滚动动作，长列表可通过无障碍动作折叠并恢复顶栏。
+- 同一模拟器调整为 1080×650 / 420 dpi，在默认字号和 1.3 倍字号下分别上滑空态并点击「去首页看看」，均完整显示入口并返回首页，滚动时顶栏保持原位。截图和日志位于 `artifacts/ui-consistency/download-tab/{phone-short,phone-short-large-font}/`。
+- 2026-12-10 在同一 API 35 模拟器上，手机 1080×2400 / 420 dpi、平板窗口 1600×2560 / 320 dpi 的浅色与深色均通过 `DownloadLibraryScrollTest` 的两项用例。四组截图和设备日志位于 `artifacts/ui-consistency/download-tab/{phone-light,phone-dark,tablet-light,tablet-dark}/`，分别记录空态、编辑态和长列表滚动后的编辑态。另有 3 项底部标签切换和下载库导航设备回归通过，日志为 `artifacts/ui-consistency/download-tab/regression.log`。
+- 静态检查 `git diff --check`、Debug 应用和设备测试 APK 构建、12 项下载模块本地单测及 Android Lint 均通过。单测使用本机 Robolectric 依赖缓存。
+
 ## Android 首页圆形图标（#5）
 
 - 2026-12-09 使用 `Aiyifan_PiP_API37` 模拟器从应用启动入口进入首页。在 1080×2400 / 420 dpi 手机窗口和 1600×2560 / 320 dpi 平板窗口下各核对浅色与深色。四组截图均显示 44dp 的白底圆形图标，四角露出页面背景。
