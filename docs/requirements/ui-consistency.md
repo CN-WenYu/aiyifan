@@ -10,3 +10,5 @@
 | #4 | Android 操作按钮使用统一圆角，详情收藏和分享去除描边，三枚按钮完整显示轮廓 | 已修 | `DESIGN.md`、共享按钮样式 | 手机和平板模拟器截图，见[验收记录](../validation/ui-consistency.md#android-操作按钮圆角4) |
 | #5 | Android 首页左上角的 App 图标固定为圆形。 | 已验收 | `fragment_home.xml`、`ic_home_logo.xml` | API 37 手机和平板窗口的浅色、深色截图，见[验收记录](../validation/ui-consistency.md#android-首页圆形图标5) |
 | #6 | Android 下载 Tab 空库时顶栏固定，空态内容放不下时可独立滚动到「去首页看看」。短列表保持位置，长列表可通过触摸及无障碍操作折叠顶栏。点击「编辑」或长按后，「全选」「删除」立即完整可见，有选中项后可删除。手机在 Tabs 上方，宽屏在系统安全区内。 | 已验收 | `fragment_download_library.xml`、`DownloadLibraryFragment`、`MainActivity` | 手机、平板窗口及矮窗口截图，见[验收记录](../validation/ui-consistency.md#android-下载-tab-底部编辑栏6) |
+| #7 | Android「我的」观看记录复用首页、短剧和追番的历史图标，并删除专用旧图标 | 已验收 | `fragment_mine.xml`、`ic_catalog_history.xml` | [设备复验](../validation/ui-consistency.md#我的观看记录图标) |
+| #8 | Android「我的」各选项的图标统一为圆角描边和主题橙色 | 已验收 | `fragment_mine.xml`、`MineActionIcon` | [设备复验](../validation/ui-consistency.md#我的选项图标) |
