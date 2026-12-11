@@ -16,7 +16,9 @@ import com.aiyifan.app.R
 import com.aiyifan.app.core.data.AppGraph
 import com.aiyifan.app.core.model.WatchHistory
 import kotlinx.coroutines.channels.Channel
+import com.aiyifan.app.core.model.FavoriteTracking
 import com.aiyifan.app.core.model.FavoriteVideo
+import com.aiyifan.app.core.ui.calculateListDiff
 import com.aiyifan.app.core.ui.applySystemBarsPadding
 import com.aiyifan.app.core.ui.clipToRoundedOutline
 import com.aiyifan.app.core.ui.setupEdgeToEdge
@@ -82,9 +84,7 @@ class CollectionActivity : AppCompatActivity() {
                     if (updated == null) history.remove(key) else history[key] = updated
                 }
                 if (changed == null) render()
-                else adapter.items.forEachIndexed { index, video ->
-                    if (video.mediaKey in keys) adapter.notifyItemChanged(index)
-                }
+                else adapter.updateHistory(keys)
             }
         }
         render()
@@ -137,15 +137,40 @@ class CollectionActivity : AppCompatActivity() {
     }
 
     private fun render() {
-        val items = repository.getFavorites().filter { !onlyUpdated || repository.getFavoriteTracking(it.mediaKey)?.hasUpdates == true }
-        adapter.items = items
-        adapter.notifyDataSetChanged()
+        val items = repository.getFavorites().mapNotNull { video ->
+            val tracking = repository.getFavoriteTracking(video.mediaKey)
+            if (onlyUpdated && tracking?.hasUpdates != true) null
+            else CollectionRow(video, tracking, history[video.mediaKey])
+        }
+        adapter.submitList(items)
         binding.emptyView.isVisible = items.isEmpty()
         binding.emptyView.setText(if (onlyUpdated) R.string.collection_no_updates else R.string.collection_empty)
     }
 
+    private data class CollectionRow(
+        val video: FavoriteVideo,
+        val tracking: FavoriteTracking?,
+        val history: WatchHistory?,
+    )
+
     private inner class CollectionAdapter : RecyclerView.Adapter<CollectionAdapter.Holder>() {
-        var items = emptyList<FavoriteVideo>()
+        private var items = emptyList<CollectionRow>()
+
+        fun submitList(updated: List<CollectionRow>) {
+            val diff = calculateListDiff(items, updated, sameItem = { old, new ->
+                old.video.mediaKey == new.video.mediaKey
+            })
+            items = updated
+            diff.dispatchUpdatesTo(this)
+        }
+
+        fun updateHistory(keys: Set<String>) {
+            submitList(items.map { item ->
+                val key = item.video.mediaKey
+                if (key in keys) item.copy(history = history[key]) else item
+            })
+        }
+
         override fun getItemCount() = items.size
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int) =
             Holder(ItemCollectionBinding.inflate(LayoutInflater.from(parent.context), parent, false).apply {
@@ -153,9 +178,8 @@ class CollectionActivity : AppCompatActivity() {
             })
         override fun onBindViewHolder(holder: Holder, position: Int) = holder.bind(items[position])
         inner class Holder(private val row: ItemCollectionBinding) : RecyclerView.ViewHolder(row.root) {
-            fun bind(video: FavoriteVideo) {
-                val snapshot = repository.getFavoriteTracking(video.mediaKey)
-                val history = this@CollectionActivity.history[video.mediaKey]
+            fun bind(item: CollectionRow) {
+                val (video, snapshot, history) = item
                 row.title.text = video.title
                 Glide.with(row.poster).load(video.coverUrl.takeIf { it.isNotBlank() }).placeholder(R.color.poster_placeholder).centerCrop().into(row.poster)
                 row.updateBadge.isVisible = snapshot?.hasUpdates == true

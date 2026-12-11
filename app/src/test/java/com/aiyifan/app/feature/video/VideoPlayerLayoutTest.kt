@@ -101,8 +101,7 @@ class VideoPlayerLayoutTest {
         assertEquals("wrap_content", title.getAttribute("android:layout_height"))
         assertEquals("2", title.getAttribute("android:maxLines"))
         assertEquals("end", title.getAttribute("android:ellipsize"))
-        // 状态图标单独一个节点：当前集播放三角、已下载对勾，都靠它表达而不是只靠背景色。
-        assertNotNull(viewWithId(document, "pickGlyph"))
+        assertEquals("@dimen/dp_5", viewWithId(document, "pickNumber")!!.getAttribute("android:drawablePadding"))
     }
 
     @Test

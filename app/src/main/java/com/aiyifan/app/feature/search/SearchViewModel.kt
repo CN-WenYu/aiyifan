@@ -1,7 +1,6 @@
 package com.aiyifan.app.feature.search
 
-import android.content.Context
-
+import android.app.Application
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.aiyifan.app.R
@@ -23,7 +22,7 @@ internal class SearchViewModel(
     private val bangumiName: String,
     initialSource: AnimeSearchSource,
     val history: SearchHistory,
-    private val shortDramaContext: Context? = null,
+    private val shortDramaApplication: Application? = null,
 ) : ViewModel() {
     data class State(
         val preferredSource: AnimeSearchSource,
@@ -76,8 +75,8 @@ internal class SearchViewModel(
                     }
                 } else null
                 val found = if (anime) hit?.videos.orEmpty() else AppGraph.catalogRepository.searchVideos(keyword)
-                val results = shortDramaContext?.let { context ->
-                    found.filter { ShortDramaDiscovery.matches(context, it) }
+                val results = shortDramaApplication?.let { application ->
+                    found.filter { ShortDramaDiscovery.matches(application, it) }
                 } ?: found
                 ensureActive()
                 history.save(keyword)

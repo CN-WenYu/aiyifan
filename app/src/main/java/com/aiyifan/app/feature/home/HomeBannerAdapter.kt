@@ -13,6 +13,7 @@ import com.aiyifan.app.R
 import com.aiyifan.app.core.model.VideoSummary
 import com.aiyifan.app.databinding.ItemHomeBannerBinding
 import com.aiyifan.app.databinding.ItemHomeBannerPageBinding
+import com.aiyifan.app.core.ui.calculateListDiff
 import com.aiyifan.app.core.ui.clipToRoundedOutline
 import com.bumptech.glide.RequestManager
 import com.bumptech.glide.Priority
@@ -29,8 +30,9 @@ class HomeBannerAdapter(
     private var currentBannerHolder: BannerViewHolder? = null
 
     fun submitList(videos: List<VideoSummary>) {
+        val previousCount = itemCount
         this.videos = videos
-        notifyDataSetChanged()
+        notifyBannerChanged(previousCount)
     }
 
     fun setBannerVisible(isVisible: Boolean) {
@@ -40,8 +42,17 @@ class HomeBannerAdapter(
 
     fun showSkeleton(visible: Boolean) {
         if (skeletonVisible == visible) return
+        val previousCount = itemCount
         skeletonVisible = visible
-        notifyDataSetChanged()
+        notifyBannerChanged(previousCount)
+    }
+
+    private fun notifyBannerChanged(previousCount: Int) {
+        when {
+            previousCount == 0 && itemCount == 1 -> notifyItemInserted(0)
+            previousCount == 1 && itemCount == 0 -> notifyItemRemoved(0)
+            itemCount == 1 -> notifyItemChanged(0)
+        }
     }
 
     override fun getItemCount(): Int = if (videos.isNotEmpty() || skeletonVisible) 1 else 0
@@ -105,6 +116,7 @@ class HomeBannerAdapter(
                     when (state) {
                         ViewPager2.SCROLL_STATE_DRAGGING -> cancelAutoScroll()
                         ViewPager2.SCROLL_STATE_IDLE -> scheduleAutoScroll()
+                        ViewPager2.SCROLL_STATE_SETTLING -> Unit
                     }
                 }
             })
@@ -196,8 +208,10 @@ class HomeBannerAdapter(
         private var videos = emptyList<VideoSummary>()
 
         fun submitList(videos: List<VideoSummary>) {
-            this.videos = videos
-            notifyDataSetChanged()
+            val updated = videos.toList()
+            val diff = calculateListDiff(this.videos, updated, sameItem = { old, new -> old.mediaKey == new.mediaKey })
+            this.videos = updated
+            diff.dispatchUpdatesTo(this)
         }
 
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): BannerPageViewHolder {

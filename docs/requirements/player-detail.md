@@ -56,7 +56,7 @@
 | #27 | 横竖屏播放／暂停移至底栏，移除中央按钮与详情页快进快退 10 秒。下一集、倍速和多集的选集入口位于全屏底栏 | 已验收 | `view_video_controls.xml`、`VideoPlayerActivity` | `artifacts/detail-page/player-controls/android/phone/dark/playback-toolbar-fullscreen.png` |
 | #28 | 全屏工具栏隐藏后显示右侧抽屉，带标题选集单列，纯集号使用网格 | 已修 | `VideoPlayerActivity`、`EpisodePickerSheet` | `artifacts/detail-page/player-controls/android/phone/dark/playback-episodes-drawer.png` |
 | #29 | 全屏双击切换播放且隐藏工具栏，横竖屏两侧长按临时 2×，松手恢复 | 已验收 | `PlayerGesturePolicy`、`VideoPlayerActivity` | 设备用例 `fullscreenDrawerAndPlaybackGestures` |
-| #30 | 横竖屏跳过时间的分秒与标记同行，空输入用占位提示、按原逻辑标记 | 已验收 | `SeriesAutoSkipSheet`、`sheet_series_auto_skip.xml` | `artifacts/detail-page/player-controls/android/phone/dark/series-skip-markers-fullscreen.png` |
+| #30 | 横竖屏跳过时间的分秒与标记同行，空输入用占位提示、按原逻辑标记 | 已验收 | `SeriesAutoSkipSheet`、`sheet_series_auto_skip.xml` | `artifacts/detail-page/player-controls/android/phone/dark/series-skip-markers-fullscreen.png` · [占位复验](../validation/player-detail.md#跳过时间占位复验30) |
 
 #26 更新 #15 的面板动效。#29 更新详情页原来的长按拖动定位手势，进度条仍可定位。
 

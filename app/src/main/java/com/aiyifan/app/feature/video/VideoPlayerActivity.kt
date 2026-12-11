@@ -227,7 +227,16 @@ class VideoPlayerActivity : AppCompatActivity() {
             },
         )
         playerGestureListener = PlayerGestureTouchListener()
-        binding.playerView.setOnTouchListener(playerGestureListener)
+        binding.playerView.apply {
+            isSoundEffectsEnabled = false
+            setOnClickListener {
+                // Media3 handles controller clicks once a Player is attached.
+                if (useController && player == null) {
+                    if (isControllerFullyVisible) hideController() else showController()
+                }
+            }
+            setOnTouchListener(playerGestureListener)
+        }
         val settingsSheet = PlayerSettingsSheet(
             this,
             binding.playerView,
@@ -990,7 +999,7 @@ class VideoPlayerActivity : AppCompatActivity() {
         val showPlay = Util.shouldShowPlayButton(player)
         binding.playerView.findViewById<ImageButton>(R.id.playerCompactPlayPause).apply {
             setImageResource(if (showPlay) R.drawable.ic_play else R.drawable.ic_pause)
-            contentDescription = getString(if (showPlay) MediaR.string.exo_controls_play_description else MediaR.string.exo_controls_pause_description)
+            contentDescription = getString(if (showPlay) R.string.player_play else R.string.player_pause)
             isEnabled = player?.isCommandAvailable(Player.COMMAND_PLAY_PAUSE) == true
         }
     }
@@ -1389,14 +1398,15 @@ class VideoPlayerActivity : AppCompatActivity() {
 
     private fun enterSystemPictureInPicture(): Boolean {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return false
+        val source = android.graphics.Rect()
+        val params = PictureInPictureParams.Builder().setAspectRatio(Rational(16, 9))
+        if (binding.playerContainer.getGlobalVisibleRect(source)) params.setSourceRectHint(source)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            // onUserLeaveHint checks playback ownership and handles a denied PiP request.
+            params.setAutoEnterEnabled(false)
+        }
         preparePictureInPictureLayout()
-        val entered = runCatching {
-            enterPictureInPictureMode(
-                PictureInPictureParams.Builder()
-                    .setAspectRatio(Rational(16, 9))
-                    .build(),
-            )
-        }.getOrDefault(false)
+        val entered = runCatching { enterPictureInPictureMode(params.build()) }.getOrDefault(false)
         if (!entered) restorePictureInPictureLayout()
         return entered
     }
@@ -1755,12 +1765,14 @@ class VideoPlayerActivity : AppCompatActivity() {
         val params = mini.layoutParams as FrameLayout.LayoutParams
         val x = mini.left.coerceIn(safeLeft, safeLeft + availableWidth - size.width)
         val y = mini.top.coerceIn(safeTop, safeTop + availableHeight - size.height)
-        if (params.gravity == (Gravity.TOP or Gravity.LEFT) && params.leftMargin == x && params.topMargin == y &&
+        val rtl = binding.root.layoutDirection == View.LAYOUT_DIRECTION_RTL
+        // Drag coordinates are measured from the physical left edge in every locale.
+        val gravity = Gravity.TOP or if (rtl) Gravity.END else Gravity.START
+        if (params.gravity == gravity && params.leftMargin == x && params.topMargin == y &&
             params.width == size.width && params.height == size.height
         ) return size.width
-        params.gravity = Gravity.TOP or Gravity.LEFT
+        params.gravity = gravity
         params.setMargins(x, y, 0, 0)
-        val rtl = mini.layoutDirection == View.LAYOUT_DIRECTION_RTL
         params.marginStart = if (rtl) 0 else x
         params.marginEnd = if (rtl) x else 0
         params.width = size.width
@@ -1790,31 +1802,7 @@ class VideoPlayerActivity : AppCompatActivity() {
         val isBoostingFromPause: Boolean get() = boostedPlayer != null && resumePaused
         private var selectionAtBoost = -1L
         private val boost = Runnable { startBoost() }
-        private val taps = GestureDetector(this@VideoPlayerActivity, object : GestureDetector.SimpleOnGestureListener() {
-            override fun onDown(event: MotionEvent): Boolean = true
-
-            @androidx.annotation.OptIn(UnstableApi::class)
-            override fun onSingleTapConfirmed(event: MotionEvent): Boolean =
-                if (!moved && !boosted && activeSidePanel == null) {
-                    val playerView = binding.playerView
-                    if (playerView.isControllerFullyVisible) playerView.hideController()
-                    else playerView.showController()
-                    true
-                } else false
-
-            @androidx.annotation.OptIn(UnstableApi::class)
-            override fun onDoubleTapEvent(event: MotionEvent): Boolean {
-                if (event.actionMasked != MotionEvent.ACTION_UP || moved || boosted || activeSidePanel != null ||
-                    event.eventTime - event.downTime >= PlayerGesturePolicy.BOOST_HOLD_MS ||
-                    maxOf(abs(event.x - downX), abs(event.y - downY)) > touchSlop
-                ) return false
-                if (!ownsPlaybackSelection() || !playbackController.isPrepared) return false
-                if (binding.playerView.player == null) return false
-                if (playbackController.isPlaybackEnded) return playbackController.replayCurrentEpisode()
-                playbackController.togglePlayPause()
-                return true
-            }
-        }).apply { setIsLongpressEnabled(false) }
+        private var tapDetector: GestureDetector? = null
 
         override fun onTouch(view: View, event: MotionEvent): Boolean {
             when (event.actionMasked) {
@@ -1884,11 +1872,33 @@ class VideoPlayerActivity : AppCompatActivity() {
                     return true
                 }
             }
+            val taps = tapDetector ?: GestureDetector(view.context, object : GestureDetector.SimpleOnGestureListener() {
+                override fun onDown(event: MotionEvent): Boolean = true
+
+                override fun onSingleTapConfirmed(event: MotionEvent): Boolean =
+                    !moved && !boosted && activeSidePanel == null && view.performClick()
+
+                override fun onDoubleTapEvent(event: MotionEvent): Boolean = handleDoubleTap(event)
+            }).apply { setIsLongpressEnabled(false) }.also { tapDetector = it }
             taps.onTouchEvent(event)
             return true
         }
 
+        @androidx.annotation.OptIn(UnstableApi::class)
+        private fun handleDoubleTap(event: MotionEvent): Boolean {
+            if (event.actionMasked != MotionEvent.ACTION_UP || moved || boosted || activeSidePanel != null ||
+                event.eventTime - event.downTime >= PlayerGesturePolicy.BOOST_HOLD_MS ||
+                maxOf(abs(event.x - downX), abs(event.y - downY)) > touchSlop
+            ) return false
+            if (!ownsPlaybackSelection() || !playbackController.isPrepared) return false
+            if (binding.playerView.player == null) return false
+            if (playbackController.isPlaybackEnded) return playbackController.replayCurrentEpisode()
+            playbackController.togglePlayPause()
+            return true
+        }
+
         private fun cancelTap(event: MotionEvent) {
+            val taps = tapDetector ?: return
             val cancellation = MotionEvent.obtain(event).apply { action = MotionEvent.ACTION_CANCEL }
             taps.onTouchEvent(cancellation)
             cancellation.recycle()

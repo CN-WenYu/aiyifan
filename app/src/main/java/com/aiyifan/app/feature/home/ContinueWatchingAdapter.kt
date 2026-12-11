@@ -1,7 +1,9 @@
 package com.aiyifan.app.feature.home
 
+import android.os.Build
 import android.view.LayoutInflater
 import android.view.ViewGroup
+import androidx.appcompat.content.res.AppCompatResources
 import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.ListAdapter
@@ -68,6 +70,9 @@ class ContinueWatchingAdapter(
                 else WatchProgressPresentation.compactTime(record.progressMs, record.durationMs)
                 images.load(record.coverUrl.ifBlank { null }).placeholder(R.color.poster_placeholder).into(poster)
                 root.setOnClickListener { onOpen(record) }
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    clearButton.tooltipText = root.context.getString(R.string.continue_clear_record)
+                }
                 clearButton.setOnClickListener { onHide(record) }
             }
         }
@@ -77,6 +82,14 @@ class ContinueWatchingAdapter(
             super.onViewRecycled(holder)
         }
     }
-    private class Card(val binding: ItemContinueCardBinding) : RecyclerView.ViewHolder(binding.root)
+    private class Card(val binding: ItemContinueCardBinding) : RecyclerView.ViewHolder(binding.root) {
+        init {
+            val size = binding.time.resources.getDimensionPixelSize(R.dimen.dp_18)
+            val playIcon = AppCompatResources.getDrawable(binding.time.context, R.drawable.ic_play)?.apply {
+                setBounds(0, 0, size, size)
+            }
+            binding.time.setCompoundDrawablesRelative(playIcon, null, null, null)
+        }
+    }
 
 }

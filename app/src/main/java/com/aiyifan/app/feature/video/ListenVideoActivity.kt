@@ -39,7 +39,7 @@ class ListenVideoActivity : AppCompatActivity() {
         setupEdgeToEdge()
         binding.root.applySystemBarsPadding(left = true, top = true, right = true, bottom = true)
         binding.controls.doOnLayout { resizeCover() }
-        binding.content.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> resizeCover() }
+        binding.root.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> resizeCover() }
         binding.previousEpisode.setOnClickListener { switchEpisode(-1) }
         binding.nextEpisode.setOnClickListener { switchEpisode(1) }
         binding.playPause.setOnClickListener { togglePlayback() }
@@ -120,11 +120,13 @@ class ListenVideoActivity : AppCompatActivity() {
         controller.isListening && listeningId != null && controller.listeningId == listeningId
 
     private fun resizeCover() {
-        val content = binding.content
+        val root = binding.root
         val maxWidth = resources.getDimensionPixelSize(R.dimen.listen_video_cover_max_width)
         val gap = resources.getDimensionPixelSize(R.dimen.dp_24)
-        val availableHeight = (content.height - binding.controls.height - gap).coerceAtLeast(0)
-        val width = minOf(maxWidth, content.width, availableHeight * 2 / 3)
+        val availableWidth = (root.width - root.paddingLeft - root.paddingRight).coerceAtLeast(0)
+        val availableHeight = (root.height - root.paddingTop - root.paddingBottom - binding.controls.height - gap)
+            .coerceAtLeast(0)
+        val width = minOf(maxWidth, availableWidth, availableHeight * 2 / 3)
         val height = (width * 1.5f).roundToInt()
         if (binding.cover.layoutParams.width != width || binding.cover.layoutParams.height != height) {
             binding.cover.updateLayoutParams {

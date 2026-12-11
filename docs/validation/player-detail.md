@@ -122,6 +122,11 @@
 - #26 已检查选集底部弹窗的最终布局，进出动效尚未逐帧录制。#28 的有标题单列规则已通过单测，设备用例使用纯集号。截图位于 `artifacts/detail-page/player-controls/android/`，按手机、平板及主题查阅。
 - 复验时运行上述两个 `PlayerExperienceDeviceTest` 方法，传入 instrumentation 参数 `playerTestTheme=light` 或 `dark`。首次使用全屏的模拟器需先确认 Android 的全屏说明。
 
+### 跳过时间占位复验（#30）
+
+- 2026-12-11 在 Pixel 6（1080×2400）与 TabletTest 模拟器（1600×2560），均为 API 35，分别用浅色和深色主题运行 `PlayerExperienceDeviceTest#seriesSkipMarkersSaveFromBothPlayerSizesWithoutKeyboard`。四种组合均通过。展开空值面板或在全屏点击「恢复默认」后，四个分秒输入框都显示 `00`，标记和保存均通过原有测试断言。
+- 截图位于 `artifacts/detail-page/player-controls/android/{phone,tablet}/{light,dark}/`，文件名为 `series-skip-empty-portrait.png` 与 `series-skip-empty-fullscreen.png`。
+
 ## 播放器布局审查复验（#31–#36）
 
 - Debug 应用包、测试包、Android Lint、30 项相关单测及 `git diff --check` 通过。

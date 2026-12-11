@@ -1,6 +1,5 @@
 package com.aiyifan.app.core.ui
 
-import android.content.res.ColorStateList
 import android.view.LayoutInflater
 import android.view.ViewGroup
 import androidx.core.view.isVisible
@@ -39,7 +38,7 @@ class EpisodeAdapter(
     fun setTitled(hasTitles: Boolean) {
         if (titled == hasTitles) return
         titled = hasTitles
-        notifyDataSetChanged()
+        notifyItemRangeChanged(0, itemCount)
     }
 
     fun submitList(
@@ -53,9 +52,16 @@ class EpisodeAdapter(
         selectedKey = newKey
         downloadedKeys = downloadedEpisodeKeys
         if (items != episodes) {
+            val diff = calculateListDiff(items, episodes, sameItem = { old, new -> old.episodeKey == new.episodeKey }) { old, new ->
+                val key = episodes[new].episodeKey
+                // The fallback episode label includes its position.
+                old == new && items[old] == episodes[new] &&
+                    (key == previousKey) == (key == newKey) &&
+                    previousDownloaded?.contains(key) == downloadedKeys?.contains(key)
+            }
             items.clear()
             items.addAll(episodes)
-            notifyDataSetChanged()
+            diff.dispatchUpdatesTo(this)
         } else if (previousKey != newKey || previousDownloaded != downloadedKeys) {
             items.forEachIndexed { index, episode ->
                 val key = episode.episodeKey
@@ -123,15 +129,7 @@ class EpisodeAdapter(
             binding.root.isSelected = selected
             // 已下载且不是当前集时才显示对勾：当前集的播放三角优先，两个图标会打架。
             val showCheck = downloaded == true && !selected
-            binding.episodeGlyph.isVisible = selected || showCheck
-            if (selected || showCheck) {
-                binding.episodeGlyph.setImageResource(
-                    if (selected) R.drawable.ic_episode_current else R.drawable.ic_episode_downloaded,
-                )
-                binding.episodeGlyph.imageTintList = ColorStateList.valueOf(
-                    ctx.getColor(if (selected) R.color.accent_text else R.color.text_secondary),
-                )
-            }
+            binding.episodeNumber.setEpisodeStatusDrawable(selected, showCheck)
             binding.episodeNumber.setTextColor(
                 ctx.getColor(
                     when {

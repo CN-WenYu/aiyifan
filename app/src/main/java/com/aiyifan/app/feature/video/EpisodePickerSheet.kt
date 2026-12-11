@@ -17,6 +17,7 @@ import com.aiyifan.app.core.data.anime.isAnimeKey
 import com.aiyifan.app.core.model.Episode
 import com.aiyifan.app.core.model.VideoDetail
 import com.aiyifan.app.core.ui.EpisodeAdapter
+import com.aiyifan.app.core.ui.setEpisodeStatusDrawable
 import com.aiyifan.app.core.ui.AppBottomSheetDialog
 import com.aiyifan.app.databinding.SheetEpisodePickerBinding
 import androidx.core.view.doOnLayout
@@ -93,7 +94,7 @@ internal object EpisodePickerSheet {
                 )
                 if (manager.spanCount != measuredColumns) recycler.post {
                     manager.spanCount = measuredColumns
-                    adapter.notifyDataSetChanged()
+                    adapter.notifyItemRangeChanged(0, adapter.itemCount)
                 }
             }
         }
@@ -109,7 +110,7 @@ internal object EpisodePickerSheet {
                 if (manager.spanCount != measuredColumns) {
                     manager.spanCount = measuredColumns
                     // Rebind cached cells when the measured column count differs.
-                    adapter.notifyDataSetChanged()
+                    adapter.notifyItemRangeChanged(0, adapter.itemCount)
                 }
             }
             sheet.setAppSheetContent(binding.root)
@@ -165,7 +166,6 @@ internal object EpisodePickerSheet {
 
         class Holder(view: View) : RecyclerView.ViewHolder(view) {
             val number: TextView = view.findViewById(R.id.pickNumber)
-            val glyph: android.widget.ImageView = view.findViewById(R.id.pickGlyph)
             val title: TextView = view.findViewById(R.id.pickTitle)
         }
 
@@ -188,22 +188,14 @@ internal object EpisodePickerSheet {
                 holder.itemView.setPaddingRelative(padding, holder.itemView.paddingTop, padding, holder.itemView.paddingBottom)
             }
             if (sideways && titled) {
-                (holder.number.parent as android.widget.LinearLayout).gravity = Gravity.START or Gravity.CENTER_VERTICAL
+                (holder.number.layoutParams as android.widget.LinearLayout.LayoutParams).gravity = Gravity.START
                 holder.title.gravity = Gravity.START
             }
 
             holder.itemView.isSelected = isCurrent
             // 当前集的播放三角优先；已下载且非当前集才显示对勾。
             val showCheck = isDownloaded && !isCurrent
-            holder.glyph.isVisible = isCurrent || showCheck
-            if (isCurrent || showCheck) {
-                holder.glyph.setImageResource(
-                    if (isCurrent) R.drawable.ic_episode_current else R.drawable.ic_episode_downloaded,
-                )
-                holder.glyph.imageTintList = android.content.res.ColorStateList.valueOf(
-                    ContextCompat.getColor(ctx, if (isCurrent) R.color.accent_text else R.color.text_secondary),
-                )
-            }
+            holder.number.setEpisodeStatusDrawable(isCurrent, showCheck)
             holder.number.setTextColor(
                 ContextCompat.getColor(
                     ctx,

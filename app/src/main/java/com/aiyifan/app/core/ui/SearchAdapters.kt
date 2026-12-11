@@ -19,12 +19,13 @@ import com.bumptech.glide.Glide
 class SearchSuggestionAdapter(
     private val onClick: (SearchSuggestion) -> Unit,
 ) : RecyclerView.Adapter<SearchSuggestionAdapter.SuggestionViewHolder>() {
-    private val items = mutableListOf<SearchSuggestion>()
+    private var items = emptyList<SearchSuggestion>()
 
     fun submitList(suggestions: List<SearchSuggestion>) {
-        items.clear()
-        items.addAll(suggestions)
-        notifyDataSetChanged()
+        val updated = suggestions.toList()
+        val diff = calculateListDiff(items, updated, sameItem = { old, new -> old.keyword == new.keyword })
+        items = updated
+        diff.dispatchUpdatesTo(this)
     }
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): SuggestionViewHolder =
@@ -50,14 +51,17 @@ class SearchResultAdapter(
     private val onClick: (VideoSummary) -> Unit,
     private val onPlayClick: (VideoSummary) -> Unit,
 ) : RecyclerView.Adapter<SearchResultAdapter.ResultViewHolder>() {
-    private val items = mutableListOf<VideoSummary>()
+    private var items = emptyList<VideoSummary>()
     private val details = mutableMapOf<String, VideoDetail>()
 
     fun submitList(results: List<VideoSummary>) {
-        items.clear()
-        items.addAll(results)
+        val updated = results.toList()
+        val diff = calculateListDiff(items, updated, sameItem = { old, new -> old.mediaKey == new.mediaKey }) { old, new ->
+            items[old] == updated[new] && items[old].mediaKey !in details
+        }
+        items = updated
         details.clear()
-        notifyDataSetChanged()
+        diff.dispatchUpdatesTo(this)
     }
 
     fun detailKeysInRange(first: Int, last: Int): List<String> {

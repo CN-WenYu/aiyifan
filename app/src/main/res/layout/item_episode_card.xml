@@ -30,31 +30,14 @@
       卡片宽度就成了「最小宽 / 内容宽」之间跳——同一集看起来一会儿宽一会儿窄。
       wrap_content 让宽度唯一由内容决定，maxWidth 再封顶。
     -->
-    <LinearLayout
-        android:layout_width="wrap_content"
+    <TextView
+        android:id="@+id/episodeNumber"
+        android:drawablePadding="@dimen/dp_5" android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:gravity="center_vertical"
-        android:orientation="horizontal">
-
-        <!-- 状态图标：当前集播放三角 / 已下载对勾；未选时不占位 -->
-        <ImageView
-            android:id="@+id/episodeGlyph"
-            android:layout_width="@dimen/dp_12"
-            android:layout_height="@dimen/dp_12"
-            android:layout_marginEnd="@dimen/dp_5"
-            android:contentDescription="@null"
-            android:importantForAccessibility="no"
-            android:visibility="gone" />
-
-        <TextView
-            android:id="@+id/episodeNumber"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:fontFeatureSettings="tnum"
-            android:maxLines="1"
-            android:textColor="@color/text_primary"
-            android:textSize="@dimen/sp_13" />
-    </LinearLayout>
+        android:fontFeatureSettings="tnum"
+        android:maxLines="1"
+        android:textColor="@color/text_primary"
+        android:textSize="@dimen/sp_13" />
 
     <TextView
         android:id="@+id/episodeTitle"

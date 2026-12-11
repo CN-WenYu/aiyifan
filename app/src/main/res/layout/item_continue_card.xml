@@ -4,7 +4,7 @@
     android:layout_width="@dimen/continue_card_width"
     android:layout_height="wrap_content"
     android:layout_marginEnd="@dimen/dp_12"
-    android:background="?attr/selectableItemBackground"
+    android:foreground="?attr/selectableItemBackground"
     android:focusable="true"
     android:orientation="vertical">
 
@@ -38,39 +38,24 @@
             android:background="@drawable/bg_continue_more"
             android:contentDescription="@string/continue_clear_record"
             android:padding="@dimen/dp_14"
-            android:tooltipText="@string/continue_clear_record"
             android:src="@drawable/ic_delete"
             app:tint="@color/white" />
 
-        <LinearLayout
+        <TextView
+            android:id="@+id/time"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_gravity="bottom"
+            android:drawablePadding="@dimen/dp_4"
+            android:ellipsize="end"
             android:gravity="center_vertical"
-            android:orientation="horizontal"
+            android:includeFontPadding="false"
+            android:maxLines="1"
             android:paddingStart="@dimen/dp_10"
             android:paddingEnd="@dimen/dp_10"
-            android:paddingBottom="@dimen/dp_10">
-
-            <ImageView
-                android:layout_width="@dimen/dp_18"
-                android:layout_height="@dimen/dp_18"
-                android:importantForAccessibility="no"
-                android:src="@drawable/ic_play"
-                app:tint="@color/white" />
-
-            <TextView
-                android:id="@+id/time"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="@dimen/dp_4"
-                android:layout_weight="1"
-                android:ellipsize="end"
-                android:includeFontPadding="false"
-                android:maxLines="1"
-                android:textColor="@color/white"
-                android:textSize="@dimen/sp_11" />
-        </LinearLayout>
+            android:paddingBottom="@dimen/dp_10"
+            android:textColor="@color/white"
+            android:textSize="@dimen/sp_11" />
 
         <ProgressBar
             android:id="@+id/progress"

@@ -3,6 +3,7 @@ package com.aiyifan.app.core.ui
 import android.view.LayoutInflater
 import android.view.ViewGroup
 import androidx.recyclerview.widget.RecyclerView
+import com.aiyifan.app.R
 import com.aiyifan.app.core.model.FavoriteVideo
 import com.aiyifan.app.core.model.VideoSummary
 import com.aiyifan.app.core.model.WatchHistory
@@ -12,12 +13,13 @@ import com.bumptech.glide.Glide
 class VideoListAdapter(
     private val onClick: (VideoSummary) -> Unit,
 ) : RecyclerView.Adapter<VideoListAdapter.VideoViewHolder>() {
-    private val items = mutableListOf<VideoSummary>()
+    private var items = emptyList<VideoSummary>()
 
     fun submitList(videos: List<VideoSummary>) {
-        items.clear()
-        items.addAll(videos)
-        notifyDataSetChanged()
+        val updated = videos.toList()
+        val diff = calculateListDiff(items, updated, sameItem = { old, new -> old.mediaKey == new.mediaKey })
+        items = updated
+        diff.dispatchUpdatesTo(this)
     }
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VideoViewHolder {
@@ -48,7 +50,11 @@ class VideoListAdapter(
             }
             binding.title.text = video.title
             binding.meta.text = listOfNotNull(video.year, video.area, video.updateStatus).joinToString(" / ")
-            binding.score.text = "评分 ${video.score ?: "-"}  播放 ${video.playCount}"
+            binding.score.text = binding.root.context.getString(
+                R.string.video_score_and_play_count,
+                video.score ?: "-",
+                video.playCount.toString(),
+            )
             binding.root.setOnClickListener { onClick(video) }
             binding.playButton.setOnClickListener { onClick(video) }
         }

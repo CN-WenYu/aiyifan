@@ -60,7 +60,9 @@ internal class PlayerSidePanel(
         }
         val root = FrameLayout(context).apply {
             addView(scrim, FrameLayout.LayoutParams(-1, -1))
-            addView(panel, FrameLayout.LayoutParams(panelWidth, -1, Gravity.RIGHT))
+            // The drawer travels toward the physical right edge, including in RTL.
+            val rightEdge = if (resources.configuration.layoutDirection == View.LAYOUT_DIRECTION_RTL) Gravity.START else Gravity.END
+            addView(panel, FrameLayout.LayoutParams(panelWidth, -1, rightEdge))
         }
         ViewCompat.setOnApplyWindowInsetsListener(panel) { target, insets ->
             val safe = insets.getInsets(WindowInsetsCompat.Type.displayCutout() or WindowInsetsCompat.Type.ime())

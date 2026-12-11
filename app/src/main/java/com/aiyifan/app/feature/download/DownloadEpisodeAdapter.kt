@@ -29,7 +29,7 @@ internal class EpisodeGridAdapter(
     fun setTitled(hasTitles: Boolean) {
         if (titled == hasTitles) return
         titled = hasTitles
-        notifyDataSetChanged()
+        notifyItemRangeChanged(0, itemCount)
     }
 
     private var titled = false

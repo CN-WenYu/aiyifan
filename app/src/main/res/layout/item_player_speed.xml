@@ -1,6 +1,6 @@
 <RadioButton xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="wrap_content" android:layout_height="wrap_content"
     android:minWidth="48dp" android:minHeight="48dp" android:paddingHorizontal="6dp"
-    android:background="?attr/selectableItemBackground" android:button="@null"
+    android:foreground="?attr/selectableItemBackground" android:button="@null"
     android:gravity="center" android:singleLine="true" android:textSize="14sp"
     android:textColor="@color/player_speed_choice_text" />

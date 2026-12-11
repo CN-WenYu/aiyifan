@@ -2,7 +2,6 @@
 <resources>
     <string name="continue_watching">继续观看</string>
     <string name="all_history">全部记录</string>
-    <string name="hide_from_home">从首页隐藏</string>
     <string name="episode_completed">本集已看完</string>
     <string name="history_episode_unknown">上次观看</string>
     <string name="history_delete">删除</string>

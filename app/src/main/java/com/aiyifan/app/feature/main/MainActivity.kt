@@ -33,7 +33,7 @@ import com.aiyifan.app.feature.mine.MineFragment
 class MainActivity : AppCompatActivity() {
     private lateinit var binding: ActivityMainBinding
     private var downloadRecovery: Job? = null
-    private val navRailViews = mutableMapOf<Destination, android.view.View>()
+    private val navRailViews = mutableMapOf<Destination, TextView>()
     private var selectedDestination = Destination.HOME
 
     override fun onStart() {
@@ -126,11 +126,12 @@ class MainActivity : AppCompatActivity() {
         rail.removeAllViews()
         navRailViews.clear()
         for (destination in destinations) {
-            val item = LayoutInflater.from(this).inflate(R.layout.item_navigation_rail, rail, false)
-            val icon = item.findViewById<android.widget.ImageView>(R.id.railIcon)
-            val label = item.findViewById<TextView>(R.id.railLabel)
-            icon.setImageResource(iconFor(destination))
-            label.text = getString(destination.label)
+            val item = LayoutInflater.from(this).inflate(R.layout.item_navigation_rail, rail, false) as TextView
+            val size = resources.getDimensionPixelSize(R.dimen.dp_24)
+            val icon = androidx.appcompat.content.res.AppCompatResources.getDrawable(this, iconFor(destination))?.mutate()
+            icon?.setBounds(0, 0, size, size)
+            item.setCompoundDrawablesRelative(null, icon, null, null)
+            item.setText(destination.label)
             item.setOnClickListener { selectDestination(destination) }
             rail.addView(item)
             navRailViews[destination] = item
@@ -144,8 +145,8 @@ class MainActivity : AppCompatActivity() {
         navRailViews.forEach { (destination, item) ->
             val active = destination == selected
             val color = getColor(if (active) R.color.accent else R.color.text_secondary)
-            item.findViewById<android.widget.ImageView>(R.id.railIcon).setColorFilter(color)
-            item.findViewById<TextView>(R.id.railLabel).setTextColor(color)
+            item.compoundDrawablesRelative[1]?.setTint(color)
+            item.setTextColor(color)
             item.isSelected = active
         }
     }

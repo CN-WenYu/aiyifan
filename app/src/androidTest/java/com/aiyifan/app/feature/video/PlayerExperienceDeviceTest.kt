@@ -39,6 +39,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
 import java.util.concurrent.TimeUnit
+import kotlin.math.roundToInt
 
 @RunWith(AndroidJUnit4::class)
 class PlayerExperienceDeviceTest {
@@ -47,6 +48,28 @@ class PlayerExperienceDeviceTest {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val context = ApplicationProvider.getApplicationContext<Context>()
     private val automation get() = instrumentation.uiAutomation
+
+    @Test
+    fun listenVideoKeepsTheLabeledCoverAndControlsCentered() = withPlayback { scenario, controller ->
+        fun page() = ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED)
+            .filterIsInstance<ListenVideoActivity>().singleOrNull()
+
+        scenario.onActivity { assertTrue(it.findViewById<View>(R.id.listenVideoButton).performClick()) }
+        await { page()?.findViewById<View>(R.id.cover)?.width?.let { it > 0 } == true }
+        mainValue {
+            val activity = checkNotNull(page())
+            val cover = activity.findViewById<View>(R.id.cover)
+            val controls = activity.findViewById<View>(R.id.controls)
+            val content = cover.parent as View
+            assertEquals(controller.activeSession?.detail?.title, cover.contentDescription?.toString())
+            assertTrue(cover.isImportantForAccessibility)
+            assertEquals((cover.width * 1.5f).roundToInt(), cover.height)
+            assertTrue(kotlin.math.abs(cover.left + cover.right - controls.left - controls.right) <= 1)
+            assertTrue(kotlin.math.abs(
+                cover.top + controls.bottom - content.paddingTop - content.height + content.paddingBottom,
+            ) <= 1)
+        }
+    }
 
     @Test
     fun listenVideoContinuesWithAudioOnlyAndReturnsToVideo() = withPlayback { scenario, controller ->
@@ -803,6 +826,12 @@ class PlayerExperienceDeviceTest {
             screenshot("floating-player.png")
             SystemClock.sleep(2_800L)
             assertEquals(null, node("floatingForwardButton"))
+            val overlay = waitForNode("floatingPlayerView")
+            assertEquals(context.getString(R.string.floating_player_toggle_controls), overlay.contentDescription?.toString())
+            assertTrue(overlay.performAction(AccessibilityNodeInfo.ACTION_CLICK))
+            waitForNode("floatingForwardButton")
+            assertTrue(waitForNode("floatingPlayerView").performAction(AccessibilityNodeInfo.ACTION_CLICK))
+            await { node("floatingForwardButton") == null }
             val x = larger.centerX()
             val y = larger.top + larger.height() / 3
             shell("input tap $x $y")
@@ -1023,6 +1052,13 @@ class PlayerExperienceDeviceTest {
             assertTrue(waitForText("设置本剧跳过时间").performAction(AccessibilityNodeInfo.ACTION_CLICK))
             waitForNode("saveButton")
         }
+        fun assertEmptyTimeHints() {
+            for (id in listOf("introMinutes", "introSeconds", "outroMinutes", "outroSeconds")) {
+                val field = waitForNode(id)
+                assertTrue(field.isShowingHintText)
+                assertEquals("00", field.text.toString())
+            }
+        }
         fun assertTimelineAndKeyboardHidden(positionMs: Long) {
             scenario.onActivity { activity ->
                 val sheet = seriesSkipSheet(activity)
@@ -1069,7 +1105,10 @@ class PlayerExperienceDeviceTest {
             openFromGear()
             assertFalse(waitForNode("markIntroButton").isEnabled)
             assertFalse(waitForNode("markOutroButton").isEnabled)
-            waitForNode("manualToggle")
+            assertTrue(waitForNode("manualToggle").performAction(AccessibilityNodeInfo.ACTION_CLICK))
+            assertEmptyTimeHints()
+            screenshot("series-skip-empty-portrait.png")
+            assertTrue(waitForNode("manualToggle").performAction(AccessibilityNodeInfo.ACTION_CLICK))
             mainValue { controller.seekTo(2_000L) }
             await { controller.canSeek && controller.currentPositionMs == 2_000L }
             val introButton = waitForNode("markIntroButton")
@@ -1114,8 +1153,8 @@ class PlayerExperienceDeviceTest {
             waitForText("片头 默认")
             waitForText("片尾 默认")
             assertTrue(waitForNode("manualToggle").performAction(AccessibilityNodeInfo.ACTION_CLICK))
-            assertTrue(waitForNode("introSeconds").isShowingHintText)
-            assertTrue(waitForNode("outroSeconds").isShowingHintText)
+            assertEmptyTimeHints()
+            screenshot("series-skip-empty-fullscreen.png")
             assertEquals(SeriesSkipTimes(2L, 3L), preferences.getSeriesTimes(mediaKey))
             assertTrue(waitForNode("saveButton").performAction(AccessibilityNodeInfo.ACTION_CLICK))
             await { preferences.getSeriesTimes(mediaKey) == SeriesSkipTimes() }
@@ -1347,6 +1386,39 @@ class PlayerExperienceDeviceTest {
 
     @Test
     @androidx.media3.common.util.UnstableApi
+    fun playerAccessibilityClickTogglesControlsBeforeAndAfterPlayerAttachment() = withPlayback { scenario, _ ->
+        val originalFlags = automation.serviceInfo.flags
+        try {
+            automation.serviceInfo = automation.serviceInfo.apply {
+                flags = flags or AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS or
+                    AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
+            }
+            lateinit var playerView: PlayerView
+            scenario.onActivity { activity ->
+                playerView = activity.findViewById(R.id.playerView)
+                playerView.controllerShowTimeoutMs = 0
+                playerView.hideController()
+            }
+            fun verifyClick() {
+                assertTrue(waitForNode("playerView").performAction(AccessibilityNodeInfo.ACTION_CLICK))
+                await { playerView.isControllerFullyVisible }
+                assertTrue(waitForNode("playerView").performAction(AccessibilityNodeInfo.ACTION_CLICK))
+                await { !playerView.isControllerFullyVisible }
+            }
+            verifyClick()
+            val player = mainValue { checkNotNull(playerView.player).also { playerView.player = null } }
+            try {
+                verifyClick()
+            } finally {
+                mainValue { playerView.player = player }
+            }
+        } finally {
+            automation.serviceInfo = automation.serviceInfo.apply { flags = originalFlags }
+        }
+    }
+
+    @Test
+    @androidx.media3.common.util.UnstableApi
     fun portraitGesturesAndPlaybackMenu() = withPlayback { scenario, controller ->
         val prefs = AutoSkipPreferenceStore(context)
         val originalAdvance = prefs.isAutoAdvanceEnabled()
@@ -1562,6 +1634,25 @@ class PlayerExperienceDeviceTest {
                     textWidth <= input.width - input.compoundPaddingStart - input.compoundPaddingEnd)
             }
         }
+        val previousFlags = automation.serviceInfo.flags
+        try {
+            automation.serviceInfo = automation.serviceInfo.apply {
+                flags = flags or AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS or
+                    AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
+            }
+            val fieldLabels = mapOf(
+                "introMinutes" to R.string.series_skip_intro_minutes,
+                "introSeconds" to R.string.series_skip_intro_seconds,
+                "outroMinutes" to R.string.series_skip_outro_minutes,
+                "outroSeconds" to R.string.series_skip_outro_seconds,
+            )
+            fieldLabels.forEach { (field, label) ->
+                val input = waitForNode(field)
+                assertEquals(context.getString(label), input.labeledBy?.contentDescription?.toString())
+            }
+        } finally {
+            automation.serviceInfo = automation.serviceInfo.apply { flags = previousFlags }
+        }
         screenshot("review-narrow-skip-fields.png")
         scenario.onActivity { drawer.dismissImmediately() }
         scenario.onActivity { activity ->
@@ -1579,7 +1670,7 @@ class PlayerExperienceDeviceTest {
                 val cell = grid.getChildAt(index)
                 val number = cell.findViewById<TextView>(R.id.pickNumber)
                 assertEquals(3, number.text.length)
-                assertTrue(cell.findViewById<View>(R.id.pickGlyph).isShown)
+                assertNotNull(cell.findViewById<TextView>(R.id.pickNumber).compoundDrawablesRelative[0])
                 assertTrue(number.paint.measureText(number.text.toString()) <= number.width)
             }
         }

@@ -10,6 +10,7 @@ import com.aiyifan.app.core.model.VideoSummary
 import com.aiyifan.app.databinding.ItemHomeLoadingBinding
 import com.aiyifan.app.databinding.ItemHomeVideoBinding
 import com.aiyifan.app.core.ui.bindPosterCaption
+import com.aiyifan.app.core.ui.calculateListDiff
 import com.aiyifan.app.core.ui.clipToRoundedOutline
 import com.bumptech.glide.RequestManager
 import com.bumptech.glide.Priority
@@ -48,10 +49,19 @@ class HomeVideoAdapter(
     }
 
     private fun rebuildItems() {
+        val updated = buildList {
+            addAll(videos.map(HomeFeedItem::Card))
+            if (videos.isNotEmpty() && isLoadingMore) add(HomeFeedItem.Loading)
+        }
+        val diff = calculateListDiff(items, updated, sameItem = { old, new ->
+            if (old is HomeFeedItem.Card && new is HomeFeedItem.Card) old.video.mediaKey == new.video.mediaKey
+            else old == new
+        }) { old, new ->
+            items[old] == updated[new] && (old < HIGH_PRIORITY_ITEM_COUNT) == (new < HIGH_PRIORITY_ITEM_COUNT)
+        }
         items.clear()
-        items.addAll(videos.map(HomeFeedItem::Card))
-        if (videos.isNotEmpty() && isLoadingMore) items.add(HomeFeedItem.Loading)
-        notifyDataSetChanged()
+        items.addAll(updated)
+        diff.dispatchUpdatesTo(this)
     }
 
     fun spanSizeAt(position: Int, spanCount: Int): Int = when (items.getOrNull(position)) {

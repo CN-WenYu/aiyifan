@@ -241,6 +241,7 @@ class DownloadsActivity : AppCompatActivity() {
                 when (repository.get(id)?.download?.state) {
                     Download.STATE_FAILED -> operation(id) { repository.retry(id) }
                     Download.STATE_STOPPED -> operation(id) { repository.resume(id) }
+                    else -> Unit
                 }
             }
         }

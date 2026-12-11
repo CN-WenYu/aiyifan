@@ -31,7 +31,7 @@
 
                 <ImageButton android:id="@+id/fullScreenBackButton" android:layout_width="@dimen/dp_48" android:layout_height="match_parent" android:background="@android:color/transparent" android:contentDescription="@string/hardcoded_text_001" android:padding="@dimen/dp_12" android:src="@drawable/ic_back" app:tint="@android:color/white" />
 
-                <TextView android:id="@+id/fullScreenVideoTitle" android:layout_width="@dimen/dp_0" android:layout_height="wrap_content" android:layout_marginEnd="@dimen/dp_16" android:layout_weight="1" android:ellipsize="end" android:maxLines="1" android:textColor="@android:color/white" android:textSize="@dimen/sp_16" />
+                <TextView android:id="@+id/fullScreenVideoTitle" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_marginEnd="@dimen/dp_16" android:layout_weight="1" android:ellipsize="end" android:maxLines="1" android:textColor="@android:color/white" android:textSize="@dimen/sp_16" />
 
                 <ImageButton android:id="@+id/fullScreenListenVideoButton" android:layout_width="@dimen/dp_48" android:layout_height="@dimen/dp_48" android:background="?attr/selectableItemBackgroundBorderless" android:contentDescription="@string/listen_video" android:padding="@dimen/dp_12" android:src="@drawable/ic_listen_video" app:tint="@android:color/white" />
                 <ImageButton android:id="@+id/fullScreenLockButton" android:layout_width="@dimen/dp_48" android:layout_height="match_parent" android:background="@android:color/transparent" android:contentDescription="@string/player_lock_screen" android:padding="@dimen/dp_12" android:src="@drawable/ic_lock" app:tint="@android:color/white" />
@@ -237,7 +237,7 @@
                             android:text="@string/hardcoded_text_027" android:textColor="@color/text_primary"
                             android:textSize="@dimen/sp_16" android:textStyle="bold" />
 
-                        <LinearLayout android:id="@+id/episodeAllButton" android:layout_width="@dimen/dp_0"
+                        <LinearLayout android:id="@+id/episodeAllButton" android:layout_width="0dp"
                             android:layout_height="match_parent" android:layout_weight="1"
                             android:background="?attr/selectableItemBackground" android:clickable="true"
                             android:focusable="true" android:gravity="center_vertical|end" android:orientation="horizontal">

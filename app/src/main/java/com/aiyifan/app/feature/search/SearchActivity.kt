@@ -84,7 +84,7 @@ class SearchActivity : AppCompatActivity() {
                         savedInstanceState?.getString(STATE_SOURCE_NAME) ?: bangumiName,
                     ),
                     SearchHistory(applicationContext, anime, shortDrama),
-                    if (shortDrama) applicationContext else null,
+                    if (shortDrama) application else null,
                 )
             }
         })[SearchViewModel::class.java]

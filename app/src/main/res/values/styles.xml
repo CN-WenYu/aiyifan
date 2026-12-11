@@ -84,9 +84,9 @@
         <item name="colorSecondary">@color/accent</item>
     </style>
 
-    <style name="NavigationRailLabel">
-        <item name="android:textSize">@dimen/sp_12</item>
-        <item name="android:fontFamily">sans</item>
+
+    <style name="Theme.Aiyifan.Page" parent="AppTheme">
+        <item name="android:windowBackground">@color/page_bg</item>
     </style>
 
     <style name="MineActionRow">
@@ -234,6 +234,7 @@
         <item name="android:layout_weight">1</item>
         <item name="android:minHeight">@dimen/series_skip_field_height</item>
         <item name="android:background">@drawable/bg_series_skip_field</item>
+        <item name="android:hint">@string/series_skip_time_hint</item>
         <item name="android:gravity">center</item>
         <item name="android:inputType">number</item>
         <item name="android:padding">4dp</item>
@@ -248,7 +249,6 @@
         <item name="android:layout_height">wrap_content</item>
         <item name="android:layout_marginStart">4dp</item>
         <item name="android:layout_marginEnd">8dp</item>
-        <item name="android:importantForAccessibility">no</item>
         <item name="android:textColor">@color/text_secondary</item>
         <item name="android:textSize">12sp</item>
     </style>

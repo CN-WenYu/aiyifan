@@ -11,7 +11,7 @@
             android:layout_gravity="start" android:padding="16dp" android:src="@drawable/ic_back"
             android:background="?attr/selectableItemBackgroundBorderless" android:contentDescription="@string/hardcoded_text_001" app:tint="@color/text_primary" />
         <FrameLayout android:layout_width="wrap_content" android:layout_height="match_parent"
-            android:layout_gravity="end" android:paddingEnd="@dimen/dp_16">
+            android:layout_gravity="end" android:paddingStart="0dp" android:paddingEnd="@dimen/dp_16">
             <com.google.android.material.button.MaterialButton android:id="@+id/editButton" style="@style/Widget.Aiyifan.TopBarAction"
                 android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_gravity="end|center_vertical"
                 android:layout_marginEnd="@dimen/action_bar_label_edge_compensation" android:text="@string/download_edit" />
@@ -22,7 +22,7 @@
         <com.google.android.material.button.MaterialButton android:id="@+id/startAllButton" style="@style/Widget.Aiyifan.QueueButton"
             android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/download_start_all"
             app:backgroundTint="@color/download_button_background" app:icon="@drawable/ic_play" app:iconTint="@color/download_primary_label" app:iconSize="16dp" android:textColor="@color/download_primary_label" />
-        <Space android:layout_width="@dimen/dp_16" android:layout_height="1dp" android:layout_weight="1" />
+        <Space android:layout_width="0dp" android:layout_height="1dp" android:layout_weight="1" />
         <com.google.android.material.button.MaterialButton android:id="@+id/parallelButton" style="@style/Widget.Aiyifan.QueueButton"
             android:layout_width="wrap_content" android:layout_height="wrap_content" android:minHeight="48dp" android:textColor="@color/text_primary" />
     </LinearLayout>

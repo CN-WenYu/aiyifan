@@ -18,8 +18,8 @@
 
   <LinearLayout android:id="@id/exo_bottom_bar"
       android:layout_width="match_parent"
-      android:layout_height="@dimen/exo_styled_bottom_bar_height"
-      android:layout_marginTop="@dimen/exo_styled_bottom_bar_margin_top"
+      android:layout_height="@dimen/player_controls_bar_height"
+      android:layout_marginTop="@dimen/player_controls_bar_top_margin"
       android:layout_gravity="bottom"
       android:background="@drawable/bg_player_bottom_fade"
       android:gravity="center_vertical"
@@ -29,13 +29,14 @@
     <LinearLayout android:id="@id/exo_time"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:paddingStart="@dimen/exo_styled_bottom_bar_time_padding"
-        android:paddingEnd="@dimen/exo_styled_bottom_bar_time_padding"
-        android:paddingLeft="@dimen/exo_styled_bottom_bar_time_padding"
-        android:paddingRight="@dimen/exo_styled_bottom_bar_time_padding"
+        android:paddingStart="@dimen/player_controls_time_padding"
+        android:paddingEnd="@dimen/player_controls_time_padding"
+        android:paddingLeft="@dimen/player_controls_time_padding"
+        android:paddingRight="@dimen/player_controls_time_padding"
         android:layoutDirection="ltr">
 
       <ImageButton android:id="@id/exo_play_pause"
+          android:contentDescription="@string/listen_video_play"
           style="@style/ExoStyledControls.Button.Center.PlayPause"
           android:layout_width="48dp"
           android:layout_height="48dp"
@@ -102,6 +103,7 @@
               android:visibility="gone" />
 
           <ImageButton android:id="@id/exo_subtitle"
+              android:contentDescription="@string/player_subtitle_tracks"
               style="@style/ExoStyledControls.Button.Bottom.CC"/>
 
           <TextView android:id="@+id/playerSleepTimerButton"
@@ -127,18 +129,19 @@
 
   <View android:id="@id/exo_progress_placeholder"
       android:layout_width="match_parent"
-      android:layout_height="@dimen/exo_styled_progress_layout_height"
+      android:layout_height="@dimen/player_controls_progress_height"
       android:layout_gravity="bottom"
-      android:layout_marginBottom="@dimen/exo_styled_progress_margin_bottom"/>
+      android:layout_marginBottom="@dimen/player_controls_progress_bottom_margin"/>
 
   <FrameLayout android:id="@id/exo_minimal_controls"
       android:visibility="invisible"
       android:layout_width="match_parent"
       android:layout_height="wrap_content"
       android:layout_gravity="bottom"
-      android:layout_marginBottom="@dimen/exo_styled_minimal_controls_margin_bottom">
+      android:layout_marginBottom="@dimen/player_controls_compact_bottom_margin">
 
     <ImageButton android:id="@+id/playerCompactPlayPause"
+        android:contentDescription="@string/listen_video_play"
         style="@style/ExoStyledControls.Button.Center.PlayPause"
         android:layout_width="48dp"
         android:layout_height="48dp"

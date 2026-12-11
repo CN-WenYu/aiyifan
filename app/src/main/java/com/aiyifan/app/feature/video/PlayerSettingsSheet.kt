@@ -68,12 +68,6 @@ internal class PlayerSettingsSheet(
         dialog = null
     }
 
-    fun showSpeed() = showSpeed(
-        SPEEDS,
-        activity.resources.getStringArray(MediaR.array.exo_controls_playback_speeds).toList(),
-        MediaR.string.exo_controls_playback_speed,
-    )
-
     fun showSettings() {
         val player = playerView.player
         val panel = sidePanel()
@@ -85,18 +79,18 @@ internal class PlayerSettingsSheet(
             if (panel == null) portraitTimer?.let { add(R.string.sleep_timer_title to it) }
             pictureMode?.let { add(R.string.player_picture_mode to { showPictureMode(it()) }) }
             if (!inlineSpeed && panel == null && player?.isCommandAvailable(Player.COMMAND_SET_SPEED_AND_PITCH) == true) {
-                add(MediaR.string.exo_controls_playback_speed to ::showSpeed)
+                add(R.string.player_speed_sheet_title to ::showSpeed)
             }
             if (player != null && player.isCommandAvailable(Player.COMMAND_GET_TRACKS) &&
                 player.isCommandAvailable(Player.COMMAND_SET_TRACK_SELECTION_PARAMETERS)
             ) {
-                add(MediaR.string.exo_track_selection_title_audio to { showTracks(player, C.TRACK_TYPE_AUDIO) })
+                add(R.string.player_audio_tracks to { showTracks(player, C.TRACK_TYPE_AUDIO) })
             }
         }
         val toggle = toggleOption()
         if (entries.isEmpty() && toggle == null && autoAdvance == null && !inlineSpeed) return
         showOptions(
-            activity.getString(if (portraitTimer == null) MediaR.string.exo_controls_settings_description else R.string.player_menu),
+            activity.getString(if (portraitTimer == null) R.string.player_settings else R.string.player_menu),
             entries.map { activity.getString(it.first) },
             toggle = toggle,
             panel = panel,
@@ -139,12 +133,16 @@ internal class PlayerSettingsSheet(
         return binding.root
     }
 
-    fun showSpeed(speeds: List<Float>, labels: List<String>, title: Int) {
+    fun showSpeed() {
         val player = playerView.player ?: return
-        val selected = speeds.indices.minBy { abs(speeds[it] - player.playbackParameters.speed) }
-        showOptions(activity.getString(title), labels, selectedIndex = selected) { index ->
+        val selected = SPEEDS.indices.minBy { abs(SPEEDS[it] - player.playbackParameters.speed) }
+        val labels = SPEEDS.map { speed ->
+            if (speed == 1f) activity.getString(R.string.player_speed_normal)
+            else activity.getString(R.string.player_speed_multiple, speed.toString().removeSuffix(".0"))
+        }
+        showOptions(activity.getString(R.string.player_speed_sheet_title), labels, selectedIndex = selected) { index ->
             if (playerView.player === player && player.isCommandAvailable(Player.COMMAND_SET_SPEED_AND_PITCH)) {
-                player.setPlaybackSpeed(speeds[index])
+                player.setPlaybackSpeed(SPEEDS[index])
             }
         }
     }
@@ -178,8 +176,8 @@ internal class PlayerSettingsSheet(
         val selection = choices.indexOfFirst {
             it.group.isTrackSelected(it.index) && (subtitles || parameters.overrides.containsKey(it.group.mediaTrackGroup))
         } + 1
-        val title = if (subtitles) R.string.player_subtitle_tracks else MediaR.string.exo_track_selection_title_audio
-        val default = if (subtitles || choices.isEmpty()) MediaR.string.exo_track_selection_none else MediaR.string.exo_track_selection_auto
+        val title = if (subtitles) R.string.player_subtitle_tracks else R.string.player_audio_tracks
+        val default = if (subtitles || choices.isEmpty()) R.string.player_track_none else R.string.player_track_auto
         showOptions(
             activity.getString(title),
             listOf(activity.getString(default)) + choices.map(TrackChoice::label),

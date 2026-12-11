@@ -6,6 +6,7 @@ import android.content.Context
 import android.net.Uri
 import android.os.Looper
 import androidx.core.content.edit
+import androidx.core.net.toUri
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
@@ -434,7 +435,9 @@ class OfflineDownloadRepository(
     }
 
     private suspend fun prepareRequest(id: String, resolved: DownloadMetadata): DownloadRequest {
-        val uri = Uri.parse(resolved.episode.mediaUrl)
+        val mediaUrl = resolved.episode.mediaUrl
+            ?: throw DownloadPreparationException(IllegalArgumentException("Missing download URL"))
+        val uri = mediaUrl.toUri()
         requireDownload(uri.scheme == "https" || uri.scheme == "http", DownloadFailure.SOURCE)
         val type = Util.inferContentType(uri)
         requireDownload(type == C.CONTENT_TYPE_HLS || type == C.CONTENT_TYPE_OTHER, DownloadFailure.FORMAT)

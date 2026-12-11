@@ -1,33 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- 侧边栏单个目的地：图标在上、标题在下，间距由本布局控制而不是 Material 内部布局。 -->
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<TextView xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools"
     android:id="@+id/railItem"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:background="?attr/selectableItemBackground"
+    android:foreground="?attr/selectableItemBackground"
     android:clickable="true"
     android:focusable="true"
-    android:gravity="center_horizontal"
+    android:drawablePadding="2dp"
+    android:ellipsize="end"
+    android:gravity="center"
+    android:maxLines="1"
     android:minHeight="56dp"
-    android:orientation="vertical"
     android:paddingTop="8dp"
-    android:paddingBottom="8dp">
-
-    <ImageView
-        android:id="@+id/railIcon"
-        android:layout_width="24dp"
-        android:layout_height="24dp"
-        android:importantForAccessibility="no"
-        tools:src="@drawable/ic_home" />
-
-    <TextView
-        android:id="@+id/railLabel"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="2dp"
-        android:ellipsize="end"
-        android:maxLines="1"
-        android:textSize="12sp"
-        tools:text="首页" />
-</LinearLayout>
+    android:paddingBottom="8dp"
+    android:textSize="12sp"
+    tools:text="首页" />

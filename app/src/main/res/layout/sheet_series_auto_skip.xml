@@ -250,24 +250,26 @@
                     <EditText
                         android:id="@+id/introMinutes"
                         style="@style/SeriesSkipTimeField"
-                        android:contentDescription="@string/series_skip_intro_minutes"
-                        android:hint="@string/series_skip_time_hint"
                         android:importantForAutofill="no"
                         android:maxLength="3" />
 
                     <TextView
+                        android:id="@+id/introMinutesLabel"
+                        android:contentDescription="@string/series_skip_intro_minutes"
+                        android:labelFor="@id/introMinutes"
                         style="@style/SeriesSkipTimeUnit"
                         android:text="@string/series_skip_field_minutes_unit" />
 
                     <EditText
                         android:id="@+id/introSeconds"
                         style="@style/SeriesSkipTimeField"
-                        android:contentDescription="@string/series_skip_intro_seconds"
-                        android:hint="@string/series_skip_time_hint"
                         android:importantForAutofill="no"
                         android:maxLength="2" />
 
                     <TextView
+                        android:id="@+id/introSecondsLabel"
+                        android:contentDescription="@string/series_skip_intro_seconds"
+                        android:labelFor="@id/introSeconds"
                         style="@style/SeriesSkipTimeUnit"
                         android:text="@string/series_skip_field_seconds_unit" />
                 </LinearLayout>
@@ -290,24 +292,26 @@
                     <EditText
                         android:id="@+id/outroMinutes"
                         style="@style/SeriesSkipTimeField"
-                        android:contentDescription="@string/series_skip_outro_minutes"
-                        android:hint="@string/series_skip_time_hint"
                         android:importantForAutofill="no"
                         android:maxLength="3" />
 
                     <TextView
+                        android:id="@+id/outroMinutesLabel"
+                        android:contentDescription="@string/series_skip_outro_minutes"
+                        android:labelFor="@id/outroMinutes"
                         style="@style/SeriesSkipTimeUnit"
                         android:text="@string/series_skip_field_minutes_unit" />
 
                     <EditText
                         android:id="@+id/outroSeconds"
                         style="@style/SeriesSkipTimeField"
-                        android:contentDescription="@string/series_skip_outro_seconds"
-                        android:hint="@string/series_skip_time_hint"
                         android:importantForAutofill="no"
                         android:maxLength="2" />
 
                     <TextView
+                        android:id="@+id/outroSecondsLabel"
+                        android:contentDescription="@string/series_skip_outro_seconds"
+                        android:labelFor="@id/outroSeconds"
                         style="@style/SeriesSkipTimeUnit"
                         android:text="@string/series_skip_field_seconds_unit" />
                 </LinearLayout>
@@ -331,44 +335,39 @@
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:orientation="vertical"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
         android:paddingStart="16dp"
         android:paddingTop="8dp"
         android:paddingEnd="16dp"
         android:paddingBottom="8dp">
 
-        <LinearLayout
-            android:layout_width="match_parent"
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/resetButton"
+            style="@style/Widget.MaterialComponents.Button.TextButton"
+            android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:gravity="center_vertical">
+            android:minHeight="48dp"
+            android:paddingStart="4dp"
+            android:paddingEnd="4dp"
+            android:text="@string/series_skip_reset"
+            android:textColor="@color/text_secondary" />
 
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/resetButton"
-                style="@style/Widget.MaterialComponents.Button.TextButton"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:minHeight="48dp"
-                android:paddingStart="4dp"
-                android:paddingEnd="4dp"
-                android:text="@string/series_skip_reset"
-                android:textColor="@color/text_secondary" />
+        <Space
+            android:layout_width="0dp"
+            android:layout_height="0dp"
+            android:layout_weight="1" />
 
-            <Space
-                android:layout_width="0dp"
-                android:layout_height="0dp"
-                android:layout_weight="1" />
-
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/saveButton"
-                style="@style/Widget.Aiyifan.BrandActionButton"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="8dp"
-                android:minWidth="88dp"
-                android:minHeight="48dp"
-                android:text="@string/series_skip_save"
-                android:textColor="@color/download_primary_label"
-                app:backgroundTint="@color/accent" />
-        </LinearLayout>
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/saveButton"
+            style="@style/Widget.Aiyifan.BrandActionButton"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="8dp"
+            android:minWidth="88dp"
+            android:minHeight="48dp"
+            android:text="@string/series_skip_save"
+            android:textColor="@color/download_primary_label"
+            app:backgroundTint="@color/accent" />
     </LinearLayout>
 </LinearLayout>

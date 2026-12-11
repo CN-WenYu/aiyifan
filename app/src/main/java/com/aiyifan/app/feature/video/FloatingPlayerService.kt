@@ -26,6 +26,7 @@ import androidx.core.content.IntentCompat
 import androidx.media3.ui.PlayerView
 import com.aiyifan.app.R
 import com.aiyifan.app.core.data.AppGraph
+import com.aiyifan.app.databinding.ViewFloatingPlayerBinding
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -85,7 +86,8 @@ class FloatingPlayerService : Service() {
             createNotificationChannel()
             startForeground(NOTIFICATION_ID, buildMediaNotification())
 
-            val root = LayoutInflater.from(this).inflate(R.layout.view_floating_player, null)
+            val binding = ViewFloatingPlayerBinding.inflate(LayoutInflater.from(this))
+            val root = binding.root
             val params = createLayoutParams()
             floatingRoot = root
             layoutParams = params
@@ -94,7 +96,7 @@ class FloatingPlayerService : Service() {
 
             windowManager.addView(root, params)
             attachmentAttempted = true
-            controller.attach(root.findViewById<PlayerView>(R.id.floatingPlayerView))
+            controller.attach(binding.floatingPlayerView)
             controller.hasOverlayOwner = true
             removePositionListener = controller.addPositionListener { positionMs ->
                 renderNextEpisodeHint(root)
@@ -183,8 +185,15 @@ class FloatingPlayerService : Service() {
 
         val dragTouchListener = DragTouchListener()
         root.setOnTouchListener(dragTouchListener)
-        root.findViewById<PlayerView>(R.id.floatingPlayerView).setOnTouchListener(dragTouchListener)
-        root.findViewById<View>(R.id.floatingRestoreHandle).setOnTouchListener(dragTouchListener)
+        root.findViewById<PlayerView>(R.id.floatingPlayerView).apply {
+            contentDescription = getString(R.string.floating_player_toggle_controls)
+            setOnClickListener { toggleControls(root) }
+            setOnTouchListener(dragTouchListener)
+        }
+        root.findViewById<View>(R.id.floatingRestoreHandle).apply {
+            setOnClickListener { restoreFloatingWindow(showControls = true) }
+            setOnTouchListener(dragTouchListener)
+        }
     }
 
     private fun createLayoutParams(): WindowManager.LayoutParams {
@@ -539,17 +548,16 @@ class FloatingPlayerService : Service() {
                     if (isDragging) {
                         lastTapUpTimeMs = 0L
                         settleAfterDrag(params)
-                    } else if (event.actionMasked == MotionEvent.ACTION_UP) {
-                        if (wasHiddenOnDown) {
-                            floatingRoot?.let(::showControls)
-                        } else {
-                            val tapCount = if (event.eventTime - lastTapUpTimeMs <= DOUBLE_TAP_TIMEOUT_MS) 2 else 1
-                            lastTapUpTimeMs = event.eventTime
-                            when (FloatingTapPolicy.action(tapCount, dragged = false, scaled = false)) {
-                                FloatingTapAction.ToggleControls -> floatingRoot?.let(::toggleControls)
-                                FloatingTapAction.RestoreActivity -> restorePlayerActivity()
-                                FloatingTapAction.None -> Unit
-                            }
+                    } else if (wasHiddenOnDown) {
+                        floatingRoot?.let(::showControls)
+                    } else {
+                        val tapCount = if (event.eventTime - lastTapUpTimeMs <= DOUBLE_TAP_TIMEOUT_MS) 2 else 1
+                        lastTapUpTimeMs = event.eventTime
+                        when (FloatingTapPolicy.action(tapCount, dragged = false, scaled = false)) {
+                            FloatingTapAction.ToggleControls ->
+                                floatingRoot?.findViewById<View>(R.id.floatingPlayerView)?.performClick()
+                            FloatingTapAction.RestoreActivity -> restorePlayerActivity()
+                            FloatingTapAction.None -> Unit
                         }
                     }
                     return true

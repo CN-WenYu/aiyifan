@@ -184,7 +184,7 @@ class HistoryActivity : AppCompatActivity() {
         binding.actionButton.setText(if (selection == null) R.string.history_clear else R.string.history_delete)
         binding.actionButton.isEnabled = if (selection == null) items.isNotEmpty() else selection!!.isNotEmpty()
         binding.actionButton.alpha = if (binding.actionButton.isEnabled) 1f else 0.4f
-        binding.emptyState.isVisible = items.isEmpty()
+        binding.emptyView.isVisible = items.isEmpty()
         binding.emptyView.setText(R.string.history_empty)
     }
 
