@@ -2,6 +2,17 @@
 
 [编号清单](../requirements/ui-consistency.md) · [弹窗容器](../design/components/dialogs.md) · [操作栏与分组](../design/patterns/action-bars.md)
 
+## 我的观看记录图标
+
+- 从首页进入「我的」，检查观看记录图标与首页历史图标采用相同的轮廓，点击观看记录后确认进入 `HistoryActivity`。API 35 手机与平板的浅色、深色均完成检查。
+- 截图位于 `artifacts/ui-consistency/mine-history-icon/{emulator-5554,emulator-5556}/{light,dark}/`，每组包含 `home.png`、`mine.png`、`history.png`。
+- 资源引用检查确认首页、短剧、追番和「我的」均使用 `ic_catalog_history`，旧图标在 Android 源码中已无引用。Debug 构建、Android Lint、`MineLayoutTest` 和 `git diff --check` 通过。
+
+## 我的选项图标
+
+- Android「我的」的观看记录、收藏、热门、主题、同时下载数量和移动网络下载共用 `MineActionIcon` 的主题橙色与图标底座。按 #7 的路径在 API 35 手机和平板上切换应用浅色、深色，核对图标并打开观看记录。视觉截图为同一目录下各组合的 `mine.png`，平板截图包含六项图标。
+- Debug 构建、Android Lint、16 项针对性本地单测和 `git diff --check` 通过。
+
 ## Android 下载 Tab 底部编辑栏（#6）
 
 - 原因是底部编辑栏随下载页的滚动容器一起偏移，顶栏展开时按钮被裁切。将编辑栏移出滚动容器后，由主界面给宽屏下载页补足底部系统安全区。顶栏根据展开时的列表可用高度决定是否折叠。

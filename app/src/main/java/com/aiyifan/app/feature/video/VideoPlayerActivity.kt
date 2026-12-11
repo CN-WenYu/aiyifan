@@ -1053,25 +1053,34 @@ class VideoPlayerActivity : AppCompatActivity() {
     private fun showSeriesSkipSheet() {
         val series = detail?.takeIf { it.episodes.size > 1 } ?: return
         if (!ownsPlaybackSelection() || series.mediaKey != playbackController.requestedMediaKey) return
-        // 标记能力只取决于「同一集 + 有真实时长与进度」，不复用 canSeek。
-        // canSeek 为进度条拖拽设计，额外包含 !isLoading 与 engine.isReady；
-        // 播放中短暂加载时它为 false，但时长与位置都已有效。
-        val episode = playbackController.activeSession?.takeIf { it.detail.mediaKey == series.mediaKey }?.episode
-        val durationMs = if (episode != null && !playbackController.hasPlaybackError) playbackController.durationMs else 0L
-        val canMark = SeriesSkipMarkers.canMark(
-            sameEpisode = episode != null,
-            hasPlaybackError = playbackController.hasPlaybackError,
-            positionMs = playbackController.currentPositionMs,
-            durationMs = durationMs,
-        )
-        val markers = if (canMark) {
-            SeriesSkipMarkers.fromPlayback(playbackController.currentPositionMs, durationMs)
-        } else SeriesSkipMarkers()
+        fun availablePlayback(): SeriesAutoSkipSheet.Playback? {
+            if (!ownsPlaybackSelection() || !playbackController.canSeek) return null
+            val episode = playbackController.activeSession
+                ?.takeIf { it.detail.mediaKey == series.mediaKey }?.episode ?: return null
+            val duration = playbackController.durationMs
+            if (playbackController.hasPlaybackError) return null
+            val position = playbackController.currentPositionMs.coerceIn(0L, duration)
+            return SeriesAutoSkipSheet.Playback(episode, duration, position, playbackController.supportsSeeking)
+        }
         seriesSkipSheet?.dismiss()
         seriesSkipSheet = SeriesAutoSkipSheet.show(
-            this, autoSkipPreferenceStore.getSeriesTimes(series.mediaKey), markers,
-            episode = episode,
-            durationMs = durationMs,
+            this, autoSkipPreferenceStore.getSeriesTimes(series.mediaKey),
+            playback = ::availablePlayback,
+            beginSeekPreview = {
+                val active = playbackController.activeSession
+                if (ownsPlaybackSelection() && active?.detail?.mediaKey == series.mediaKey) {
+                    playbackController.beginSeekPreview()
+                } else null
+            },
+            observePlayback = { refresh ->
+                val stopState = playbackController.addStateListener(refresh)
+                val stopPosition = playbackController.addPositionListener { refresh() }
+                val stopObserving = {
+                    stopState()
+                    stopPosition()
+                }
+                stopObserving
+            },
             sidePanel = newSidePanel(wide = true),
             present = ::presentPlayerDialog,
         ) { autoSkipPreferenceStore.setSeriesTimes(series.mediaKey, it) }
@@ -1127,7 +1136,7 @@ class VideoPlayerActivity : AppCompatActivity() {
         ownsPlaybackSelection() && playbackController.canSeek && !playbackController.hasPlaybackError &&
             activeSidePanel == null && restorePipLayout == null && !isInAppMiniPlayerVisible &&
             fullscreenLockState.value == FullscreenLockState.Value.UNLOCKED &&
-            binding.playerView.player?.isCommandAvailable(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM) == true
+            binding.playerView.player != null && playbackController.supportsSeeking
 
     @androidx.annotation.OptIn(UnstableApi::class)
     private fun applyPictureMode(mode: PlayerPictureMode) {

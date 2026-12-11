@@ -146,6 +146,17 @@
 
 #11 补充 #10 的标题规则。本轮入口与弹窗以 #12、#13 为准，旧 #4、#6 的截图作为历史记录。
 
+### 2026-12-10 本剧跳过时间
+
+| 编号 | 用户原意 | 状态 | 代码位置 | 验收证据 |
+|---|---|---|---|---|
+| #63 | 竖屏与全屏采用按进度标记的方案，将播放位置和片头片尾跳过范围合并到一条时间轴 | 已验收 | `SeriesAutoSkipSheet`、`sheet_series_auto_skip.xml` | [设备复验](../validation/player-detail.md#本剧跳过时间) |
+| #64 | 缓冲或进度不可用时隐藏标记卡，进度恢复后自动显示。横竖屏标记按钮的跳过时长另起一行，生效提示放在标记卡与手动输入之间 | 已验收 | `SeriesAutoSkipSheet`、`sheet_series_auto_skip.xml` | [设备复验](../validation/player-detail.md#本剧跳过时间) |
+| #65 | 弹窗内时间轴随视频更新，拖动时间轴定位并同步视频画面，可以直接标记目标位置 | 已验收 | `SeriesAutoSkipSheet`、`VideoPlayerActivity` | [设备复验](../validation/player-detail.md#本剧跳过时间) |
+| #66 | 仅在片源支持定位时启用滑块。拖动只预览，松手后写入最终观看进度，取消时恢复起点。标记采用按钮当前显示的时长 | 已验收 | `SeriesAutoSkipSheet`、`VideoPlaybackController` | [设备复验](../validation/player-detail.md#跳过时间审查复验66)，`artifacts/detail-page/series-skip-review/` |
+
+#63–#65 更新 #13 和 #30 的弹窗规格。标记操作移至时间轴下方，手动分秒默认折叠。时间轴后续改为随播放更新，并支持拖动定位。
+
 ### 2026-12-05 本轮播放详情需求
 
 | 编号 | 用户原话或原意 | 状态 | 代码位置 | 验收证据 |

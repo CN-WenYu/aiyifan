@@ -791,6 +791,52 @@ class VideoPlaybackControllerTest {
     }
 
     @Test
+    fun `seek preview only persists the final position even when pause and seek callbacks save history`() {
+        val writes = mutableListOf<Long>()
+        val repository = object : CatalogRepository by FakeCatalogRepository() {
+            override fun saveHistory(detail: VideoDetail, episode: Episode, progressMs: Long, durationMs: Long) {
+                writes += progressMs
+            }
+        }
+        val engine = FakePlaybackEngine(currentPosition = 5_000L, duration = 25_000L)
+        val controller = VideoPlaybackController(engine, repository, FakePlaybackSession(), animeRecoveryDelayMs = 0L)
+        controller.prepare(sampleDetail(), sampleEpisode())
+        engine.supportsSeeking = false
+        assertEquals(null, controller.beginSeekPreview())
+        assertTrue(controller.playWhenReady)
+
+        engine.supportsSeeking = true
+        val preview = checkNotNull(controller.beginSeekPreview())
+        assertFalse(controller.playWhenReady)
+        preview.moveTo(10_000L)
+        engine.dispatchSeek()
+        engine.dispatchState()
+        preview.moveTo(16_000L)
+        engine.dispatchSeek()
+        controller.saveHistory()
+        assertEquals(emptyList<Long>(), writes)
+
+        engine.isReady = false
+        preview.finish(0L)
+        assertEquals(0L, engine.currentPosition)
+        engine.dispatchSeek()
+        engine.isReady = true
+        engine.dispatchState()
+        assertEquals(listOf(0L), writes)
+
+        val canceled = checkNotNull(controller.beginSeekPreview())
+        canceled.moveTo(21_000L)
+        canceled.finish(null)
+        engine.dispatchSeek()
+        engine.dispatchState()
+        assertEquals(0L, engine.currentPosition)
+        assertEquals(listOf(0L), writes)
+
+        controller.seekTo(7_000L)
+        assertEquals(listOf(0L, 7_000L), writes)
+    }
+
+    @Test
     fun `relative seek ignores unknown duration unprepared and loading states`() = runBlocking {
         val gate = CompletableDeferred<Episode>()
         val repository = object : CatalogRepository by FakeCatalogRepository() {
@@ -1478,12 +1524,14 @@ class VideoPlaybackControllerTest {
         override var hasEnded = false
         override var isPlaying = false
         override var playWhenReady = false
+        override var supportsSeeking = true
         var setMediaCalls = 0
         var releaseCalls = 0
         var seekPositionMs = 0L
         var onPrepare: () -> Unit = {}
         private val positionListeners = linkedSetOf<(Long) -> Unit>()
         private val stateListeners = linkedSetOf<() -> Unit>()
+        private val seekListeners = linkedSetOf<() -> Unit>()
         private val firstFrameListeners = linkedSetOf<() -> Unit>()
         override var hasRenderedFirstFrame = false
 
@@ -1501,6 +1549,13 @@ class VideoPlaybackControllerTest {
         }
 
         fun dispatchState() = stateListeners.toList().forEach { it() }
+
+        override fun addSeekListener(listener: () -> Unit): () -> Unit {
+            seekListeners += listener
+            return { seekListeners -= listener }
+        }
+
+        fun dispatchSeek() = seekListeners.toList().forEach { it() }
 
         override fun addFirstFrameListener(listener: () -> Unit): () -> Unit {
             firstFrameListeners += listener

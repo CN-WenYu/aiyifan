@@ -2,27 +2,49 @@ package com.aiyifan.app.feature.video
 
 import android.app.Dialog
 import android.content.Context
+import android.graphics.Rect
+import android.os.SystemClock
 import android.view.LayoutInflater
 import android.view.View
 import android.view.WindowManager
+import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
+import android.widget.TextView
+import androidx.annotation.StringRes
+import androidx.core.view.AccessibilityDelegateCompat
 import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.accessibility.AccessibilityNodeInfoCompat
+import androidx.core.view.doOnAttach
+import androidx.core.view.doOnDetach
+import androidx.core.view.doOnNextLayout
 import androidx.core.view.isVisible
 import androidx.core.view.updateLayoutParams
 import androidx.core.widget.doAfterTextChanged
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.ui.TimeBar
 import com.aiyifan.app.R
 import com.aiyifan.app.core.model.Episode
 import com.aiyifan.app.core.ui.AppBottomSheetDialog
 import com.aiyifan.app.databinding.SheetSeriesAutoSkipBinding
 
+@androidx.annotation.OptIn(UnstableApi::class)
 internal object SeriesAutoSkipSheet {
+    data class Playback(
+        val episode: Episode?,
+        val durationMs: Long,
+        val positionMs: Long,
+        val supportsSeeking: Boolean = false,
+    )
+
     fun show(
         context: Context,
         times: SeriesSkipTimes,
-        markers: SeriesSkipMarkers,
-        episode: Episode?,
-        durationMs: Long,
+        playback: () -> Playback?,
+        observePlayback: ((() -> Unit) -> (() -> Unit))? = null,
+        beginSeekPreview: (() -> VideoPlaybackController.SeekPreview?)? = null,
         sidePanel: PlayerSidePanel? = null,
         present: (Dialog) -> Unit = Dialog::show,
         onSave: (SeriesSkipTimes) -> Unit,
@@ -30,34 +52,141 @@ internal object SeriesAutoSkipSheet {
         val sheet = sidePanel ?: AppBottomSheetDialog(context)
         val binding = SheetSeriesAutoSkipBinding.inflate(LayoutInflater.from(sheet.context))
         ViewCompat.setAccessibilityHeading(binding.title, true)
+        binding.closeButton.setOnClickListener { sheet.dismiss() }
         binding.skipTrack.clipToOutline = true
+        var currentPlayback: Playback? = null
+        var scrubOrigin: Playback? = null
+        var seekPreview: VideoPlaybackController.SeekPreview? = null
+        var lastSeekAt: Long? = null
+        var markers: SeriesSkipMarkers? = null
         bindTime(binding.introMinutes, binding.introSeconds, times.introSeconds)
         bindTime(binding.outroMinutes, binding.outroSeconds, times.outroSeconds)
 
         fun renderPreview() {
+            val current = currentPlayback ?: return
             val intro = readTime(binding.introMinutes, binding.introSeconds)
             val outro = readTime(binding.outroMinutes, binding.outroSeconds)
-            val track = if (intro != null && outro != null) {
-                SeriesSkipLabels.track(durationMs, episode?.opSecond, episode?.epSecond, SeriesSkipTimes(intro, outro))
-            } else null
-            binding.skipTimeline.isVisible = track != null
-            if (track != null) {
-                setWeight(binding.trackIntro, track.introMs.toFloat())
-                setWeight(binding.trackMain, track.mainMs.toFloat())
-                setWeight(binding.trackOutro, track.outroMs.toFloat())
-                val introLabel = SeriesSkipLabels.duration(track.introMs / 1_000L)
-                val outroLabel = SeriesSkipLabels.duration(track.outroMs / 1_000L)
-                binding.trackIntroLabel.text = context.getString(R.string.series_skip_track_intro, introLabel)
-                binding.trackOutroLabel.text = context.getString(R.string.series_skip_track_outro, outroLabel)
-                binding.skipTimeline.contentDescription = context.getString(
-                    R.string.series_skip_timeline_description,
-                    introLabel,
-                    SeriesSkipLabels.duration(track.mainMs / 1_000L),
-                    outroLabel,
-                )
+            val track = SeriesSkipLabels.track(
+                current.durationMs, current.episode?.opSecond, current.episode?.epSecond,
+                SeriesSkipTimes(intro ?: 0L, outro ?: 0L),
+            ) ?: return
+            val introMs = if (intro != null) track.introMs else 0L
+            val outroMs = if (outro != null) track.outroMs else 0L
+            setWeight(binding.trackIntro, introMs)
+            setWeight(binding.trackMain, current.durationMs - introMs - outroMs)
+            setWeight(binding.trackOutro, outroMs)
+            val introLabel = rangeLabel(
+                context, R.string.series_skip_intro_label, intro?.let { introMs / 1_000L },
+            )
+            val outroLabel = rangeLabel(
+                context, R.string.series_skip_outro_label, outro?.let { outroMs / 1_000L },
+            )
+            if (binding.trackIntroLabel.text != introLabel) binding.trackIntroLabel.text = introLabel
+            if (binding.trackOutroLabel.text != outroLabel) binding.trackOutroLabel.text = outroLabel
+            binding.rangeWarning.isVisible = intro != null && outro != null &&
+                ((intro > 0L && intro * 1_000L != introMs) || (outro > 0L && outro * 1_000L != outroMs))
+        }
+
+        fun renderPosition(current: Playback) {
+            val time = context.getString(
+                R.string.series_skip_playback_time,
+                SeriesSkipLabels.duration(current.positionMs / 1_000L),
+                SeriesSkipLabels.duration(current.durationMs / 1_000L),
+            )
+            if (binding.playbackTime.text != time) binding.playbackTime.text = time
+            val availableMarks = SeriesSkipMarkers.fromPlayback(current.positionMs, current.durationMs)
+            if (markers != availableMarks) {
+                markers = availableMarks
+                renderMark(binding.markIntroButton, binding.markIntroTitle, binding.markIntroDuration, availableMarks.introSeconds)
+                renderMark(binding.markOutroButton, binding.markOutroTitle, binding.markOutroDuration, availableMarks.outroSeconds)
             }
         }
-        renderPreview()
+
+        fun refreshPlayback() {
+            if (scrubOrigin != null) return
+            val current = playback()
+            val previous = currentPlayback
+            currentPlayback = current
+            binding.playbackTimeBar.isEnabled = current?.supportsSeeking == true && beginSeekPreview != null
+            if (current == null) {
+                binding.markCard.isVisible = false
+                binding.rangeWarning.isVisible = false
+                return
+            }
+            if (previous?.episode != current.episode || previous?.durationMs != current.durationMs) {
+                binding.playbackTimeBar.setDuration(current.durationMs)
+                renderPreview()
+            }
+            if (previous?.positionMs != current.positionMs) binding.playbackTimeBar.setPosition(current.positionMs)
+            renderPosition(current)
+            binding.markCard.isVisible = true
+        }
+
+        val scrubListener = object : TimeBar.OnScrubListener {
+            override fun onScrubStart(timeBar: TimeBar, position: Long) {
+                scrubOrigin = currentPlayback ?: return
+                seekPreview = beginSeekPreview?.invoke()
+                if (seekPreview == null) {
+                    scrubOrigin = null
+                    return
+                }
+                lastSeekAt = null
+                onScrubMove(timeBar, position)
+            }
+
+            override fun onScrubMove(timeBar: TimeBar, position: Long) {
+                val origin = scrubOrigin ?: return
+                renderPosition(origin.copy(positionMs = position))
+                val now = SystemClock.uptimeMillis()
+                val last = lastSeekAt
+                if (last == null || now - last >= 150L) {
+                    lastSeekAt = now
+                    seekPreview?.moveTo(position)
+                }
+            }
+
+            override fun onScrubStop(timeBar: TimeBar, position: Long, canceled: Boolean) {
+                if (scrubOrigin == null) return
+                seekPreview?.finish(position.takeUnless { canceled })
+                seekPreview = null
+                scrubOrigin = null
+                refreshPlayback()
+            }
+        }
+        binding.playbackTimeBar.addListener(scrubListener)
+
+        fun setManualExpanded(expanded: Boolean) {
+            if (!expanded && binding.manualFields.hasFocus()) {
+                sheet.window?.let {
+                    WindowCompat.getInsetsController(it, binding.root).hide(WindowInsetsCompat.Type.ime())
+                }
+                binding.manualToggle.requestFocus()
+            }
+            if (expanded && !binding.manualFields.isVisible) {
+                binding.manualFields.doOnNextLayout { fields ->
+                    fields.requestRectangleOnScreen(Rect(0, 0, fields.width, fields.height), true)
+                }
+            }
+            binding.manualFields.isVisible = expanded
+            binding.manualChevron.rotation = if (expanded) 90f else 0f
+            ViewCompat.setStateDescription(binding.manualToggle, context.getString(
+                if (expanded) R.string.series_skip_manual_expanded else R.string.series_skip_manual_collapsed,
+            ))
+        }
+
+        val buttonAccessibility = object : AccessibilityDelegateCompat() {
+            override fun onInitializeAccessibilityNodeInfo(host: View, info: AccessibilityNodeInfoCompat) {
+                super.onInitializeAccessibilityNodeInfo(host, info)
+                info.className = Button::class.java.name
+            }
+        }
+        for (button in listOf(binding.manualToggle, binding.markIntroButton, binding.markOutroButton)) {
+            ViewCompat.setAccessibilityDelegate(button, buttonAccessibility)
+        }
+        binding.markIntroButton.clipToOutline = true
+        binding.markOutroButton.clipToOutline = true
+        binding.manualToggle.setOnClickListener { setManualExpanded(!binding.manualFields.isVisible) }
+        setManualExpanded(false)
         val fields = listOf(binding.introMinutes, binding.introSeconds, binding.outroMinutes, binding.outroSeconds)
         fields.forEach { field ->
             field.doAfterTextChanged {
@@ -65,15 +194,16 @@ internal object SeriesAutoSkipSheet {
                 renderPreview()
             }
         }
-        binding.markIntroButton.isEnabled = markers.introSeconds != null
         binding.markIntroButton.setOnClickListener {
-            markers.introSeconds?.let { bindTime(binding.introMinutes, binding.introSeconds, it) }
+            if (scrubOrigin != null || currentPlayback == null) return@setOnClickListener
+            markers?.introSeconds
+                ?.let { bindTime(binding.introMinutes, binding.introSeconds, it) }
         }
-        binding.markOutroButton.isEnabled = markers.outroSeconds != null
         binding.markOutroButton.setOnClickListener {
-            markers.outroSeconds?.let { bindTime(binding.outroMinutes, binding.outroSeconds, it) }
+            if (scrubOrigin != null || currentPlayback == null) return@setOnClickListener
+            markers?.outroSeconds
+                ?.let { bindTime(binding.outroMinutes, binding.outroSeconds, it) }
         }
-        binding.markUnavailable.isVisible = markers.introSeconds == null && markers.outroSeconds == null
         binding.saveButton.setOnClickListener {
             val intro = readTime(binding.introMinutes, binding.introSeconds, showError = true)
             val outro = readTime(binding.outroMinutes, binding.outroSeconds, showError = true)
@@ -81,6 +211,7 @@ internal object SeriesAutoSkipSheet {
                 onSave(SeriesSkipTimes(intro, outro))
                 sheet.dismiss()
             } else {
+                setManualExpanded(true)
                 fields.firstOrNull { it.error != null }?.requestFocus()
             }
         }
@@ -92,12 +223,43 @@ internal object SeriesAutoSkipSheet {
         sheet.window?.setSoftInputMode(
             WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN or WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE,
         )
+        refreshPlayback()
+        binding.root.doOnAttach { root ->
+            val stopObserving = observePlayback?.invoke(::refreshPlayback)
+            root.doOnDetach {
+                binding.playbackTimeBar.removeListener(scrubListener)
+                stopObserving?.invoke()
+                seekPreview?.finish(null)
+            }
+        }
         present(sheet)
+        binding.root.requestFocus()
         return sheet
     }
 
-    private fun setWeight(view: View, value: Float) {
-        view.updateLayoutParams<LinearLayout.LayoutParams> { weight = value }
+    private fun setWeight(view: View, value: Long) {
+        view.updateLayoutParams<LinearLayout.LayoutParams> { weight = value.toFloat() }
+    }
+
+    private fun rangeLabel(context: Context, @StringRes label: Int, seconds: Long?): String {
+        val range = when (seconds) {
+            null -> context.getString(R.string.series_skip_range_invalid)
+            0L -> context.getString(R.string.series_skip_range_default)
+            else -> context.getString(R.string.series_skip_mark_duration, SeriesSkipLabels.duration(seconds))
+        }
+        return context.getString(R.string.series_skip_range_label, context.getString(label), range)
+    }
+
+    private fun renderMark(button: View, title: TextView, duration: TextView, seconds: Long?) {
+        val durationLabel = seconds?.let {
+            button.context.getString(R.string.series_skip_mark_duration, SeriesSkipLabels.duration(it))
+        }
+        button.isEnabled = durationLabel != null
+        duration.isVisible = durationLabel != null
+        duration.text = durationLabel
+        button.contentDescription = if (durationLabel != null) {
+            button.context.getString(R.string.series_skip_range_label, title.text, durationLabel)
+        } else title.text
     }
 
     private fun bindTime(minutes: EditText, seconds: EditText, totalSeconds: Long) {

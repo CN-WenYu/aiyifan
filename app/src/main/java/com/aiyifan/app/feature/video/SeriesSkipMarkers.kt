@@ -11,7 +11,7 @@ internal data class SeriesSkipMarkers(
         private const val MAX_SECONDS = MAX_MINUTES * SECONDS_PER_MINUTE + 59L
 
         fun fromPlayback(positionMs: Long, durationMs: Long): SeriesSkipMarkers {
-            if (positionMs <= 0L || positionMs >= durationMs) return SeriesSkipMarkers()
+            if (!canMark(true, false, positionMs, durationMs)) return SeriesSkipMarkers()
             fun validSeconds(valueMs: Long): Long? {
                 val wholeSeconds = valueMs / MILLIS_PER_SECOND
                 val rounded = wholeSeconds + if (valueMs % MILLIS_PER_SECOND >= 500L) 1L else 0L
@@ -20,14 +20,7 @@ internal data class SeriesSkipMarkers(
             return SeriesSkipMarkers(validSeconds(positionMs), validSeconds(durationMs - positionMs))
         }
 
-        /**
-         * 能否用当前进度标记片头 / 片尾。
-         *
-         * 只看「同一集 + 有真实时长 + 有播放进度」，刻意不依赖播放器的 isLoading / isReady：
-         * 那两个是给进度条拖拽用的（见 VideoPlayerController.canSeek），
-         * 播放中短暂缓冲或引擎刚就绪时它们为 false，但时长与位置其实都已可用。
-         * 之前两者绑在一起，导致播放中打开设置时时间轴和「标为…」按钮全灰。
-         */
+        /** 检查进度是否在有效标记范围内。弹窗另行根据播放状态决定是否显示时间轴。 */
         fun canMark(
             sameEpisode: Boolean,
             hasPlaybackError: Boolean,
