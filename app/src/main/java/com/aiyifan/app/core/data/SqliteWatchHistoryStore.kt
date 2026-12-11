@@ -5,6 +5,8 @@ import android.database.Cursor
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import android.os.Looper
+import androidx.core.content.edit
+import androidx.core.database.sqlite.transaction
 import com.aiyifan.app.core.model.WatchHistory
 
 internal class SqliteWatchHistoryStore(context: Context, name: String = "watch_history") : WatchHistoryStore, AutoCloseable {
@@ -27,7 +29,7 @@ internal class SqliteWatchHistoryStore(context: Context, name: String = "watch_h
         }
 
         override fun onOpen(db: SQLiteDatabase) {
-            if (legacy.contains("watch_history")) legacy.edit().remove("watch_history").apply()
+            if (legacy.contains("watch_history")) legacy.edit { remove("watch_history") }
         }
 
         override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) =
@@ -89,13 +91,8 @@ internal class SqliteWatchHistoryStore(context: Context, name: String = "watch_h
     }
 
     override fun remove(mediaKeys: Set<String>) {
-        val database = db
-        database.beginTransaction()
-        try {
-            mediaKeys.forEach { database.delete("history", "mediaKey=?", arrayOf(it)) }
-            database.setTransactionSuccessful()
-        } finally {
-            database.endTransaction()
+        db.transaction {
+            mediaKeys.forEach { delete("history", "mediaKey=?", arrayOf(it)) }
         }
     }
 

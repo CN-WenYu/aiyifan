@@ -13,6 +13,7 @@ import android.os.Looper
 import android.os.SystemClock
 import android.view.View
 import android.view.animation.AccelerateDecelerateInterpolator
+import androidx.core.graphics.createBitmap
 import com.bumptech.glide.Priority
 import com.bumptech.glide.RequestManager
 import com.bumptech.glide.load.engine.DiskCacheStrategy
@@ -232,8 +233,7 @@ internal class HeaderCarousel(
                 view.setImage(resource)
                 // Copy only a tiny thumbnail while Glide owns the source. Workers never retain
                 // a pooled full-size bitmap that could be cleared/reused during navigation.
-                val thumb = Bitmap.createBitmap((resource.width / 8).coerceAtLeast(1),
-                    (resource.height / 8).coerceAtLeast(1), Bitmap.Config.ARGB_8888)
+                val thumb = createBitmap((resource.width / 8).coerceAtLeast(1), (resource.height / 8).coerceAtLeast(1))
                 Canvas(thumb).drawBitmap(resource, null, Rect(0, 0, thumb.width, thumb.height),
                     Paint(Paint.FILTER_BITMAP_FLAG))
                 slot.blurTask = worker.submit {

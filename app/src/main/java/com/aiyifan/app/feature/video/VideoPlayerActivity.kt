@@ -1,5 +1,6 @@
 package com.aiyifan.app.feature.video
 
+import androidx.core.net.toUri
 import com.aiyifan.app.core.startup.AppMode
 import com.aiyifan.app.core.startup.StartupSession
 import com.aiyifan.app.feature.startup.StartupActivity
@@ -10,7 +11,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
-import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -1413,7 +1413,7 @@ class VideoPlayerActivity : AppCompatActivity() {
             openingOverlaySettings = true
             try {
                 overlayPermissionLauncher.launch(
-                    Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")),
+                    Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, "package:$packageName".toUri()),
                 )
             } catch (_: RuntimeException) {
                 openingOverlaySettings = false

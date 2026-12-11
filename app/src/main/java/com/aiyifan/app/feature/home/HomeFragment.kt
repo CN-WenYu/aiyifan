@@ -14,6 +14,7 @@ import android.view.ViewGroup
 import android.widget.Toast
 import androidx.annotation.VisibleForTesting
 import androidx.core.view.children
+import androidx.core.view.isNotEmpty
 import androidx.core.view.setMargins
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
@@ -348,7 +349,7 @@ class HomeFragment : Fragment() {
     }
 
     private fun updateCategoryRow(loading: Boolean) {
-        val hasCategories = binding.categoryContainer.childCount > 0
+        val hasCategories = binding.categoryContainer.isNotEmpty()
         binding.homeCategorySkeleton.root.isVisible = loading && !hasCategories
         binding.homeCategoryRow.isVisible = loading || hasCategories
     }

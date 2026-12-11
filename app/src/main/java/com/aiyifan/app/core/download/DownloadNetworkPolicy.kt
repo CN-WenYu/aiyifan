@@ -8,6 +8,7 @@ import android.net.Network
 import android.net.NetworkCapabilities
 import android.os.Handler
 import android.os.Looper
+import androidx.core.content.edit
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DataSpec
 import androidx.media3.exoplayer.offline.Download
@@ -31,9 +32,9 @@ internal class DownloadNetworkPolicy(private val context: Context) {
     fun stopReason(id: String): Int = if (authorized(id) || trustedTransport(caps())) Download.STOP_REASON_NONE else STOP_REASON_WIFI
 
     fun grantOnce(id: String, allowed: Boolean) {
-        val edit = prefs.edit()
-        if (allowed) edit.putBoolean("once:$id", true) else edit.remove("once:$id")
-        edit.apply()
+        prefs.edit {
+            if (allowed) putBoolean("once:$id", true) else remove("once:$id")
+        }
     }
 
     fun enforce(id: String) {

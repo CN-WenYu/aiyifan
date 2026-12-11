@@ -1,6 +1,7 @@
 package com.aiyifan.app.core.data.anime
 
 import android.content.SharedPreferences
+import androidx.core.content.edit
 import com.aiyifan.app.core.data.SearchResultCache
 import com.aiyifan.app.core.model.Episode
 import com.aiyifan.app.core.model.VideoDetail
@@ -60,9 +61,9 @@ internal class AnimeOnlineSources(
             titles.clear()
         }
         synchronized(preferences) {
-            val editor = preferences.edit()
-            preferences.all.keys.filter { it.startsWith(PLAYED_LINE_PREFIX) }.forEach(editor::remove)
-            editor.apply()
+            preferences.edit {
+                preferences.all.keys.filter { it.startsWith(PLAYED_LINE_PREFIX) }.forEach(this::remove)
+            }
             subscriptionRevision.update { it + 1 }
         }
     }
@@ -112,7 +113,7 @@ internal class AnimeOnlineSources(
         }
 
     fun rememberLine(mediaKey: String, key: AnimeLineKey) {
-        preferences.edit().putString(mediaKey, key.siteId).putString("line:$mediaKey", key.channel).apply()
+        preferences.edit { putString(mediaKey, key.siteId).putString("line:$mediaKey", key.channel) }
     }
 
     fun playedLine(mediaKey: String, episodeKey: String): AnimePlaybackLine? = synchronized(preferences) {
@@ -131,14 +132,14 @@ internal class AnimeOnlineSources(
         val fields = org.json.JSONArray().put(line.key.siteId).put(line.key.channel)
             .put(line.entryId).put(line.exactMatch)
         synchronized(preferences) {
-            preferences.edit().putString(playedLineKey(mediaKey, episodeKey), fields.toString()).apply()
+            preferences.edit { putString(playedLineKey(mediaKey, episodeKey), fields.toString()) }
         }
     }
 
     fun forgetPlayedLine(mediaKey: String, episodeKey: String, line: AnimePlaybackLine) {
         synchronized(preferences) {
             if (playedLine(mediaKey, episodeKey) == line) {
-                preferences.edit().remove(playedLineKey(mediaKey, episodeKey)).apply()
+                preferences.edit { remove(playedLineKey(mediaKey, episodeKey)) }
             }
         }
     }

@@ -5,6 +5,7 @@ package com.aiyifan.app.core.download
 import android.content.Context
 import android.net.Uri
 import android.os.Looper
+import androidx.core.content.edit
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
@@ -85,7 +86,7 @@ class OfflineDownloadRepository(
     fun setParallelDownloads(count: Int) {
         require(count in 1..3)
         manager.maxParallelDownloads = count
-        preferences.edit().putInt("parallel_downloads", count).apply()
+        preferences.edit { putInt("parallel_downloads", count) }
     }
 
     suspend fun storageBytes() = withContext(Dispatchers.IO) {
@@ -112,14 +113,14 @@ class OfflineDownloadRepository(
             }
             override fun onDownloadChanged(downloadManager: DownloadManager, download: Download, finalException: Exception?) {
                 if (finalException != null) {
-                    failureNotes.edit().putString(download.request.id, DownloadFailure.from(finalException).name).apply()
+                    failureNotes.edit { putString(download.request.id, DownloadFailure.from(finalException).name) }
                 } else if (download.state != Download.STATE_FAILED) {
-                    failureNotes.edit().remove(download.request.id).apply()
+                    failureNotes.edit { remove(download.request.id) }
                 }
                 refresh()
             }
             override fun onDownloadRemoved(downloadManager: DownloadManager, download: Download) {
-                failureNotes.edit().remove(download.request.id).apply()
+                failureNotes.edit { remove(download.request.id) }
                 refresh()
             }
         })
@@ -137,7 +138,7 @@ class OfflineDownloadRepository(
 
     fun setMobileDataAllowed(allowed: Boolean) {
         checkMainThread()
-        preferences.edit().putBoolean("mobile_data_allowed", allowed).apply()
+        preferences.edit { putBoolean("mobile_data_allowed", allowed) }
         runtime.policy.reconcile(manager)
         refresh()
     }

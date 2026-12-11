@@ -12,6 +12,7 @@ import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
+import androidx.core.content.edit
 import androidx.core.view.isVisible
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
@@ -400,7 +401,7 @@ object DownloadSelectionDialog {
                 Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) return
         val preferences = activity.getSharedPreferences("download_ui", android.content.Context.MODE_PRIVATE)
         if (!preferences.getBoolean("notification_requested", false)) {
-            preferences.edit().putBoolean("notification_requested", true).apply()
+            preferences.edit { putBoolean("notification_requested", true) }
             ActivityCompat.requestPermissions(activity, arrayOf(Manifest.permission.POST_NOTIFICATIONS), 7303)
         } else {
             Toast.makeText(activity, R.string.download_notification_permission_hint, Toast.LENGTH_SHORT).show()

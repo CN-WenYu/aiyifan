@@ -12,6 +12,7 @@ import android.graphics.Shader
 import android.util.AttributeSet
 import android.view.View
 import android.widget.HorizontalScrollView
+import androidx.core.graphics.withTranslation
 import androidx.recyclerview.widget.LinearSmoothScroller
 import androidx.recyclerview.widget.RecyclerView
 import com.aiyifan.app.R
@@ -82,16 +83,14 @@ private class HorizontalEdgeFade(private val viewport: View) {
         val layer = canvas.saveLayer(left, top, right, bottom, null)
         drawContent()
         if (fadeLeft) {
-            val mask = canvas.save()
-            canvas.translate(left, 0f)
-            canvas.drawRect(0f, top, leftWidth, bottom, leftMask)
-            canvas.restoreToCount(mask)
+            canvas.withTranslation(left, 0f) {
+                canvas.drawRect(0f, top, leftWidth, bottom, leftMask)
+            }
         }
         if (fadeRight) {
-            val mask = canvas.save()
-            canvas.translate(right, 0f)
-            canvas.drawRect(-rightWidth, top, 0f, bottom, rightMask)
-            canvas.restoreToCount(mask)
+            canvas.withTranslation(right, 0f) {
+                canvas.drawRect(-rightWidth, top, 0f, bottom, rightMask)
+            }
         }
         canvas.restoreToCount(layer)
     }

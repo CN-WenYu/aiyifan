@@ -1,6 +1,7 @@
 package com.aiyifan.app.feature.video
 
 import android.content.Context
+import androidx.core.content.edit
 
 class AutoSkipPreferenceStore(context: Context) {
     private val preferences = context.applicationContext.getSharedPreferences(
@@ -11,13 +12,13 @@ class AutoSkipPreferenceStore(context: Context) {
     fun isEnabled(): Boolean = preferences.getBoolean(KEY_AUTO_SKIP, true)
 
     fun setEnabled(enabled: Boolean) {
-        preferences.edit().putBoolean(KEY_AUTO_SKIP, enabled).apply()
+        preferences.edit { putBoolean(KEY_AUTO_SKIP, enabled) }
     }
 
     fun isAutoAdvanceEnabled(): Boolean = preferences.getBoolean(KEY_AUTO_ADVANCE, true)
 
     fun setAutoAdvanceEnabled(enabled: Boolean) {
-        preferences.edit().putBoolean(KEY_AUTO_ADVANCE, enabled).apply()
+        preferences.edit { putBoolean(KEY_AUTO_ADVANCE, enabled) }
     }
 
     fun getSeriesTimes(mediaKey: String): SeriesSkipTimes = SeriesSkipTimes(
@@ -26,12 +27,12 @@ class AutoSkipPreferenceStore(context: Context) {
     )
 
     fun setSeriesTimes(mediaKey: String, times: SeriesSkipTimes) {
-        preferences.edit().apply {
+        preferences.edit {
             if (times.introSeconds > 0L) putLong("series_intro:$mediaKey", times.introSeconds)
             else remove("series_intro:$mediaKey")
             if (times.outroSeconds > 0L) putLong("series_outro:$mediaKey", times.outroSeconds)
             else remove("series_outro:$mediaKey")
-        }.apply()
+        }
     }
 
     private companion object {

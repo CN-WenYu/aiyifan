@@ -9,6 +9,7 @@ import android.os.Build
 import android.os.CancellationSignal
 import android.os.SystemClock
 import android.util.LruCache
+import androidx.core.graphics.scale
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DataSpec
@@ -39,8 +40,10 @@ internal class SeekPreviewSource private constructor(
             }
             val frame = retriever.getFrameAtTime(timestampUs, option) ?: return null
             val scale = minOf(THUMBNAIL_WIDTH / frame.width.toFloat(), THUMBNAIL_HEIGHT / frame.height.toFloat(), 1f)
-            return Bitmap.createScaledBitmap(frame, (frame.width * scale).toInt().coerceAtLeast(1),
-                (frame.height * scale).toInt().coerceAtLeast(1), true).also { if (it !== frame) frame.recycle() }
+            return frame.scale(
+                (frame.width * scale).toInt().coerceAtLeast(1),
+                (frame.height * scale).toInt().coerceAtLeast(1),
+            ).also { if (it !== frame) frame.recycle() }
         } finally {
             try {
                 retriever.release()

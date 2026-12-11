@@ -1,5 +1,6 @@
 package com.aiyifan.app.feature.search
 
+import androidx.core.view.isEmpty
 import com.aiyifan.app.core.startup.AppMode
 import com.aiyifan.app.core.startup.StartupSession
 import com.aiyifan.app.feature.startup.StartupActivity
@@ -270,7 +271,7 @@ class SearchActivity : AppCompatActivity() {
         failure: Int = R.string.search_results_failed,
     ) {
         val loading = state == SearchPageState.Loading
-        if (loading && binding.searchSkeleton.childCount == 0) {
+        if (loading && binding.searchSkeleton.isEmpty()) {
             val posterHeight = resources.getDimensionPixelSize(R.dimen.dp_187)
             repeat(resources.displayMetrics.heightPixels / posterHeight + 1) {
                 layoutInflater.inflate(R.layout.item_search_result_skeleton, binding.searchSkeleton)

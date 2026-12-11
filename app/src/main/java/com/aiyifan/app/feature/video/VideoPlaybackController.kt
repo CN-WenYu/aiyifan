@@ -1,10 +1,10 @@
 package com.aiyifan.app.feature.video
 
 import android.content.Context
-import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import androidx.annotation.OptIn as AndroidxOptIn
+import androidx.core.net.toUri
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.HttpDataSource
 import androidx.media3.datasource.okhttp.OkHttpDataSource
@@ -1410,7 +1410,7 @@ internal class Media3PlaybackEngine(
         val cookie = headers.entries.firstOrNull { it.key.equals("Cookie", ignoreCase = true) }?.value
         val client = if (cookie == null) mediaHttpClient else mediaHttpClientFor(mediaUrl, cookie)
         val requestHeaders = headers.filterKeys { !it.equals("Cookie", ignoreCase = true) }
-        val uri = Uri.parse(mediaUrl)
+        val uri = mediaUrl.toUri()
         seekPreviewSource = SeekPreviewSource.create(context, uri, mimeType, client, requestHeaders)
         val media = MediaItem.Builder().setUri(uri).setMimeType(mimeType).build()
         pendingInitialSeek = true
