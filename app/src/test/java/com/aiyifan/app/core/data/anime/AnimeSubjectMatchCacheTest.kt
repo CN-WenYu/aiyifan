@@ -3,13 +3,32 @@ package com.aiyifan.app.core.data.anime
 import java.io.IOException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.fail
 import org.junit.Test
 
 class AnimeSubjectMatchCacheTest {
+
+    @Test
+    fun `active waiter takes over after the original caller is cancelled`() = runBlocking {
+        val cache = AnimeSubjectMatchCache()
+        val owner = async(start = CoroutineStart.UNDISPATCHED) {
+            cache.getOrPut("show", "site", true) { awaitCancellation() }
+        }
+        val expected = AnimeSubjectMatchCache.MatchedSubject("重新查询", true, emptyList())
+        val waiter = async(start = CoroutineStart.UNDISPATCHED) {
+            cache.getOrPut("show", "site", true) { expected }
+        }
+        owner.cancelAndJoin()
+        assertEquals(expected, withTimeout(2_000) { waiter.await() })
+        assertEquals(expected, cache.getOrPut("show", "site", true) { error("应复用接手方的结果") })
+    }
 
     @Test
     fun `reuses cached matched subject within ttl and expires after ttl`() = runBlocking {

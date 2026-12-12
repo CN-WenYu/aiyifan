@@ -31,6 +31,7 @@ import com.google.android.material.button.MaterialButton
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 
 internal data class ManualBrowsePick(
@@ -95,7 +96,6 @@ internal class AnimeManualBrowseController(
     private var sitePopup: PopupMenu? = null
     private var openedSubject: AnimeBrowseDetail? = null
     private var selectedChannelIndex = 0
-    private val cachedHits = HashMap<Pair<String, String>, List<AnimeBrowseHit>>()
 
     val canNavigateBack: Boolean
         get() = binding.manualSubjectSection.isVisible
@@ -206,7 +206,7 @@ internal class AnimeManualBrowseController(
     private fun submitSearch(forceRefresh: Boolean) {
         val site = selectedSite ?: return
         val keyword = binding.manualKeywordInput.text?.toString()?.trim().orEmpty()
-        if (keyword.isEmpty()) return
+        searchJob?.cancel()
         hideKeyboard()
         subjectJob?.cancel()
         openedSubject = null
@@ -214,15 +214,11 @@ internal class AnimeManualBrowseController(
         binding.manualHitsSection.isVisible = true
         onBackStateChanged()
 
-        val cacheKey = site.id to keyword
-        if (!forceRefresh) {
-            cachedHits[cacheKey]?.let { hits ->
-                renderHits(hits, expandSheet = false)
-                return
-            }
-        }
-        searchJob?.cancel()
         binding.manualHitsList.removeAllViews()
+        if (keyword.isEmpty()) {
+            binding.manualHitsStatusRow.isVisible = false
+            return
+        }
         showHitsStatus(loading = true, messageRes = R.string.anime_manual_searching)
         searchJob = scope.launch {
             val hits = try {
@@ -230,10 +226,12 @@ internal class AnimeManualBrowseController(
             } catch (error: CancellationException) {
                 throw error
             } catch (_: Exception) {
+                ensureActive()
                 showHitsStatus(loading = false, messageRes = R.string.anime_manual_search_failed)
                 return@launch
             }
-            cachedHits[cacheKey] = hits
+            ensureActive()
+            if (site.id != selectedSite?.id) return@launch
             renderHits(hits, expandSheet = forceRefresh)
         }
     }
@@ -298,7 +296,7 @@ internal class AnimeManualBrowseController(
     }
 
     private fun openHit(hit: AnimeBrowseHit) {
-        val site = selectedSite ?: return
+        val site = selectedSite?.takeIf { it.id == hit.siteId } ?: return
         subjectJob?.cancel()
         openedSubject = null
         binding.manualHitsSection.isVisible = false

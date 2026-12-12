@@ -1,5 +1,6 @@
 package com.aiyifan.app.feature.download
 
+import android.util.Log
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.isVisible
 import androidx.lifecycle.lifecycleScope
@@ -93,7 +94,7 @@ internal class AnimeDownloadSourceController(
     }
 
     fun bindEpisode(episode: Episode): Episode {
-        val line = lineByEpisodeKey[episode.episodeKey] ?: return episode
+        val line = lineByEpisodeKey.getValue(episode.episodeKey)
         return episode.copy(
             mediaUrl = null,
             playbackSourceId = line.key.siteId,
@@ -146,7 +147,6 @@ internal class AnimeDownloadSourceController(
                 return@launch
             }
 
-            selectedLineKey = initialKey
             isPickerOpen = false
             isCheckingCoverage = true
             onStateChanged()
@@ -188,16 +188,15 @@ internal class AnimeDownloadSourceController(
         }
     } catch (error: CancellationException) {
         throw error
-    } catch (_: Exception) {
+    } catch (error: Exception) {
+        Log.w("AnimeDownload", "查询下载线路失败 ${error.javaClass.simpleName}")
         emptyMap()
     }
 
     private fun selectAutoLine(key: AnimeLineKey) {
         coverageJob?.cancel()
-        selectedLineKey = key
         isPickerOpen = false
         isCheckingCoverage = true
-        unavailableKeys = emptySet()
         onStateChanged()
         coverageJob = activity.lifecycleScope.launch {
             val mapped = loadLinesForSource(key, browseMem = null)
@@ -236,6 +235,7 @@ internal class AnimeDownloadSourceController(
 
     private fun renderSourceBanner() {
         val key = selectedLineKey
+        binding.animeDownloadSwitchButton.isEnabled = !isCheckingCoverage
         binding.animeDownloadSourceSpinner.isVisible = isCheckingCoverage
         binding.animeDownloadSourceIcon.isVisible = !isCheckingCoverage
         if (isCheckingCoverage) {

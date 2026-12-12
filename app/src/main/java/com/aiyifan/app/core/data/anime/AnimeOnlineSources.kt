@@ -27,9 +27,10 @@ internal class AnimeOnlineSources(
     private var triedInitialConfig = false
     private val subscriptionRevision = MutableStateFlow(0L)
     val revision = subscriptionRevision.asStateFlow()
-    private val titles = object : LinkedHashMap<TitleLookup, ProviderTitle>(32, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<TitleLookup, ProviderTitle>?) = size > 64
+    private val titles = object : LinkedHashMap<TitleLookup, CachedTitle>(32, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<TitleLookup, CachedTitle>?) = size > 64
     }
+    private data class CachedTitle(val title: ProviderTitle, val savedAtMs: Long)
     private data class TitleLookup(val siteId: String, val entryId: String)
     private data class BrowseSearchKey(val siteId: String, val keyword: String)
     private data class BrowseSearchEntry(val hits: List<AnimeBrowseHit>, val savedAtMs: Long)
@@ -337,24 +338,7 @@ internal class AnimeOnlineSources(
         siteId: String,
         channel: String?,
     ): Map<String, AnimePlaybackLine> {
-        val memory = browseMemoryStore.get(detail.mediaKey)
-        if (memory != null && memory.siteId == siteId && memory.channel == channel) {
-            val browsed = runCatching { browseSiteTitle(memory.siteId, memory.entryId) }.getOrNull()
-            val matchedChannel = browsed?.let {
-                AnimeBrowseMemoryStore.findChannel(it.channels, memory.channelIndex, memory.channel)
-            }
-            if (browsed != null && matchedChannel != null) {
-                return AnimeBrowseMemoryStore.planBatchLines(
-                    detail = detail,
-                    siteId = siteId,
-                    entryTitle = browsed.hit.title.ifBlank { memory.entryTitle },
-                    channel = matchedChannel,
-                    anchorEpisodeKey = memory.anchorEpisodeKey,
-                    anchorOrderIndex = memory.anchorOrderIndex,
-                    anchorChannelEpisodeIndex = memory.episodeIndex,
-                )
-            }
-        }
+        // 自动匹配只按集号取线路，手动偏移由下载选源页显式应用。
         val mapped = LinkedHashMap<String, AnimePlaybackLine>()
         for (episode in detail.episodes) {
             val match = lines(detail, episode, bangumi, siteId, allowFuzzy = true)
@@ -427,13 +411,20 @@ internal class AnimeOnlineSources(
         source: AnimeSourceConfig, id: String, hint: ProviderHit? = null, refresh: Boolean = false,
     ): ProviderTitle {
         val key = TitleLookup(source.id, id)
-        if (!refresh) synchronized(recentHits) { titles[key] }?.let { return it }
+        if (!refresh) {
+            synchronized(recentHits) {
+                val cached = titles[key]
+                if (cached != null && clock() - cached.savedAtMs in 0 until AnimeSubjectMatchCache.DEFAULT_TTL_MS) {
+                    return cached.title
+                }
+            }
+        }
         val cache = synchronized(recentHits) { searchCache }
         val result = providers().require(source.factory).title(
             source, id,
             hint ?: synchronized(recentHits) { recentHits[AnimeSourceKey(source.id, id).encode()] },
         )
-        synchronized(recentHits) { if (cache === searchCache) titles[key] = result }
+        synchronized(recentHits) { if (cache === searchCache) titles[key] = CachedTitle(result, clock()) }
         return result
     }
 

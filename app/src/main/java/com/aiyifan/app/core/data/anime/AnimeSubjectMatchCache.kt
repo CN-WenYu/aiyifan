@@ -2,8 +2,8 @@ package com.aiyifan.app.core.data.anime
 
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 
 /**
  * 条目级站点匹配与全集列表缓存（对齐 Animeko 的 SelectorMediaSourceEpisodeCacheRepository）。
@@ -35,7 +35,7 @@ internal class AnimeSubjectMatchCache(
         val expiresAtMs: Long,
     )
 
-    private val lock = Mutex()
+    private val lock = Any()
     private val entries = object : LinkedHashMap<Key, CachedEntry>(64, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Key, CachedEntry>?): Boolean =
             size > maxEntries
@@ -49,88 +49,75 @@ internal class AnimeSubjectMatchCache(
         loader: suspend () -> MatchedSubject?,
     ): MatchedSubject? {
         val key = Key(mediaKey, siteId, allowFuzzy)
-        var ownDeferred: CompletableDeferred<MatchedSubject?>? = null
-        val existingOrNew = lock.withLock {
-            val now = clock()
-            purgeExpiredLocked(now)
-            val cached = entries[key]
-            if (cached != null && cached.expiresAtMs > now) {
-                return cached.value
-            }
-            // 若高精度（allowFuzzy = true）缓存已存在精确匹配结果，allowFuzzy = false 也可直接复用。
-            if (!allowFuzzy) {
-                val fuzzyCached = entries[Key(mediaKey, siteId, allowFuzzy = true)]
-                if (fuzzyCached != null && fuzzyCached.expiresAtMs > now && fuzzyCached.value?.exactMatch == true) {
-                    return fuzzyCached.value
+        while (true) {
+            currentCoroutineContext().ensureActive()
+            var owner = false
+            val deferred = synchronized(lock) {
+                purgeExpiredLocked(clock())
+                entries[key]?.let { return it.value }
+                if (!allowFuzzy) {
+                    val fuzzy = entries[key.copy(allowFuzzy = true)]?.value
+                    if (fuzzy?.exactMatch == true) return fuzzy
+                }
+                inFlight.getOrPut(key) {
+                    owner = true
+                    CompletableDeferred()
                 }
             }
-            inFlight[key] ?: CompletableDeferred<MatchedSubject?>().also {
-                inFlight[key] = it
-                ownDeferred = it
+            if (owner) return loadAndPublish(key, deferred, loader)
+            try {
+                return deferred.await()
+            } catch (_: CancellationException) {
+                // 查询发起方可能已离开页面，仍在等待的调用方重新竞争加载。
+                currentCoroutineContext().ensureActive()
             }
         }
+    }
 
-        val deferred = ownDeferred ?: return existingOrNew.await()
-        return try {
-            val loaded = loader()
-            lock.withLock {
-                val now = clock()
-                purgeExpiredLocked(now)
-                if (inFlight[key] === deferred) {
-                    val expiresAt = now + ttlMs
-                    entries[key] = CachedEntry(loaded, expiresAt)
-                    if (!allowFuzzy && loaded != null && loaded.exactMatch) {
-                        entries[Key(mediaKey, siteId, allowFuzzy = true)] = CachedEntry(loaded, expiresAt)
-                    }
-                    inFlight.remove(key)
-                }
-            }
-            deferred.complete(loaded)
-            loaded
-        } catch (cancelled: CancellationException) {
-            lock.withLock {
-                if (inFlight[key] === deferred) {
-                    inFlight.remove(key)
-                }
-            }
-            deferred.cancel(cancelled)
-            throw cancelled
+    private suspend fun loadAndPublish(
+        key: Key,
+        deferred: CompletableDeferred<MatchedSubject?>,
+        loader: suspend () -> MatchedSubject?,
+    ): MatchedSubject? {
+        val loaded = try {
+            loader().also { currentCoroutineContext().ensureActive() }
         } catch (error: Throwable) {
-            lock.withLock {
-                if (inFlight[key] === deferred) {
-                    inFlight.remove(key)
-                }
+            synchronized(lock) {
+                if (inFlight[key] === deferred) inFlight.remove(key)
             }
             deferred.completeExceptionally(error)
             throw error
         }
+        synchronized(lock) {
+            if (inFlight[key] === deferred) {
+                val entry = CachedEntry(loaded, clock() + ttlMs)
+                entries[key] = entry
+                if (!key.allowFuzzy && loaded?.exactMatch == true) {
+                    entries[key.copy(allowFuzzy = true)] = entry
+                }
+                inFlight.remove(key)
+            }
+        }
+        deferred.complete(loaded)
+        return loaded
     }
 
     fun invalidate(mediaKey: String, siteId: String? = null) {
-        invalidations.add(mediaKey to siteId)
+        fun matches(key: Key) = key.mediaKey == mediaKey && (siteId == null || key.siteId == siteId)
+        synchronized(lock) {
+            entries.keys.removeAll(::matches)
+            inFlight.keys.removeAll(::matches)
+        }
     }
 
     fun clear() {
-        clearRequested = true
-    }
-
-    private val invalidations = java.util.concurrent.ConcurrentLinkedQueue<Pair<String, String?>>()
-    @Volatile private var clearRequested = false
-
-    private fun purgeExpiredLocked(now: Long) {
-        if (clearRequested) {
-            clearRequested = false
-            invalidations.clear()
+        synchronized(lock) {
             entries.clear()
             inFlight.clear()
-            return
         }
-        while (true) {
-            val target = invalidations.poll() ?: break
-            val (mediaKey, siteId) = target
-            entries.keys.removeAll { it.mediaKey == mediaKey && (siteId == null || it.siteId == siteId) }
-            inFlight.keys.removeAll { it.mediaKey == mediaKey && (siteId == null || it.siteId == siteId) }
-        }
+    }
+
+    private fun purgeExpiredLocked(now: Long) {
         val iterator = entries.entries.iterator()
         while (iterator.hasNext()) {
             if (iterator.next().value.expiresAtMs <= now) {

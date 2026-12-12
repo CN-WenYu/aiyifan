@@ -31,6 +31,7 @@ import com.aiyifan.app.feature.video.AnimeManualBrowseController
 import com.aiyifan.app.feature.video.ManualBrowsePick
 import com.google.android.material.button.MaterialButton
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import org.jsoup.HttpStatusException
@@ -217,9 +218,20 @@ internal class AnimeDownloadSourcePickerView(
         rescueBtn.setOnClickListener { pickerMode = PickerMode.MANUAL; updateModeUi() }
         updateModeUi()
 
-        pickerJob = activity.lifecycleScope.launch {
+        // 单站重试与首轮查询共享选源页生命周期。
+        val parent = activity.lifecycleScope.coroutineContext
+        val pageJob = Job(parent[Job])
+        pickerJob = pageJob
+        val pageScope = CoroutineScope(parent + pageJob)
+        pageScope.launch {
             if (sites.isEmpty()) {
-                sites = runCatching { sources.sites() }.getOrDefault(emptyList())
+                sites = try {
+                    sources.sites()
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (_: Exception) {
+                    emptyList()
+                }
                 onSitesLoaded(sites)
                 if (pickerMode == PickerMode.MANUAL && sites.isNotEmpty()) updateModeUi()
             }
@@ -244,7 +256,7 @@ internal class AnimeDownloadSourcePickerView(
                     moveRow(row.root, availableRows)
                     syncFailedGroup()
                     row.showAnimeSiteLoading()
-                    launch {
+                    pageScope.launch {
                         val outcome = try {
                             Result.success(sources.lines(detail, anchorEpisode, site.id))
                         } catch (error: CancellationException) {
