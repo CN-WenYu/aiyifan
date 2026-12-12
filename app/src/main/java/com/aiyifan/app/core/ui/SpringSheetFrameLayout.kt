@@ -54,7 +54,7 @@ internal class SpringSheetFrameLayout @JvmOverloads constructor(
     private var downX = 0f
     private var downY = 0f
     private var lastTouchRawY = 0f
-    private var prevDispatchRawY = 0f
+    private var downScreenTop = 0f
     private var velocityTracker: VelocityTracker? = null
 
     private val spring: DampedSpringAnimator = DampedSpringAnimator { value ->
@@ -266,30 +266,22 @@ internal class SpringSheetFrameLayout @JvmOverloads constructor(
                 downX = ev.rawX
                 downY = ev.rawY
                 lastTouchRawY = ev.rawY
-                prevDispatchRawY = ev.rawY
+                downScreenTop = ev.rawY - ev.y
                 touchScrollChild = findVerticalScrollingChildUnder(this, ev.rawX, ev.rawY, hitLocation)
                 if (spring.isRunning) spring.cancel()
             }
-            MotionEvent.ACTION_MOVE -> {
-                velocityTracker?.addRawMovement(ev)
-                val rawDy = ev.rawY - prevDispatchRawY
-                prevDispatchRawY = ev.rawY
-                if (isNestedPullDragging && anchors.isNotEmpty()) {
-                    val maxAnchor = anchors.last().toFloat()
-                    val next = currentVisibleHeight - rawDy
-                    if (next >= maxAnchor) {
-                        setVisibleHeightDuringDrag(maxAnchor)
-                        isNestedPullDragging = false
-                    } else {
-                        setVisibleHeightDuringDrag(next.coerceAtLeast(0f))
-                    }
-                }
-            }
-            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+            MotionEvent.ACTION_MOVE, MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                 velocityTracker?.addRawMovement(ev)
             }
         }
-        val handled = super.dispatchTouchEvent(ev)
+        // 调整锚点会在下一帧重新布局。让嵌套列表按手指在屏幕上的位移计算滚动距离。
+        val offset = if (isNestedPullDragging) ev.rawY - ev.y - downScreenTop else 0f
+        ev.offsetLocation(0f, offset)
+        val handled = try {
+            super.dispatchTouchEvent(ev)
+        } finally {
+            ev.offsetLocation(0f, -offset)
+        }
         if (ev.actionMasked == MotionEvent.ACTION_UP || ev.actionMasked == MotionEvent.ACTION_CANCEL) {
             touchScrollChild = null
             if (!isClosing && !nestedSessionSettled &&
@@ -314,6 +306,10 @@ internal class SpringSheetFrameLayout @JvmOverloads constructor(
                 if (abs(totalDy) > touchSlop && abs(totalDy) > abs(totalDx) * 1.15f) {
                     val maxAnchor = anchors.last().toFloat()
                     val scrollChild = touchScrollChild?.takeIf { it.isAttachedToWindow && it.isShown }
+                    // 拦截会取消子列表的整段手势，嵌套列表通过预滚动交接剩余位移。
+                    if (scrollChild != null && nestedScrollAxes and ViewCompat.SCROLL_AXIS_VERTICAL != 0) {
+                        return false
+                    }
                     val shouldIntercept = if (totalDy < 0f) {
                         currentVisibleHeight < maxAnchor - 0.5f ||
                             scrollChild == null ||
@@ -380,15 +376,12 @@ internal class SpringSheetFrameLayout @JvmOverloads constructor(
 
     override fun onNestedPreScroll(target: View, dx: Int, dy: Int, consumed: IntArray, type: Int) {
         if (type != ViewCompat.TYPE_TOUCH || isClosing || anchors.isEmpty()) return
-        if (isNestedPullDragging) {
-            consumed[1] = dy
-            return
-        }
-        val maxAnchor = anchors.last().toFloat()
-        if (dy > 0 && currentVisibleHeight < maxAnchor - 0.5f) {
+        val remaining = anchors.last() - currentVisibleHeight.roundToInt()
+        if (dy > 0 && remaining > 0) {
+            val expandBy = minOf(dy, remaining)
             isNestedPullDragging = true
-            setVisibleHeightDuringDrag((currentVisibleHeight + dy).coerceAtMost(maxAnchor))
-            consumed[1] = dy
+            setVisibleHeightDuringDrag(currentVisibleHeight + expandBy)
+            consumed[1] += expandBy
         }
     }
 
@@ -396,14 +389,11 @@ internal class SpringSheetFrameLayout @JvmOverloads constructor(
         target: View, dxConsumed: Int, dyConsumed: Int, dxUnconsumed: Int, dyUnconsumed: Int, type: Int, consumed: IntArray,
     ) {
         if (type != ViewCompat.TYPE_TOUCH || isClosing) return
-        if (isNestedPullDragging) {
-            if (dyUnconsumed < 0) consumed[1] += dyUnconsumed
-            return
-        }
         if (dyUnconsumed < 0) {
             isNestedPullDragging = true
-            setVisibleHeightDuringDrag((currentVisibleHeight + dyUnconsumed).coerceAtLeast(0f))
-            consumed[1] += dyUnconsumed
+            val previous = currentVisibleHeight
+            setVisibleHeightDuringDrag(previous + dyUnconsumed)
+            consumed[1] += (currentVisibleHeight - previous).roundToInt()
         }
     }
 
@@ -414,7 +404,7 @@ internal class SpringSheetFrameLayout @JvmOverloads constructor(
     override fun onNestedPreFling(target: View, velocityX: Float, velocityY: Float): Boolean {
         if (isClosing || anchors.isEmpty()) return false
         val maxAnchor = anchors.last().toFloat()
-        return isNestedPullDragging || currentVisibleHeight < maxAnchor - 1f
+        return currentVisibleHeight < maxAnchor - 1f
     }
 
     override fun onNestedFling(target: View, velocityX: Float, velocityY: Float, consumed: Boolean): Boolean = false

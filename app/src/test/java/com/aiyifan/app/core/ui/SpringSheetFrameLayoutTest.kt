@@ -8,6 +8,7 @@ import android.view.View.MeasureSpec
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.LinearLayout
+import androidx.core.view.ViewCompat
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -114,6 +115,31 @@ class SpringSheetFrameLayoutTest {
         assertTrue(!dismissRequested)
         assertEquals(700, sheet.height)
         assertEquals(0f, surface.translationY, 0.01f)
+    }
+
+    @Test
+    fun `nested scroll shares a single drag between expansion and list scrolling`() {
+        val context = RuntimeEnvironment.getApplication()
+        val sheet = SpringSheetFrameLayout(context)
+        val child = View(context)
+        sheet.addView(child, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 1800))
+        measureAndLayout(sheet, 1080, 2000)
+        val type = ViewCompat.TYPE_TOUCH
+        sheet.onNestedScrollAccepted(child, child, ViewCompat.SCROLL_AXIS_VERTICAL, type)
+        val consumed = IntArray(2)
+        sheet.onNestedPreScroll(child, 0, 400, consumed, type)
+        assertEquals(400, consumed[1])
+        consumed[1] = 0
+        sheet.onNestedPreScroll(child, 0, 300, consumed, type)
+        assertEquals(240, consumed[1])
+        assertTrue(!sheet.onNestedPreFling(child, 0f, 800f))
+        consumed[1] = 0
+        sheet.onNestedPreScroll(child, 0, 100, consumed, type)
+        assertEquals(0, consumed[1])
+        sheet.onNestedScroll(child, 0, -160, 0, -80, type, consumed)
+        assertEquals(-80, consumed[1])
+        measureAndLayout(sheet, 1080, 2000)
+        assertEquals(1720, sheet.height)
     }
 
     private fun measureAndLayout(sheet: SpringSheetFrameLayout, width: Int, usableHeight: Int) {
