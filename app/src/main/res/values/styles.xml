@@ -8,6 +8,10 @@
         <item name="cornerFamily">rounded</item>
         <item name="cornerSize">50%</item>
     </style>
+    <style name="ShapeAppearanceOverlay.Aiyifan.SheetOptionCard" parent="">
+        <item name="cornerFamily">rounded</item>
+        <item name="cornerSize">@dimen/dp_10</item>
+    </style>
     <style name="Widget.Aiyifan.ActionButton" parent="Widget.MaterialComponents.Button.UnelevatedButton">
         <item name="android:minHeight">@dimen/dp_48</item>
         <item name="android:minWidth">@dimen/dp_48</item>
@@ -152,7 +156,8 @@
         <item name="android:minHeight">@dimen/dp_48</item>
         <item name="android:stateListAnimator">@null</item>
         <item name="backgroundTint">@color/chip_bg</item>
-        <item name="strokeWidth">0dp</item>
+        <item name="strokeColor">@color/outline</item>
+        <item name="strokeWidth">@dimen/dp_1</item>
         <item name="iconSize">@dimen/dp_16</item>
         <item name="iconGravity">textStart</item>
         <item name="iconPadding">@dimen/dp_7</item>

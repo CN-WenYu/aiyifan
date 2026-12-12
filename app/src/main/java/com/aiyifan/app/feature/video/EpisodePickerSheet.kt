@@ -114,18 +114,9 @@ internal object EpisodePickerSheet {
                 }
             }
             sheet.setAppSheetContent(binding.root)
+            val currentIndex = episodes.indexOfFirst { it.episodeKey == currentEpisode?.episodeKey }
+            if (currentIndex > 0) binding.episodeGrid.doOnLayout { manager.scrollToPosition(currentIndex) }
             present(sheet)
-            binding.episodeGrid.post {
-                binding.episodeGrid.layoutParams = binding.episodeGrid.layoutParams.apply {
-                    height = EpisodePickerLayout.gridHeight(
-                        density = context.resources.displayMetrics.density,
-                        spots = episodes.size,
-                        columns = manager.spanCount,
-                        titled = titled,
-                        availableHeight = sheet.window?.decorView?.height ?: context.resources.displayMetrics.heightPixels,
-                    )
-                }
-            }
         } else {
             binding.episodeGrid.layoutParams = (binding.episodeGrid.layoutParams as android.widget.LinearLayout.LayoutParams)
                 .apply { height = 0; weight = 1f }

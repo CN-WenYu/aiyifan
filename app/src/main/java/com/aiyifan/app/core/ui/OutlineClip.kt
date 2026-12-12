@@ -1,6 +1,8 @@
 package com.aiyifan.app.core.ui
 
+import android.graphics.Outline
 import android.view.View
+import android.view.ViewOutlineProvider
 
 /**
  * 圆角 ViewGroup 按轮廓裁剪子 View。
@@ -14,5 +16,14 @@ import android.view.View
  * （GradientDrawable / shape 资源），否则 Outline 为空，裁剪不产生效果。
  */
 internal fun View.clipToRoundedOutline() {
+    clipToOutline = true
+}
+
+internal fun View.clipToRoundedOutline(radiusPx: Float) {
+    outlineProvider = object : ViewOutlineProvider() {
+        override fun getOutline(view: View, outline: Outline) {
+            outline.setRoundRect(0, 0, view.width, view.height, radiusPx)
+        }
+    }
     clipToOutline = true
 }

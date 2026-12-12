@@ -7,7 +7,6 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.ImageButton
 import android.widget.LinearLayout
-import android.widget.ScrollView
 import android.widget.TextView
 import androidx.core.view.ViewCompat
 import androidx.core.view.isNotEmpty
@@ -90,8 +89,8 @@ internal class CatalogFilterSheet<T>(
                 setOnClickListener { dialog.dismiss() }
             }, LinearLayout.LayoutParams(size, size))
         })
-        container.addView(ScrollView(context).apply { addView(groups) },
-            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        container.addView(androidx.core.widget.NestedScrollView(context).apply { addView(groups) },
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         container.addView(ViewCatalogFilterActionsBinding.inflate(LayoutInflater.from(context), container, false).apply {
             resetFilters.setOnClickListener {
                 draft = reset

@@ -59,13 +59,13 @@ Android 主页面统一以安全区和内容列定位顶栏、分类标签与正
 
 ## Shapes
 
-Android 有背景的操作按钮统一使用 24dp 圆角。紧凑按钮的可见高度若低于 48dp，圆角取可见高度的一半。按钮的填充、描边和按压反馈使用同一轮廓，常规操作的触控区域至少为 48dp × 48dp。详情页收藏和分享使用无描边的主题次级底色，下载使用品牌强调色。卡片、标签和图标控件按各自的组件规范实现。 [共享按钮样式](app/src/main/res/values/styles.xml)
+Android 有背景的操作按钮统一使用 24dp 圆角。紧凑按钮的可见高度若低于 48dp，圆角取可见高度的一半。按钮的填充、描边和按压反馈使用同一轮廓，常规操作的触控区域至少为 48dp × 48dp。详情页次级操作与摘要表面（收藏、分享、换源摘要卡、选集卡片及弹层内可选项未选态）统一使用主题次级底色（`chip_bg`）配 1dp 轮廓描边（`outline`），当前／选中态使用强调弱底色（`episode_card_current_bg`）配 1dp 品牌强调色描边（`accent`）；主行动（如详情页下载）使用品牌强调色实心填充。卡片、标签和图标控件按各自的组件规范实现。 [共享按钮样式](app/src/main/res/values/styles.xml)
 
 Android 底部弹层上缘与居中弹窗使用共享的 24dp 圆角。底部弹层下缘保持直角并与窗口底边相接。 [主题样式](app/src/main/res/values/bottom_sheet_styles.xml)
 
 ## Motion & Micro-interaction
 
-底部弹层沿垂直方向进出，程序打开和关闭的时长为 280ms 和 225ms，遮罩随之淡入淡出。拖拽与系统返回由 Material 接管。居中弹窗沿用 Material Dialog 的窗口动效。遵循系统关闭动画设置。 [共享面板动效](app/src/main/java/com/aiyifan/app/core/ui/PanelMotion.kt)
+底部弹层采用临界阻尼弹簧物理动效：进出场、内容展开与松手吸附均使用临界阻尼弹簧（`ζ = 1.0`）完整承接手指瞬时速度且零越界回弹；按内容高度自适应停靠锚点（短弹层为内容自然高度／关闭两态；长弹层为约 58% 舒适半屏／约 90% 全展开／关闭三态），最高停靠锚点为硬性顶限（禁止继续向上拖拽拉伸），弹层内折叠项或条目剧集点击展开时自动弹簧升高并将新内容滚入视口，32% 黑色遮罩随面板可见位移同步透明度。全屏右侧抽屉同步使用高阻尼弹簧曲线进出。居中弹窗沿用 Material Dialog 的窗口动效。遵循系统减弱或关闭动画设置。 [弹窗容器](docs/design/components/dialogs.md) · [共享面板动效](app/src/main/java/com/aiyifan/app/core/ui/PanelMotion.kt)
 
 ## Components
 

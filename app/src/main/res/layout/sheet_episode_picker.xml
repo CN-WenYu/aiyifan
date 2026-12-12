@@ -42,15 +42,16 @@
         android:textColor="@color/text_secondary" android:textSize="@dimen/sp_12" />
 
     <!--
-      网格高度由代码按行数设：集数少时贴合内容，多时封顶并在内部滚动。
-      这里给 wrap_content，代码在 show() 之后写入精确高度。
+      网格高度采用 0dp + layout_weight="1"，由 SpringSheetFrameLayout 按内容自然高度与自适应停靠锚点测量：
+      集数少时贴合内容自然高度，集数多时默认停靠半屏锚点并支持上拉至全展开锚点及内部滚动。
 
       注意水平内边距：标题行是 20dp；网格这里写 16dp，因为每个格子自身还有 4dp 外边距，
       16 + 4 = 20dp，格子的左缘才和标题对齐（EpisodePickerLayout.PADDING_DP 同步按 16 算）。
     -->
     <androidx.recyclerview.widget.RecyclerView android:id="@+id/episodeGrid"
-        android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:clipToPadding="false" android:overScrollMode="never"
+        android:layout_width="match_parent" android:layout_height="0dp"
+        android:layout_weight="1"
+        android:clipToPadding="false" android:overScrollMode="ifContentScrolls"
         android:paddingHorizontal="@dimen/dp_16" android:paddingTop="@dimen/dp_4"
         android:paddingBottom="@dimen/dp_8" />
 </LinearLayout>
