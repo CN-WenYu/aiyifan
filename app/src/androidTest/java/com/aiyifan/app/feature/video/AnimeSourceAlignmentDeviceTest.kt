@@ -2,7 +2,6 @@ package com.aiyifan.app.feature.video
 
 import android.app.Dialog
 import android.content.Context
-import android.graphics.Color
 import android.graphics.Rect
 import android.os.SystemClock
 import android.view.View
@@ -30,10 +29,8 @@ import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.switchmaterial.SwitchMaterial
 import java.io.File
-import kotlin.math.abs
 import kotlinx.coroutines.CompletableDeferred
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -309,29 +306,21 @@ class AnimeSourceAlignmentDeviceTest {
                     }
                     SystemClock.sleep(250L)
                     saveScreenshot(mode, "08-download-sheet-switch-source")
+                    scenario.onActivity {
+                        AlignmentSheetTestAssertions.verifyDownloadRecovery(downloadSheet as AppBottomSheetDialog, fixture)
+                    }
                 } finally {
                     scenario.onActivity {
                         (downloadSheet as? AppBottomSheetDialog)?.dismissImmediately() ?: downloadSheet?.dismiss()
                     }
                 }
 
-                // 5. 视频区失败态覆盖层与高对比度「重试」按钮 (#68/#73)
-                fixture.failAllStreams = true
-                fixture.clearBrowseMemory(mediaKey)
-                scenario.onActivity { activity ->
-                    val rail = activity.findViewById<RecyclerView>(R.id.episodeRecycler)
-                    rail.findViewHolderForAdapterPosition(2)!!.itemView.performClick()
-                }
-                await {
-                    onMainValue(scenario) { activity ->
-                        val retry = activity.findViewById<MaterialButton>(R.id.animePlaybackRetry)
-                        activity.findViewById<View>(R.id.animePlaybackFailurePanel).isShown &&
-                            activity.findViewById<View>(R.id.animeSwitchSourceButton).isShown &&
-                            retry.isShown &&
-                            retry.currentTextColor == Color.WHITE
-                    }
-                }
-                saveScreenshot(mode, "09-failure-overlay")
+                // 5. 当前集无可用源时，详情页与全屏使用不同的换源入口 (#68/#73/#76)。
+                verifyAnimeFailureActions(
+                    scenario, fixture, ::sourceSheetDialog, ::await,
+                    onMain = { check -> onMainValue(scenario, check) },
+                    saveShot = { name -> saveScreenshot(mode, name) },
+                )
 
                 // 6. 数字网格下载弹窗 + 阻尼弹性抽屉双锚点、顶限不越界拉伸与折叠项展开自动升高 (#73/#75)
                 AlignmentSheetTestAssertions.verifySourceSheetAutoExpandOnUnfold(
@@ -423,18 +412,21 @@ class AnimeSourceAlignmentDeviceTest {
             }
             saveScreenshot(mode, "11-download-grid-spring-expanded")
 
-            // 从 ~90% 全展开向下适度轻扫（约 +990 dp/s），验证先回落吸附到 ~58% 半屏锚点
-            AlignmentSheetTestAssertions.dispatchHeaderVerticalSwipe(scenario, gridSheet!!, 95f * density, 6, 16L)
-            await {
-                onMainValue(scenario) {
-                    val sheet = gridSheet as? AppBottomSheetDialog ?: return@onMainValue false
-                    val host = sheet.springContainerForTest() ?: return@onMainValue false
-                    val anchors = host.currentAnchors()
-                    anchors.size == 2 &&
-                        host.activeAnchorHeight() == anchors.first() &&
-                        host.isSettledAtAnchorForTest()
+            fun collapseToHalf() {
+                AlignmentSheetTestAssertions.dispatchHeaderVerticalSwipe(scenario, gridSheet!!, 95f * density, 6, 16L)
+                await {
+                    onMainValue(scenario) {
+                        val host = (gridSheet as AppBottomSheetDialog).springContainerForTest()!!
+                        host.currentAnchors().size == 2 &&
+                            host.activeAnchorHeight() == host.currentAnchors().first() &&
+                            host.isSettledAtAnchorForTest()
+                    }
                 }
             }
+            collapseToHalf()
+            AlignmentSheetTestAssertions.verifyContinuousListSwipe(scenario, gridSheet as AppBottomSheetDialog)
+            saveScreenshot(mode, "14-list-swipe-expanded")
+            collapseToHalf()
 
             // 从 ~58% 半屏继续向下快扫（约 +2333 dp/s），验证阻尼弹性收起关闭
             AlignmentSheetTestAssertions.dispatchHeaderVerticalSwipe(

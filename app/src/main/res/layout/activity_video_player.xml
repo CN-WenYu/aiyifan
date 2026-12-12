@@ -119,14 +119,15 @@
                         style="@style/Widget.Aiyifan.BrandActionButton"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="@string/anime_action_switch_source" />
+                        android:layout_marginEnd="@dimen/dp_8"
+                        android:text="@string/anime_action_switch_source"
+                        android:visibility="gone" />
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/animePlaybackRetry"
                         style="@style/Widget.Aiyifan.ActionButton"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:layout_marginStart="@dimen/dp_8"
                         android:accessibilityLiveRegion="polite"
                         android:text="@string/anime_action_retry"
                         android:textColor="@android:color/white"

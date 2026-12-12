@@ -93,7 +93,6 @@ internal class AnimePlaybackOverlayController(
         }
         if (failureMessage != null) {
             binding.animeFailureMessage.setText(failureMessage)
-            binding.animeSwitchSourceButton.isVisible = true
             binding.animePlaybackRetry.setText(R.string.anime_action_retry)
             binding.animePlaybackRetry.isVisible = true
             binding.animePlaybackFailurePanel.isVisible = true
@@ -159,10 +158,9 @@ internal class AnimePlaybackOverlayController(
             return null
         }
         return when {
-            failure?.reason == AnimeFailureReason.ConfigMissing || failure?.configMissing == true ->
+            failure?.reason == AnimeFailureReason.ConfigMissing ->
                 R.string.anime_source_missing
-            failure?.reason == AnimeFailureReason.NoPlayableSource ||
-                (failure?.noSource == true && failure.sourceId == null) ->
+            failure?.reason == AnimeFailureReason.NoPlayableSource ->
                 R.string.anime_failure_no_source
             failure?.reason == AnimeFailureReason.ResolveTimeout ->
                 R.string.anime_failure_resolve_timeout
@@ -220,15 +218,13 @@ internal class AnimePlaybackOverlayController(
         }
 
         val failure = controller.animePlaybackFailure
-        if (failure?.reason == AnimeFailureReason.ConfigMissing || failure?.configMissing == true) {
+        if (failure?.reason == AnimeFailureReason.ConfigMissing) {
             return AnimeSourceSummaryState.ManualRequired(
                 title = activity.getString(R.string.anime_source_missing),
                 subtitle = activity.getString(R.string.anime_summary_manual_required_subtitle),
             )
         }
-        if (failure?.reason == AnimeFailureReason.NoPlayableSource ||
-            (failure?.noSource == true && failure.sourceId == null)
-        ) {
+        if (failure?.reason == AnimeFailureReason.NoPlayableSource) {
             return AnimeSourceSummaryState.ManualRequired(
                 title = activity.getString(R.string.anime_summary_manual_required_title),
                 subtitle = activity.getString(R.string.anime_summary_manual_required_subtitle),

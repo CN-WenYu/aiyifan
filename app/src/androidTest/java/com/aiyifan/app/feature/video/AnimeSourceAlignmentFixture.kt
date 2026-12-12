@@ -1,6 +1,16 @@
 package com.aiyifan.app.feature.video
 
 import android.content.SharedPreferences
+import android.view.View
+import android.view.ViewGroup
+import android.widget.TextView
+import androidx.core.view.descendants
+import androidx.recyclerview.widget.RecyclerView
+import androidx.test.core.app.ActivityScenario
+import com.aiyifan.app.R
+import com.aiyifan.app.core.ui.AppBottomSheetDialog
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import com.aiyifan.app.core.data.anime.AnimeBrowseChannel
 import com.aiyifan.app.core.data.anime.AnimeBrowseDetail
 import com.aiyifan.app.core.data.anime.AnimeBrowseEpisode
@@ -55,6 +65,9 @@ internal class AlignmentAnimeFixture(
     var failAllStreams = false
 
     @Volatile
+    var thirdEpisodeAvailable = false
+
+    @Volatile
     var manyUnavailableSites = false
 
     @Volatile
@@ -105,7 +118,9 @@ internal class AlignmentAnimeFixture(
         val resolved = when (siteId) {
             "star" -> {
                 starGate.await()
-                if (episode.uniqueId <= 2) {
+                if (episode.uniqueId == 3 && thirdEpisodeAvailable) {
+                    listOf(starMain.copy(entryId = "star-ep-3"))
+                } else if (episode.uniqueId <= 2) {
                     listOf(
                         starMain.copy(entryId = "star-ep-${episode.uniqueId}"),
                         starBackup.copy(entryId = "star-backup-${episode.uniqueId}"),
@@ -164,28 +179,14 @@ internal class AlignmentAnimeFixture(
         }
     }
 
+    var failCoverage = false
+
     override suspend fun episodeLines(
         detail: VideoDetail,
         siteId: String,
         channel: String?,
     ): Map<String, AnimePlaybackLine> {
-        val memory = browseStore.get(detail.mediaKey)
-        if (memory != null && memory.siteId == siteId && memory.channel == channel) {
-            val targetChannel = AnimeBrowseMemoryStore.findChannel(
-                manualDetail.channels,
-                memory.channelIndex,
-                memory.channel,
-            ) ?: return emptyMap()
-            return AnimeBrowseMemoryStore.planBatchLines(
-                detail = detail,
-                siteId = siteId,
-                entryTitle = memory.entryTitle,
-                channel = targetChannel,
-                anchorEpisodeKey = memory.anchorEpisodeKey,
-                anchorOrderIndex = memory.anchorOrderIndex,
-                anchorChannelEpisodeIndex = memory.episodeIndex,
-            )
-        }
+        if (failCoverage) throw java.io.IOException("coverage unavailable")
         return super.episodeLines(detail, siteId, channel)
     }
 
@@ -233,6 +234,57 @@ internal class AlignmentAnimeFixture(
 }
 
 internal object AlignmentSheetTestAssertions {
+    fun verifyDownloadRecovery(dialog: AppBottomSheetDialog, fixture: AlignmentAnimeFixture) {
+        val picker = dialog.findViewById<ViewGroup>(R.id.animeSourcePickerContainer)!!
+        fun button(text: String) = picker.descendants.filterIsInstance<TextView>().first { it.text == text }
+        val before = fixture.networkSiteQueries
+        val retry = dialog.context.getString(R.string.anime_source_retry_single)
+        button(retry).performClick()
+        assertEquals(before + 1, fixture.networkSiteQueries)
+        assertTrue(button(retry).isShown)
+
+        fixture.failCoverage = true
+        try {
+            button("高清主线").performClick()
+            assertTrue(picker.isShown)
+            dialog.findViewById<View>(R.id.secondaryButton)!!.performClick()
+            val label = dialog.findViewById<TextView>(R.id.animeDownloadSourceLabel)!!
+            assertTrue(label.text.contains("蓝光专线"))
+            assertTrue(dialog.findViewById<View>(R.id.primaryButton)!!.isEnabled)
+            val grid = dialog.findViewById<RecyclerView>(R.id.episodes)!!
+            assertTrue(!grid.findViewHolderForAdapterPosition(2)!!.itemView.isEnabled)
+        } finally {
+            fixture.failCoverage = false
+        }
+    }
+
+    fun verifyContinuousListSwipe(
+        scenario: ActivityScenario<VideoPlayerActivity>,
+        dialog: AppBottomSheetDialog,
+    ) {
+        var swipe = ""
+        scenario.onActivity {
+            val grid = dialog.findViewById<RecyclerView>(R.id.episodes)!!
+            val bounds = android.graphics.Rect()
+            assertTrue(grid.getGlobalVisibleRect(bounds))
+            assertTrue(!grid.canScrollVertically(-1))
+            val host = dialog.springContainerForTest()!!
+            val anchors = host.currentAnchors()
+            val start = bounds.bottom - 20
+            val end = start - (anchors.last() - anchors.first()) - grid.height / 2
+            swipe = "input swipe ${bounds.centerX()} $start ${bounds.centerX()} $end 650"
+        }
+        val automation = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().uiAutomation
+        android.os.ParcelFileDescriptor.AutoCloseInputStream(automation.executeShellCommand(swipe)).use { it.readBytes() }
+        scenario.onActivity {
+            val grid = dialog.findViewById<RecyclerView>(R.id.episodes)!!
+            val host = dialog.springContainerForTest()!!
+            assertEquals(host.currentAnchors().last(), host.activeAnchorHeight())
+            assertTrue("同一次上滑应继续滚动剧集列表", grid.canScrollVertically(-1))
+            grid.stopScroll()
+        }
+    }
+
     fun dispatchHeaderVerticalSwipe(
         scenario: androidx.test.core.app.ActivityScenario<VideoPlayerActivity>,
         dialog: com.google.android.material.bottomsheet.BottomSheetDialog,

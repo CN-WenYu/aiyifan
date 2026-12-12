@@ -878,10 +878,12 @@ class VideoPlayerActivity : AppCompatActivity() {
         val mediaKey = intent.getStringExtra(EXTRA_MEDIA_KEY).orEmpty()
         if (!mediaKey.isAnimeKey()) return
         val failure = playbackController.animePlaybackFailure
-        if (failure?.configMissing == true ||
-            (failure?.noSource == true && failure.sourceId == null)
-        ) {
+        if (failure?.reason == AnimeFailureReason.ConfigMissing) {
             selectAnimeSource()
+            return
+        }
+        if (failure?.reason == AnimeFailureReason.NoPlayableSource) {
+            selectAutomaticAnimeSource()
             return
         }
         val currentDetail = detail ?: return
@@ -964,17 +966,22 @@ class VideoPlayerActivity : AppCompatActivity() {
     private fun selectAutomaticAnimeSource() {
         if (!ownsPlaybackSelection()) return
         val currentDetail = detail ?: return
-        val episode = sourceSelectionEpisode() ?: return
-        val hadBrowseMemory = AppGraph.animePlaybackSources.browseMemory(currentDetail.mediaKey) != null
+        val missingSource = playbackController.animePlaybackFailure?.takeIf {
+            it.reason == AnimeFailureReason.NoPlayableSource
+        }
+        val episode = missingSource?.episode ?: sourceSelectionEpisode() ?: return
+        val sources = AppGraph.animePlaybackSources
+        if (missingSource != null) sources.invalidateSiteCache(currentDetail.mediaKey)
+        val hadBrowseMemory = sources.browseMemory(currentDetail.mediaKey) != null
         if (hadBrowseMemory) {
-            AppGraph.animePlaybackSources.clearBrowseMemory(currentDetail.mediaKey)
-            AppGraph.animePlaybackSources.playedLine(currentDetail.mediaKey, episode.episodeKey)?.let { played ->
-                AppGraph.animePlaybackSources.forgetPlayedLine(currentDetail.mediaKey, episode.episodeKey, played)
+            sources.clearBrowseMemory(currentDetail.mediaKey)
+            sources.playedLine(currentDetail.mediaKey, episode.episodeKey)?.let { played ->
+                sources.forgetPlayedLine(currentDetail.mediaKey, episode.episodeKey, played)
             }
         }
         val healthy = playbackController.activeSession?.episode?.episodeKey == episode.episodeKey &&
             !playbackController.hasPlaybackError && !playbackController.isPlaybackEnded && !playbackController.isLoading
-        if (!healthy || hadBrowseMemory) {
+        if (missingSource != null || !healthy || hadBrowseMemory) {
             loadEpisodePlayback(currentDetail, episode, animeResumePosition(episode), replacePending = true)
         }
     }
@@ -1205,6 +1212,7 @@ class VideoPlayerActivity : AppCompatActivity() {
         ViewCompat.requestApplyInsets(binding.pageContent)
         updatePlayerTopBars()
         binding.detailBody.isVisible = !enabled && !isInAppMiniPlayerVisible
+        binding.animeSwitchSourceButton.isVisible = enabled
         (binding.playerContainer.layoutParams as LinearLayout.LayoutParams).apply {
             height = if (enabled) 0 else normalPlayerHeight()
             weight = if (enabled) 1f else 0f
