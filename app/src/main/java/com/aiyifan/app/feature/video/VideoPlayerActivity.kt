@@ -103,9 +103,7 @@ class VideoPlayerActivity : AppCompatActivity() {
     private enum class DetailState { Loading, Content, Failed, MissingAnimeConfig }
     private var detailState = DetailState.Loading
     private var preferredAnimeSite: String? = null
-    private var shownAnimeLine: AnimeLineKey? = null
-    private var shownAnimeLineText: String? = null
-    private var sourceLabelJob: Job? = null
+    private lateinit var animeOverlayController: AnimePlaybackOverlayController
     private var sourceSheet: AnimePlaybackSourceSheet? = null
     private var sourceSheetEpisodeKey: String? = null
     private var autoPlayAnimeRequested = false
@@ -281,7 +279,14 @@ class VideoPlayerActivity : AppCompatActivity() {
             detail?.takeUnless { playbackController.isOffline }
                 ?.let { DownloadSelectionDialog.show(this, it) }
         }
-        binding.animePlaybackRetry.setOnClickListener { retryAnimePlayback() }
+        animeOverlayController = AnimePlaybackOverlayController(
+            activity = this,
+            binding = binding,
+            sources = AppGraph.animePlaybackSources,
+            onSelectSource = ::selectAnimeSource,
+            onRetry = ::retryAnimePlayback,
+            onInvalidate = ::renderAnimePlaybackRetry,
+        )
         binding.detailRecoveryButton.setOnClickListener {
             if (!ownsPlaybackSelection()) return@setOnClickListener
             when (detailState) {
@@ -290,7 +295,6 @@ class VideoPlayerActivity : AppCompatActivity() {
                 else -> Unit
             }
         }
-        binding.animePlaybackSource.setOnClickListener { selectAnimeSource() }
         binding.floatingWindowButton.setOnClickListener { showFloatingPresentation() }
         binding.listenVideoButton.setOnClickListener { openListeningPage() }
         binding.fullScreenListenVideoButton.setOnClickListener { openListeningPage() }
@@ -757,7 +761,7 @@ class VideoPlayerActivity : AppCompatActivity() {
             if (configMissing) R.string.anime_source_picker else R.string.navigation_retry,
         )
         binding.detailError.isVisible = configMissing || state == DetailState.Failed
-        binding.animePlaybackSource.isVisible =
+        binding.animeSourceSummary.isVisible =
             state == DetailState.Content && offlineDownloadId == null && detail?.mediaKey?.isAnimeKey() == true
         if (state == DetailState.Loading) {
             binding.contentScroll.scrollTo(0, 0)
@@ -773,6 +777,8 @@ class VideoPlayerActivity : AppCompatActivity() {
         replacePending: Boolean = false,
         startPlaying: Boolean = false,
         savedDurationMs: Long = 0L,
+        rememberPreference: Boolean = true,
+        preserveBrowseMemory: Boolean = false,
     ) {
         if (playbackController.isLoading && !replacePending) return
         val previousJob = playbackJob
@@ -794,8 +800,17 @@ class VideoPlayerActivity : AppCompatActivity() {
             val result = if (line == null) {
                 playbackController.loadEpisode(detail, episode, resumePositionMs, preferredAnimeSite,
                     startPlaying = startPlaying, savedDurationMs = savedDurationMs)
-            } else {
+            } else if (rememberPreference && !preserveBrowseMemory) {
                 playbackController.switchAnimeLine(detail, episode, line, resumePositionMs)
+            } else {
+                playbackController.switchAnimeLine(
+                    detail,
+                    episode,
+                    line,
+                    resumePositionMs,
+                    rememberPreference = rememberPreference,
+                    preserveBrowseMemory = preserveBrowseMemory,
+                )
             }
             if (line != null && result == EpisodeSwitchResult.Failed &&
                 playbackController.animePlaybackFailure?.sourceId != null
@@ -833,63 +848,29 @@ class VideoPlayerActivity : AppCompatActivity() {
         updateEpisodeButtons()
     }
 
-    @androidx.annotation.OptIn(UnstableApi::class)
     private fun renderAnimePlaybackRetry() {
+        if (!::animeOverlayController.isInitialized) return
         val mediaKey = intent.getStringExtra(EXTRA_MEDIA_KEY).orEmpty()
-        val anime = mediaKey.isAnimeKey() && offlineDownloadId == null
-        binding.playerView.setShowBuffering(if (anime) PlayerView.SHOW_BUFFERING_NEVER else PlayerView.SHOW_BUFFERING_WHEN_PLAYING)
-        val stage = playbackController.animePlaybackStage
-            .takeIf { anime && ownsPlaybackSelection() && restorePipLayout == null && !isInAppMiniPlayerVisible }
-        val progressText = when (stage) {
-            AnimePlaybackStage.Matching -> R.string.anime_source_matching
-            AnimePlaybackStage.Resolving -> R.string.anime_source_resolving
-            AnimePlaybackStage.Buffering -> R.string.anime_source_buffering
-            null -> null
-        }
-        binding.animePlaybackProgress.isVisible = progressText != null
-        if (progressText != null) binding.animePlaybackProgressText.setText(progressText)
-        val failure = playbackController.animePlaybackFailure
-        val activeError = playbackController.activeSession?.detail?.mediaKey == mediaKey &&
-            playbackController.hasPlaybackError
-        if (binding.animePlaybackSource.isVisible && ownsPlaybackSelection()) {
-            val line = playbackController.activeAnimeLine
-            if (shownAnimeLine != line) {
-                shownAnimeLine = line
-                shownAnimeLineText = null
-                sourceLabelJob?.cancel()
-                if (line != null) sourceLabelJob = lifecycleScope.launch {
-                    val name = AppGraph.animeSources.available().firstOrNull { it.id == line.siteId }?.name ?: line.siteId
-                    if (ownsPlaybackSelection() && shownAnimeLine == line) {
-                        shownAnimeLineText = getString(R.string.anime_source_active_line, name,
-                            line.channel ?: getString(R.string.anime_source_default_line))
-                        renderAnimePlaybackRetry()
-                    }
-                }
-            }
-            binding.animePlaybackSource.text = when {
-                playbackController.isManualAnimeSwitch -> getString(R.string.anime_source_switching)
-                progressText != null -> getString(progressText)
-                else -> shownAnimeLineText ?: getString(R.string.anime_source_picker)
-            }
-            sourceSheet?.highlight(line)
+        val owns = ownsPlaybackSelection()
+        animeOverlayController.render(
+            mediaKey = mediaKey,
+            detail = detail,
+            isDetailLoading = detailState == DetailState.Loading,
+            isContentLoaded = detailState == DetailState.Content,
+            autoPlayAnimeRequested = autoPlayAnimeRequested,
+            isOffline = offlineDownloadId != null,
+            ownsSelection = owns,
+            inPipOrMiniPlayer = restorePipLayout != null || isInAppMiniPlayerVisible,
+            controller = playbackController,
+        )
+        if (binding.animeSourceSummary.isVisible && owns) {
+            sourceSheet?.highlight(playbackController.activeAnimeLine)
             val target = sourceSelectionEpisode()
             if (sourceSheet != null && sourceSheetEpisodeKey != target?.episodeKey) {
                 sourceSheetEpisodeKey = target?.episodeKey
                 sourceSheet?.load(detail, target)
             }
         }
-        val message = when {
-            detailState != DetailState.Content || !mediaKey.isAnimeKey() || !ownsPlaybackSelection() ||
-                progressText != null || playbackController.isLoading || restorePipLayout != null -> null
-            failure?.configMissing == true -> R.string.anime_source_missing
-            failure?.noSource == true && failure.sourceId == null -> R.string.anime_no_playable_sources
-            failure?.sourceId != null && !activeError && playbackController.activeSession?.episode?.episodeKey ==
-                failure.episode.episodeKey -> null
-            failure != null || activeError -> R.string.anime_play_retry
-            else -> null
-        }
-        binding.animePlaybackRetry.isVisible = message != null
-        if (message != null) binding.animePlaybackRetry.setText(message)
     }
 
     private fun retryAnimePlayback() {
@@ -918,7 +899,7 @@ class VideoPlayerActivity : AppCompatActivity() {
         sourceSheetEpisodeKey = episode?.episodeKey
         sourceSheet = AnimePlaybackSourceSheet(
             activity = this,
-            sources = AppGraph.animeCatalog,
+            sources = AppGraph.animePlaybackSources,
             queryFor = playbackController::animeSourceQuery,
             onAutomatic = ::selectAutomaticAnimeSource,
             onLine = { target, line ->
@@ -934,6 +915,25 @@ class VideoPlayerActivity : AppCompatActivity() {
                     } else {
                         playbackController.preferActiveAnimeLine()
                     }
+                }
+            },
+            onManualPick = { pick ->
+                val currentDetail = detail
+                if (currentDetail != null && currentDetail.mediaKey == mediaKey && ownsPlaybackSelection()) {
+                    if (pick.rememberSelection) {
+                        AppGraph.animePlaybackSources.saveBrowseMemory(currentDetail.mediaKey, pick.toBrowseMemory())
+                    } else {
+                        AppGraph.animePlaybackSources.clearBrowseMemory(currentDetail.mediaKey)
+                    }
+                    loadEpisodePlayback(
+                        detail = currentDetail,
+                        episode = pick.targetEpisode,
+                        resumePositionMs = animeResumePosition(pick.targetEpisode),
+                        line = pick.toPlaybackLine(),
+                        replacePending = true,
+                        rememberPreference = pick.rememberSelection,
+                        preserveBrowseMemory = true,
+                    )
                 }
             },
             onUpdated = {
@@ -965,9 +965,18 @@ class VideoPlayerActivity : AppCompatActivity() {
         if (!ownsPlaybackSelection()) return
         val currentDetail = detail ?: return
         val episode = sourceSelectionEpisode() ?: return
+        val hadBrowseMemory = AppGraph.animePlaybackSources.browseMemory(currentDetail.mediaKey) != null
+        if (hadBrowseMemory) {
+            AppGraph.animePlaybackSources.clearBrowseMemory(currentDetail.mediaKey)
+            AppGraph.animePlaybackSources.playedLine(currentDetail.mediaKey, episode.episodeKey)?.let { played ->
+                AppGraph.animePlaybackSources.forgetPlayedLine(currentDetail.mediaKey, episode.episodeKey, played)
+            }
+        }
         val healthy = playbackController.activeSession?.episode?.episodeKey == episode.episodeKey &&
             !playbackController.hasPlaybackError && !playbackController.isPlaybackEnded && !playbackController.isLoading
-        if (!healthy) loadEpisodePlayback(currentDetail, episode, animeResumePosition(episode), replacePending = true)
+        if (!healthy || hadBrowseMemory) {
+            loadEpisodePlayback(currentDetail, episode, animeResumePosition(episode), replacePending = true)
+        }
     }
 
     private fun updateEpisodeButtons() {

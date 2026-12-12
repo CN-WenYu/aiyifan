@@ -2,7 +2,7 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
-    android:layout_height="match_parent"
+    android:layout_height="wrap_content"
     android:orientation="vertical">
 
     <View android:layout_width="32dp" android:layout_height="4dp"
@@ -26,6 +26,69 @@
             android:padding="14dp" android:contentDescription="@string/download_sheet_close" app:tint="@color/text_secondary" />
     </LinearLayout>
 
+    <LinearLayout
+        android:id="@+id/animeDownloadSourceBar"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginHorizontal="16dp"
+        android:layout_marginTop="8dp"
+        android:background="@drawable/bg_anime_source_summary"
+        android:gravity="center_vertical"
+        android:minHeight="48dp"
+        android:orientation="horizontal"
+        android:paddingStart="12dp"
+        android:paddingEnd="6dp"
+        android:visibility="gone">
+
+        <com.google.android.material.progressindicator.CircularProgressIndicator
+            android:id="@+id/animeDownloadSourceSpinner"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:importantForAccessibility="no"
+            android:indeterminate="true"
+            android:visibility="gone"
+            app:indicatorColor="@color/accent"
+            app:indicatorSize="18dp"
+            app:trackThickness="2dp" />
+
+        <ImageView
+            android:id="@+id/animeDownloadSourceIcon"
+            android:layout_width="20dp"
+            android:layout_height="20dp"
+            android:importantForAccessibility="no"
+            android:scaleType="fitCenter"
+            android:src="@drawable/ic_anime_playback_site" />
+
+        <TextView
+            android:id="@+id/animeDownloadSourceLabel"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="8dp"
+            android:layout_weight="1"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:textColor="@color/text_primary"
+            android:textSize="@dimen/sp_13"
+            android:textStyle="bold" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/animeDownloadSwitchButton"
+            style="@style/Widget.MaterialComponents.Button.TextButton"
+            android:layout_width="wrap_content"
+            android:layout_height="48dp"
+            android:insetTop="0dp"
+            android:insetBottom="0dp"
+            android:minWidth="56dp"
+            android:text="@string/anime_download_switch_source"
+            android:textAllCaps="false"
+            android:textColor="@color/accent_text"
+            android:textSize="@dimen/sp_13"
+            app:icon="@drawable/ic_swap_horiz"
+            app:iconGravity="end"
+            app:iconSize="16dp"
+            app:iconTint="@color/accent_text" />
+    </LinearLayout>
+
     <LinearLayout android:id="@+id/selectionToolbar" android:layout_width="match_parent" android:layout_height="48dp"
         android:paddingStart="20dp" android:paddingEnd="12dp" android:gravity="center_vertical" android:orientation="horizontal">
         <TextView android:id="@+id/episodeCount" android:layout_width="0dp" android:layout_height="wrap_content"
@@ -33,7 +96,7 @@
         <com.google.android.material.button.MaterialButton android:id="@+id/selectAllButton"
             style="@style/Widget.MaterialComponents.Button.TextButton" android:layout_width="wrap_content"
             android:layout_height="48dp" android:minWidth="64dp" android:text="@string/download_select_all"
-            android:textColor="@color/accent" android:textSize="@dimen/sp_14" />
+            android:textColor="@color/accent_text" android:textSize="@dimen/sp_14" />
     </LinearLayout>
 
     <FrameLayout android:id="@+id/sheetBody" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1">
@@ -42,6 +105,22 @@
             android:layout_height="match_parent" android:paddingHorizontal="16dp"
             android:paddingBottom="12dp" android:clipToPadding="false" />
 
+        <androidx.core.widget.NestedScrollView
+            android:id="@+id/animeSourcePickerScroll"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:fillViewport="true"
+            android:visibility="gone">
+
+            <LinearLayout
+                android:id="@+id/animeSourcePickerContainer"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:paddingHorizontal="16dp"
+                android:paddingBottom="12dp" />
+        </androidx.core.widget.NestedScrollView>
+
         <androidx.core.widget.NestedScrollView android:id="@+id/statusScroll" android:layout_width="match_parent"
             android:layout_height="match_parent" android:visibility="gone" android:fillViewport="true">
             <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
@@ -49,7 +128,7 @@
 
                 <com.google.android.material.progressindicator.LinearProgressIndicator android:id="@+id/preparationProgress"
                     android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginBottom="16dp" android:indeterminate="true"
-                    app:indicatorColor="@color/accent" app:trackColor="@color/field_bg" app:trackThickness="4dp" app:trackCornerRadius="2dp" />
+                    app:indicatorColor="@color/accent" app:trackColor="@color/chip_bg" app:trackThickness="4dp" app:trackCornerRadius="2dp" />
 
                 <TextView android:id="@+id/statusTitle" android:layout_width="match_parent" android:layout_height="wrap_content"
                     android:textColor="@color/text_primary" android:textSize="@dimen/sp_16"

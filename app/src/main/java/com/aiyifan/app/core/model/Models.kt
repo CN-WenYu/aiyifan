@@ -47,6 +47,8 @@ data class Episode(
     val playbackHeaders: Map<String, String> = emptyMap(),
     val playbackMimeType: String? = null,
     val playbackSourceId: String? = null,
+    val playbackChannel: String? = null,
+    val playbackEntryId: String? = null,
     val sourceEpisodeNumber: String? = null,
 )
 

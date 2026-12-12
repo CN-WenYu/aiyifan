@@ -34,7 +34,9 @@ import kotlinx.coroutines.sync.Mutex
 /** Exactly one cache and manager per application process, also if a second repository is requested. */
 internal class DownloadRuntime private constructor(context: Context) {
     val policy = DownloadNetworkPolicy(context)
-    val upstream = DefaultHttpDataSource.Factory().setConnectTimeoutMs(15_000).setReadTimeoutMs(20_000)
+    val upstream = newHttpDataSourceFactory(emptyMap())
+    fun upstreamFor(id: String, headers: Map<String, String>) =
+        policy.upstream(id, if (headers.isEmpty()) upstream else newHttpDataSourceFactory(headers))
     private val database = StandaloneDatabaseProvider(context)
     val cache = SimpleCache(File(context.filesDir, "offline_downloads"), NoOpCacheEvictor(), database)
     val snapshots = DownloadSnapshotStore(File(context.filesDir, "offline_download_metadata"))
@@ -48,18 +50,21 @@ internal class DownloadRuntime private constructor(context: Context) {
     val preparers = java.util.concurrent.ConcurrentHashMap<String, suspend (DownloadRequest) -> DownloadRequest>()
     private val executor = Executors.newFixedThreadPool(3)
     val manager = DownloadManager(context, DefaultDownloadIndex(database), DownloaderFactory { request ->
-        val cacheSource = CacheDataSource.Factory().setCache(cache)
-            .setUpstreamDataSourceFactory(policy.upstream(request.id, upstream))
-            .setCacheKeyFactory(taskCacheKeys(request.id))
-        val factory = DefaultDownloaderFactory(cacheSource, executor)
         val createDownloader: (DownloadRequest) -> Downloader = { prepared ->
-            val version = DownloadMetadata.decode(prepared.data)?.hlsAdFilterVersion
+            val decoded = DownloadMetadata.decode(prepared.data)
+            val headers = decoded?.episode?.playbackHeaders.orEmpty()
+            val cacheSource = CacheDataSource.Factory().setCache(cache)
+                .setUpstreamDataSourceFactory(upstreamFor(request.id, headers))
+                .setCacheKeyFactory(taskCacheKeys(request.id))
+            val version = decoded?.hlsAdFilterVersion
             if (version != null) {
                 HlsDownloader(
                     prepared.toMediaItem(), HlsAdPlaylistParserFactory(version).downloadParser(), cacheSource, executor,
                     androidx.media3.exoplayer.offline.SegmentDownloader.DEFAULT_MAX_MERGED_SEGMENT_START_TIME_DIFF_MS,
                 )
-            } else factory.createDownloader(prepared)
+            } else {
+                DefaultDownloaderFactory(cacheSource, executor).createDownloader(prepared)
+            }
         }
         if (isDeferred(request)) DeferredDownloader(request, snapshots,
             { queued -> requireNotNull(preparers[queued.id] ?: defaultPreparer).invoke(queued) },
@@ -114,3 +119,11 @@ internal fun taskCacheKeys(id: String) = CacheKeyFactory { spec ->
 internal fun taskCachePrefix(id: String) = "${id.length}:$id:"
 
 internal fun isDeferred(request: DownloadRequest) = request.uri.scheme == "offline-task"
+
+internal fun newHttpDataSourceFactory(headers: Map<String, String>): DefaultHttpDataSource.Factory =
+    DefaultHttpDataSource.Factory()
+        .setConnectTimeoutMs(15_000)
+        .setReadTimeoutMs(20_000)
+        .apply {
+            if (headers.isNotEmpty()) setDefaultRequestProperties(headers)
+        }

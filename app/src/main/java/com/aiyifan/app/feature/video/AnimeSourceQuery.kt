@@ -24,9 +24,9 @@ import kotlinx.coroutines.withTimeoutOrNull
 
 /** Results remain available to the source sheet and to playback recovery for the same episode. */
 internal class AnimeSourceQuery(
-    sources: AnimePlaybackSources,
-    detail: VideoDetail,
-    episode: Episode,
+    private val sources: AnimePlaybackSources,
+    private val detail: VideoDetail,
+    private val episode: Episode,
     context: CoroutineContext,
     /** Exact-match waits before accepting a fuzzy line; overridable so tests need not wait. */
     private val exactGraceMs: Long = 5_000L,
@@ -62,20 +62,31 @@ internal class AnimeSourceQuery(
             } catch (_: Exception) {
                 return@launch
             }
-            configured.forEach { site ->
-                launch(start = CoroutineStart.UNDISPATCHED) {
-                    val outcome = try {
-                        Result.success(sources.lines(detail, episode, site.id))
-                    } catch (error: CancellationException) {
-                        throw error
-                    } catch (error: Exception) {
-                        Result.failure(error)
-                    }
-                    results.update { current -> current?.plus(site.id to outcome) }
-                }
-            }
+            configured.forEach { site -> querySingleSite(site.id) }
         }
         siteRequest
+    }
+
+    private fun querySingleSite(siteId: String) {
+        scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            val outcome = try {
+                Result.success(sources.lines(detail, episode, siteId))
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                Result.failure(error)
+            }
+            results.update { current -> current?.plus(siteId to outcome) }
+        }
+    }
+
+    fun retrySite(siteId: String) {
+        if (!isOpen) return
+        sources.invalidateSiteCache(detail.mediaKey, siteId)
+        failedLines.removeAll { it.siteId == siteId }
+        rateLimitedSites.remove(siteId)
+        results.update { current -> current?.minus(siteId) }
+        querySingleSite(siteId)
     }
 
     fun close() {

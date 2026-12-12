@@ -14,6 +14,7 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.aiyifan.app.R
 import com.aiyifan.app.core.data.AppGraph
+import com.aiyifan.app.core.data.anime.isAnimeKey
 import com.aiyifan.app.core.model.WatchHistory
 import kotlinx.coroutines.channels.Channel
 import com.aiyifan.app.core.model.FavoriteTracking
@@ -188,7 +189,9 @@ class CollectionActivity : AppCompatActivity() {
                     history?.let { getString(R.string.collection_watched, it.episodeTitle ?: getString(R.string.collection_unknown_episode)) } ?: getString(R.string.collection_not_watched),
                     snapshot?.let { getString(R.string.collection_checked, DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(it.checkedAt))) } ?: getString(R.string.collection_not_checked),
                 ).joinToString("\n")
-                row.root.setOnClickListener { startActivity(VideoPlayerActivity.intent(this@CollectionActivity, video.mediaKey)) }
+                row.root.setOnClickListener {
+                    startActivity(VideoPlayerActivity.intent(this@CollectionActivity, video.mediaKey, autoPlayAnime = video.mediaKey.isAnimeKey()))
+                }
                 row.removeButton.setOnClickListener {
                     repository.removeFavorite(video.mediaKey)
                     failedKeys.remove(video.mediaKey)

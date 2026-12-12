@@ -140,6 +140,44 @@ internal class AnimeCatalog(
         online?.forgetPlayedLine(mediaKey, episodeKey, line)
     }
 
+    override fun invalidateSiteCache(mediaKey: String, siteId: String?) {
+        online?.invalidateSiteCache(mediaKey, siteId)
+    }
+
+    override suspend fun episodeLines(
+        detail: VideoDetail,
+        siteId: String,
+        channel: String?,
+    ): Map<String, AnimePlaybackLine> {
+        val metadata = if (detail.mediaKey.startsWith(ANIME_KEY_PREFIX)) title(detail.mediaKey, requireFresh = false) else null
+        return (online ?: throw AnimeConfigMissing()).episodeLines(detail, metadata, siteId, channel)
+    }
+
+    override suspend fun searchSite(siteId: String, keyword: String, forceRefresh: Boolean): List<AnimeBrowseHit> =
+        (online ?: throw AnimeConfigMissing()).searchSite(siteId, keyword, forceRefresh)
+
+    override suspend fun browseSiteTitle(siteId: String, entryId: String, hint: AnimeBrowseHit?): AnimeBrowseDetail? =
+        (online ?: throw AnimeConfigMissing()).browseSiteTitle(siteId, entryId, hint)
+
+    override fun browseMemory(mediaKey: String): AnimeBrowseMemory? = online?.browseMemory(mediaKey)
+
+    override fun saveBrowseMemory(mediaKey: String, memory: AnimeBrowseMemory) {
+        online?.saveBrowseMemory(mediaKey, memory)
+    }
+
+    override fun clearBrowseMemory(mediaKey: String) {
+        online?.clearBrowseMemory(mediaKey)
+    }
+
+    override fun rememberBrowseSelectionEnabled(): Boolean = online?.rememberBrowseSelectionEnabled() ?: true
+
+    override fun setRememberBrowseSelectionEnabled(enabled: Boolean) {
+        online?.setRememberBrowseSelectionEnabled(enabled)
+    }
+
+    override suspend fun replayBrowseMemory(detail: VideoDetail, episode: Episode): AnimePlaybackLine? =
+        online?.replayBrowseMemory(detail, episode)
+
     private suspend fun title(key: String, refresh: Boolean = false, requireFresh: Boolean = true): BangumiTitle {
         val id = key.takeIf { it.startsWith(ANIME_KEY_PREFIX) }?.removePrefix(ANIME_KEY_PREFIX)
             ?.toIntOrNull()?.takeIf { it > 0 } ?: throw AnimeHttpException(404)

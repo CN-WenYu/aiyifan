@@ -60,6 +60,14 @@ class DownloadSelectionSheetTest {
                 }
                 saveScreenshot("download-sheet-waiting-wifi.png")
                 scenario.onActivity { sheet!!.findViewById<MaterialButton>(R.id.primaryButton)!!.performClick() }
+                kotlinx.coroutines.withTimeout(3_000) {
+                    while (true) {
+                        var showing = true
+                        scenario.onActivity { showing = sheet!!.isShowing }
+                        if (!showing) break
+                        kotlinx.coroutines.delay(25)
+                    }
+                }
                 assertFalse(sheet!!.isShowing)
                 assertFalse(repository.mobileDataAllowed)
                 assertEquals(2, repository.tasks.value.count { it.metadata?.detail?.mediaKey == detail.mediaKey })
@@ -139,6 +147,76 @@ class DownloadSelectionSheetTest {
                 scenario.onActivity { sheet?.dismiss() }
             }
         }
+    }
+
+    @Test
+    fun sideSwipeBackGestureDismissesBottomSheetWithoutClosingHostActivity() {
+        val detail = VideoDetail(
+            "back-swipe-fixture",
+            "侧滑返回验证",
+            "",
+            1,
+            episodes = (1..12).map { Episode("back-$it", "%02d".format(it), it, mediaUrl = null) },
+        )
+        runShell("cmd overlay enable com.android.internal.systemui.navbar.gestural")
+        Thread.sleep(400)
+        var sheet: BottomSheetDialog? = null
+        var canceledCount = 0
+        ActivityScenario.launch(DownloadsActivity::class.java).use { scenario ->
+            try {
+                scenario.onActivity { activity ->
+                    sheet = DownloadSelectionDialog.show(activity, detail)?.also { dialog ->
+                        dialog.setOnCancelListener { canceledCount++ }
+                    }
+                }
+                val openDeadline = android.os.SystemClock.elapsedRealtime() + 8_000
+                var ready = false
+                var widthPx = 1080
+                var heightPx = 2400
+                while (!ready && android.os.SystemClock.elapsedRealtime() < openDeadline) {
+                    scenario.onActivity { activity ->
+                        val metrics = activity.resources.displayMetrics
+                        widthPx = metrics.widthPixels
+                        heightPx = metrics.heightPixels
+                        val appSheet = sheet as? com.aiyifan.app.core.ui.AppBottomSheetDialog
+                        ready = appSheet?.isShowing == true &&
+                            appSheet.springContainerForTest()?.isSettledAtAnchorForTest() == true
+                    }
+                    if (!ready) Thread.sleep(50)
+                }
+                assertTrue("Bottom sheet must be settled before edge back gesture", ready)
+
+                // 从屏幕左边缘向内执行真实系统侧滑返回手势
+                val startX = 2
+                val endX = (widthPx * 0.42f).toInt()
+                val midY = (heightPx * 0.5f).toInt()
+                runShell("input swipe $startX $midY $endX $midY 120")
+
+                val closeDeadline = android.os.SystemClock.elapsedRealtime() + 5_000
+                var open = true
+                var activityFinishing = false
+                while (open && android.os.SystemClock.elapsedRealtime() < closeDeadline) {
+                    scenario.onActivity { activity ->
+                        open = sheet?.isShowing == true
+                        activityFinishing = activity.isFinishing || activity.isDestroyed
+                    }
+                    if (open) Thread.sleep(50)
+                }
+                assertFalse("System side-swipe back gesture must dismiss the bottom sheet", open)
+                assertEquals("Side-swipe back must trigger dialog cancel semantics", 1, canceledCount)
+                assertFalse("Side-swipe back must only close the sheet, not finish the host page", activityFinishing)
+            } finally {
+                scenario.onActivity {
+                    (sheet as? com.aiyifan.app.core.ui.AppBottomSheetDialog)?.dismissImmediately() ?: sheet?.dismiss()
+                }
+            }
+        }
+    }
+
+    private fun runShell(command: String) {
+        android.os.ParcelFileDescriptor.AutoCloseInputStream(
+            InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand(command),
+        ).use { it.readBytes() }
     }
 
     private fun saveScreenshot(name: String) {

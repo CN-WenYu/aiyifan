@@ -24,6 +24,7 @@ import androidx.recyclerview.widget.RecyclerView
 import androidx.core.view.isVisible
 import com.aiyifan.app.R
 import com.aiyifan.app.core.data.AppGraph
+import com.aiyifan.app.core.data.anime.isAnimeKey
 import com.aiyifan.app.core.data.HomeVideoPage
 import com.aiyifan.app.core.data.withReleaseDate
 import com.aiyifan.app.core.model.Category
@@ -87,15 +88,15 @@ class HomeFragment : Fragment() {
         releaseDateJobs = Job(viewLifecycleOwner.lifecycleScope.coroutineContext[Job])
         images = resumedImageRequests()
         bannerAdapter = HomeBannerAdapter(images) { video ->
-            startActivity(VideoPlayerActivity.intent(requireContext(), video.mediaKey))
+            startActivity(VideoPlayerActivity.intent(requireContext(), video.mediaKey, autoPlayAnime = video.mediaKey.isAnimeKey()))
         }
         adapter = HomeVideoAdapter(images) { video ->
-            startActivity(VideoPlayerActivity.intent(requireContext(), video.mediaKey))
+            startActivity(VideoPlayerActivity.intent(requireContext(), video.mediaKey, autoPlayAnime = video.mediaKey.isAnimeKey()))
         }
         continueStore = ContinueWatchingStore(requireContext().getSharedPreferences("continue_watching", android.content.Context.MODE_PRIVATE))
         continueAdapter = ContinueWatchingAdapter(
             images = images,
-            onOpen = { startActivity(VideoPlayerActivity.intent(requireContext(), it.mediaKey)) },
+            onOpen = { startActivity(VideoPlayerActivity.intent(requireContext(), it.mediaKey, autoPlayAnime = it.mediaKey.isAnimeKey())) },
             onHide = { continueStore.hide(it); refreshContinueWatching() },
             onAll = { startActivity(Intent(requireContext(), HistoryActivity::class.java)) },
         )

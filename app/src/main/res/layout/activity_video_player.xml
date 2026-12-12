@@ -70,17 +70,73 @@
                     android:paddingVertical="@dimen/dp_4"
                     android:textColor="@android:color/white"
                     android:textSize="@dimen/sp_14" />
+
+                <TextView
+                    android:id="@+id/animePlaybackProgressSubtext"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:background="@drawable/bg_player_feedback"
+                    android:gravity="center"
+                    android:paddingHorizontal="@dimen/dp_12"
+                    android:paddingVertical="2dp"
+                    android:textColor="@android:color/white"
+                    android:textSize="@dimen/sp_12"
+                    android:visibility="gone" />
             </LinearLayout>
 
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/animePlaybackRetry"
-                style="@style/Widget.Aiyifan.ActionButton"
+            <LinearLayout
+                android:id="@+id/animePlaybackFailurePanel"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_gravity="center"
-                android:accessibilityLiveRegion="polite"
-                android:text="@string/anime_play_retry"
-                android:visibility="gone" />
+                android:background="@drawable/bg_player_feedback"
+                android:gravity="center"
+                android:orientation="vertical"
+                android:paddingHorizontal="@dimen/dp_16"
+                android:paddingVertical="@dimen/dp_12"
+                android:visibility="gone">
+
+                <TextView
+                    android:id="@+id/animeFailureMessage"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:accessibilityLiveRegion="polite"
+                    android:gravity="center"
+                    android:maxWidth="280dp"
+                    android:textColor="@android:color/white"
+                    android:textSize="@dimen/sp_14" />
+
+                <LinearLayout
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="@dimen/dp_8"
+                    android:gravity="center"
+                    android:orientation="horizontal">
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/animeSwitchSourceButton"
+                        style="@style/Widget.Aiyifan.BrandActionButton"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="@string/anime_action_switch_source" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/animePlaybackRetry"
+                        style="@style/Widget.Aiyifan.ActionButton"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="@dimen/dp_8"
+                        android:accessibilityLiveRegion="polite"
+                        android:text="@string/anime_action_retry"
+                        android:textColor="@android:color/white"
+                        android:visibility="gone"
+                        app:backgroundTint="#26FFFFFF"
+                        app:rippleColor="#33FFFFFF"
+                        app:strokeColor="#59FFFFFF"
+                        app:strokeWidth="@dimen/dp_1" />
+                </LinearLayout>
+            </LinearLayout>
 
             <TextView android:id="@+id/nextEpisodeHint"
                 android:layout_width="wrap_content" android:layout_height="wrap_content"
@@ -168,13 +224,11 @@
 
                     <TextView android:id="@+id/title" android:layout_width="match_parent" android:layout_height="wrap_content" android:lineSpacingExtra="@dimen/dp_2" android:textColor="@color/text_primary" android:textSize="@dimen/sp_20" android:textStyle="bold" />
 
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/anime_playback_source"
-                        style="@style/Widget.Aiyifan.AnimeSourceButton"
+                    <com.aiyifan.app.feature.video.AnimeSourceSummaryView
+                        android:id="@+id/animeSourceSummary"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="@dimen/dp_8"
-                        android:text="@string/anime_source_picker"
                         android:visibility="gone" />
 
                     <TextView android:id="@+id/meta" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="@dimen/dp_6" android:textColor="@color/text_secondary" android:textSize="@dimen/sp_12" />

@@ -37,4 +37,27 @@ class DownloadMetadataTest {
         assertFalse(requiresDownloadReplacement("https://c/v?token=one", "https://c/v?token=one"))
         assertTrue(requiresDownloadReplacement("https://c/v?token=one", "https://c/v?token=two"))
     }
+
+    @Test fun `persists anime source binding fields mime type and anti-hotlink headers`() {
+        val animeEpisode = episode.copy(
+            sourceEpisodeNumber = "12.5",
+            playbackSourceId = "girigiri",
+            playbackChannel = "高码率线路",
+            playbackEntryId = "entry-99",
+            playbackMimeType = "application/x-mpegURL",
+            playbackHeaders = mapOf(
+                "Referer" to "https://anime.example/play/99",
+                "User-Agent" to "Mozilla/5.0 AnimeTest",
+            ),
+        )
+        val animeDetail = detail.copy(mediaKey = "bangumi:400602", episodes = listOf(animeEpisode))
+        val restored = DownloadMetadata.decode(DownloadMetadata(animeDetail, animeEpisode, 3).encode())!!
+        assertEquals(animeEpisode, restored.episode)
+        assertEquals("girigiri", restored.episode.playbackSourceId)
+        assertEquals("高码率线路", restored.episode.playbackChannel)
+        assertEquals("entry-99", restored.episode.playbackEntryId)
+        assertEquals("application/x-mpegURL", restored.episode.playbackMimeType)
+        assertEquals("https://anime.example/play/99", restored.episode.playbackHeaders["Referer"])
+        assertEquals("Mozilla/5.0 AnimeTest", restored.episode.playbackHeaders["User-Agent"])
+    }
 }

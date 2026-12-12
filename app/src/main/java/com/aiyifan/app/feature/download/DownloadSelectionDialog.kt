@@ -5,10 +5,9 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.view.LayoutInflater
-import android.view.ViewGroup
-import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
+import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
@@ -19,19 +18,16 @@ import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.lifecycleScope
 import com.aiyifan.app.R
 import com.aiyifan.app.core.data.AppGraph
+import com.aiyifan.app.core.data.anime.isAnimeKey
 import com.aiyifan.app.core.model.VideoDetail
 import com.aiyifan.app.core.model.Episode
 import com.aiyifan.app.core.ui.AppBottomSheetDialog
-import com.aiyifan.app.core.ui.ChipAppearanceResolver
 import com.aiyifan.app.core.ui.EpisodeAdapter
 import com.aiyifan.app.core.ui.gridSpansFor
 import com.aiyifan.app.core.ui.fitGridSpansToWidth
 import com.aiyifan.app.databinding.SheetDownloadSelectionBinding
-import com.aiyifan.app.databinding.ItemDownloadEpisodeBinding
-import com.aiyifan.app.databinding.ItemDownloadEpisodeRowBinding
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.LinearLayoutManager
-import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -58,6 +54,16 @@ object DownloadSelectionDialog {
         private var waitingIds = emptySet<String>()
         private var preparation: Job? = null
         private var observation: Job? = null
+        private val isAnime = detail.mediaKey.isAnimeKey()
+        private var animeSourceController: AnimeDownloadSourceController? = null
+        private val subPageBackCallback = object : OnBackPressedCallback(false) {
+            override fun handleOnBackPressed() {
+                if (stage != Stage.SELECT || animeSourceController?.navigateBackInSheet() != true) {
+                    isEnabled = false
+                    dialog.onBackPressedDispatcher.onBackPressed()
+                }
+            }
+        }
         private val adapter = EpisodeGridAdapter(detail.episodes) { key ->
             if (!selected.add(key)) selected.remove(key)
             renderSelection()
@@ -68,33 +74,29 @@ object DownloadSelectionDialog {
 
         @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
         fun show(): BottomSheetDialog {
+            dialog.onBackPressedDispatcher.addCallback(subPageBackCallback)
             dialog.setAppSheetContent(binding.root)
-            val windowHeight = activity.window.decorView.height.takeIf { it > 0 }
-                ?: activity.resources.displayMetrics.heightPixels
-            val landscape = activity.resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
-            val maxHeight = (windowHeight * if (landscape) 0.9f else 0.72f).toInt()
-            val rows = selectionRowCount()
-            // 列表按行数给确定高度，容器整体再随内容收缩。
-            // 行数要按列数折算：选集是网格，`size` 是格子数而不是行数。
-            // 之前直接乘 size，单集电影只留一行高度，格子被底部栏截断。
-            val spans = if (detail.hasTitledEpisodes) 1 else selectionSpans()
-            val gridRows = (rows + spans - 1) / spans
-            val rowHeight = if (detail.hasTitledEpisodes) {
-                // 单列条目按两行标题兜底：实测 48dp 行高，长标题会换行。
-                dpToPx(48) + dpToPx(6)
-            } else {
-                rowHeightPx()
-            }
-            val bodyHeight = (gridRows * rowHeight + dpToPx(8))
-                .coerceAtMost((maxHeight * 0.6f).toInt())
-                .coerceAtLeast(rowHeight)
-            binding.sheetBody.layoutParams = binding.sheetBody.layoutParams.apply {
-                height = bodyHeight
-                // body 原本是 0dp + weight=1，给了确定高度后要把 weight 清零，否则会和它分摊剩余空间。
-                if (this is LinearLayout.LayoutParams) weight = 0f
-            }
-            binding.root.layoutParams = binding.root.layoutParams.apply {
-                height = ViewGroup.LayoutParams.WRAP_CONTENT
+            binding.animeSourcePickerScroll.minimumHeight = dpToPx(220)
+
+            if (isAnime) {
+                animeSourceController = AnimeDownloadSourceController(
+                    activity = activity,
+                    binding = binding,
+                    detail = detail,
+                    onReplaceSelection = { keys, removeOnly ->
+                        if (removeOnly) {
+                            selected.removeAll(keys.toSet())
+                        } else {
+                            val blocked = existing.keys + (animeSourceController?.unavailableKeys.orEmpty())
+                            selected.clear()
+                            selected.addAll(keys.filter { it !in blocked })
+                        }
+                        if (stage == Stage.SELECT) renderSelection()
+                    },
+                    onStateChanged = {
+                        if (stage == Stage.SELECT) renderSelection()
+                    },
+                )
             }
 
             binding.videoTitle.text = detail.title
@@ -104,7 +106,8 @@ object DownloadSelectionDialog {
             binding.episodes.itemAnimator = null
             binding.closeButton.setOnClickListener { dialog.dismiss() }
             binding.selectAllButton.setOnClickListener {
-                val available = detail.episodes.map { it.episodeKey }.filter { it !in existing }
+                val unavailable = animeSourceController?.unavailableKeys.orEmpty()
+                val available = detail.episodes.map { it.episodeKey }.filter { it !in existing && it !in unavailable }
                 if (selected.containsAll(available)) selected.clear() else selected.addAll(available)
                 renderSelection()
             }
@@ -120,6 +123,9 @@ object DownloadSelectionDialog {
                 }
             }
             binding.secondaryButton.setOnClickListener {
+                if (stage == Stage.SELECT && animeSourceController?.closePickerBackToSelection() == true) {
+                    return@setOnClickListener
+                }
                 if (stage == Stage.RESULT && waitingIds.isNotEmpty()) {
                     activity.bindDownloadConsent(binding, dialog, waitingIds) { once ->
                         if (once) repository.allowOnce(waitingIds)
@@ -130,11 +136,13 @@ object DownloadSelectionDialog {
             dialog.setOnDismissListener {
                 observation?.cancel()
                 preparation?.cancel()
+                animeSourceController?.cancel()
                 activity.lifecycle.removeObserver(observer)
             }
             activity.lifecycle.addObserver(observer)
             renderSelection()
             dialog.show()
+            animeSourceController?.start()
             observation = activity.lifecycleScope.launch {
                 try {
                     repository.awaitLoaded()
@@ -157,38 +165,64 @@ object DownloadSelectionDialog {
         }
 
         private fun renderSelection() {
+            val animeCtrl = animeSourceController
+            subPageBackCallback.isEnabled = stage == Stage.SELECT && animeCtrl?.canNavigateBackInSheet == true
+            animeCtrl?.renderHeaderAndBars(inSelectStage = stage == Stage.SELECT)
+            if (animeCtrl != null) {
+                if (animeCtrl.isPickerOpen) {
+                    binding.selectionSummary.isVisible = false
+                    binding.networkHint.isVisible = false
+                    binding.primaryButton.isVisible = false
+                    val canReturn = animeCtrl.hasSelectedSource()
+                    binding.secondaryButton.isVisible = canReturn
+                    if (canReturn) binding.secondaryButton.setText(R.string.anime_download_back_to_episodes)
+                    return
+                }
+                binding.selectionSummary.isVisible = true
+                binding.networkHint.isVisible = true
+                binding.primaryButton.isVisible = true
+                binding.secondaryButton.isVisible = false
+            }
+
+            val unavailable = animeCtrl?.unavailableKeys.orEmpty()
+            selected.removeAll(unavailable)
+            val checkingCoverage = animeCtrl?.isCheckingCoverage == true
+            val ready = loaded && !checkingCoverage
+
             binding.selectionSummary.text = when {
                 !loaded -> activity.getString(R.string.download_sheet_loading)
+                checkingCoverage -> activity.getString(R.string.anime_download_checking_coverage)
                 selected.isEmpty() -> activity.getString(R.string.download_selection_empty)
                 else -> activity.getString(R.string.download_selection_count, selected.size)
             }
             binding.networkHint.text = if (repository.mobileDataAllowed) activity.getString(R.string.download_sheet_mobile_hint)
                 else activity.getString(R.string.download_sheet_wifi_hint, repository.parallelDownloads)
-            binding.primaryButton.isEnabled = loaded && selected.isNotEmpty()
+            binding.primaryButton.isEnabled = ready && selected.isNotEmpty()
             binding.primaryButton.text = if (selected.isEmpty()) activity.getString(R.string.download_start)
                 else activity.getString(R.string.download_start_count, selected.size)
-            val availableCount = detail.episodes.count { it.episodeKey !in existing }
-            binding.selectAllButton.isEnabled = loaded && availableCount > 0
+            val availableCount = detail.episodes.count { it.episodeKey !in existing && it.episodeKey !in unavailable }
+            if (animeCtrl != null && ready) {
+                binding.episodeCount.text = activity.getString(R.string.download_episode_count, detail.episodes.size - unavailable.size)
+            }
+            binding.selectAllButton.isEnabled = ready && availableCount > 0
             binding.selectAllButton.setText(if (selected.size == availableCount && availableCount > 0)
                 R.string.download_deselect_all else R.string.download_select_all)
-            adapter.submitState(selected, existing, loaded)
+            adapter.submitState(selected, existing, ready, unavailable)
         }
 
         @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
         private fun prepare() {
+            subPageBackCallback.isEnabled = false
             val keys = detail.episodes.map { it.episodeKey }.filter { it in selected }
             val episodes = detail.episodes.associateBy { it.episodeKey }
             val reports = mutableListOf<DownloadPreparation>()
             stage = Stage.PREPARING
+            animeSourceController?.renderHeaderAndBars(inSelectStage = false)
             binding.episodes.isVisible = false
             binding.selectionToolbar.isVisible = false
             binding.statusScroll.isVisible = true
             // The preparing stage carries its own title in the status block, so the header would be empty.
             binding.sheetHeader.isVisible = false
-            binding.sheetBody.layoutParams = (binding.sheetBody.layoutParams as LinearLayout.LayoutParams).apply {
-                height = ViewGroup.LayoutParams.WRAP_CONTENT
-                weight = 0f
-            }
             binding.selectionSummary.isVisible = false
             binding.networkHint.isVisible = false
             binding.statusTitle.text = activity.getString(R.string.download_preparing, 0, keys.size)
@@ -202,7 +236,9 @@ object DownloadSelectionDialog {
                     // Each accepted episode is persisted even if the sheet closes, but the batch itself
                     // stays cancellable so "cancel remaining" can stop before the next enqueue.
                     DownloadBatch.prepare(keys, { it in existing }, { key ->
-                        withContext(NonCancellable) { repository.enqueue(detail, episodes.getValue(key)) }
+                        val raw = episodes.getValue(key)
+                        val bound = animeSourceController?.bindEpisode(raw) ?: raw
+                        withContext(NonCancellable) { repository.enqueue(detail, bound) }
                     }, { report ->
                         reports += report
                         binding.statusTitle.text = activity.getString(R.string.download_preparing, reports.size, keys.size)
@@ -266,9 +302,6 @@ object DownloadSelectionDialog {
                         binding.primaryButton.setText(if (waitingForWifi) R.string.download_sheet_acknowledge else R.string.download_view_tasks)
                         binding.secondaryButton.setText(if (waitingForWifi) R.string.download_sheet_allow_mobile else R.string.download_sheet_acknowledge)
                         binding.secondaryButton.isVisible = true
-                        binding.root.layoutParams = binding.root.layoutParams.apply {
-                            height = ViewGroup.LayoutParams.WRAP_CONTENT
-                        }
                     }
                 }
             }
@@ -317,23 +350,6 @@ object DownloadSelectionDialog {
 
         private fun dpToPx(dp: Int): Int =
             (dp * activity.resources.displayMetrics.density).toInt()
-
-        /**
-         * 网格条目的实际高度：直接用 `episode_cell_height`，和 item_download_episode.xml 同源。
-         *
-         * 之前手写 36dp，比格子真实的 56dp 矮了约 50px，body 按 36dp 算出来装不下，
-         * 格子底部就被底部栏裁掉——单集电影「只露出一半」就是这么来的。
-         */
-        private fun rowHeightPx(): Int =
-            activity.resources.getDimensionPixelSize(R.dimen.episode_cell_height) + dpToPx(8)
-
-        private companion object {
-            /** 已下载行整体压暗，与可选行拉开差距；仍保持可读。 */
-            const val DOWNLOADED_ALPHA = 0.55f
-        }
-
-        /** 选择阶段的条目数：如果有筛选，这里要跟着筛选走，而不是全部集数。 */
-        private fun selectionRowCount(): Int = detail.episodes.size
 
         /**
          * 结果明细按结果分组渲染：先「已加入队列」，再「未添加」。

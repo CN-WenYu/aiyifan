@@ -1,5 +1,6 @@
 package com.aiyifan.app.feature.download
 
+import android.graphics.Typeface
 import android.view.LayoutInflater
 import android.view.ViewGroup
 import androidx.core.content.ContextCompat
@@ -7,7 +8,6 @@ import androidx.core.view.isVisible
 import androidx.recyclerview.widget.RecyclerView
 import com.aiyifan.app.R
 import com.aiyifan.app.core.model.Episode
-import com.aiyifan.app.core.ui.ChipAppearanceResolver
 import com.aiyifan.app.core.ui.EpisodeAdapter
 import com.aiyifan.app.databinding.ItemDownloadEpisodeBinding
 import com.aiyifan.app.databinding.ItemDownloadEpisodeRowBinding
@@ -22,8 +22,13 @@ internal class EpisodeGridAdapter(
     private val episodes: List<Episode>,
     private val toggle: (String) -> Unit,
 ) : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
-    private data class Row(val checked: Boolean, val existingStatus: Int?, val enabled: Boolean)
-    private var rows = episodes.map { Row(false, null, false) }
+    private data class Row(
+        val checked: Boolean,
+        val existingStatus: Int?,
+        val unavailable: Boolean,
+        val enabled: Boolean,
+    )
+    private var rows = episodes.map { Row(false, null, false, false) }
 
     /** 有真实剧名时弹窗也用单列，与详情页同一套规则。 */
     fun setTitled(hasTitles: Boolean) {
@@ -41,10 +46,23 @@ internal class EpisodeGridAdapter(
         const val TYPE_ROW = 1
     }
 
-    fun submitState(selected: Set<String>, existing: Map<String, Int>, loaded: Boolean) {
+    fun submitState(
+        selected: Set<String>,
+        existing: Map<String, Int>,
+        loaded: Boolean,
+        unavailable: Set<String> = emptySet(),
+    ) {
         val updated = episodes.map { episode ->
-            Row(episode.episodeKey in selected && episode.episodeKey !in existing,
-                existing[episode.episodeKey], loaded && episode.episodeKey !in existing)
+            val key = episode.episodeKey
+            val isDownloaded = key in existing
+            val isUnavailable = !isDownloaded && key in unavailable
+            val canSelect = loaded && !isDownloaded && !isUnavailable
+            Row(
+                checked = canSelect && key in selected,
+                existingStatus = existing[key],
+                unavailable = isUnavailable,
+                enabled = canSelect,
+            )
         }
         val previous = rows
         rows = updated
@@ -72,6 +90,7 @@ internal class EpisodeGridAdapter(
                 checked = row.checked,
                 enabled = row.enabled,
                 downloaded = row.existingStatus != null,
+                unavailable = row.unavailable,
             )
             is CellHolder -> holder.bind(
                 episode = episode,
@@ -79,6 +98,7 @@ internal class EpisodeGridAdapter(
                 checked = row.checked,
                 enabled = row.enabled,
                 downloaded = row.existingStatus != null,
+                unavailable = row.unavailable,
             )
         }
     }
@@ -91,31 +111,44 @@ internal class EpisodeGridAdapter(
         private val toggle: (String) -> Unit,
     ) : RecyclerView.ViewHolder(root) {
         private val binding = ItemDownloadEpisodeRowBinding.bind(root)
-        fun bind(episode: Episode, position: Int, checked: Boolean, enabled: Boolean, downloaded: Boolean) {
+        fun bind(
+            episode: Episode,
+            position: Int,
+            checked: Boolean,
+            enabled: Boolean,
+            downloaded: Boolean,
+            unavailable: Boolean,
+        ) {
             val context = binding.root.context
+            val dimmed = downloaded || unavailable
+            val activeChecked = checked && !dimmed
             binding.root.isEnabled = enabled
-            binding.checkBox.isVisible = !downloaded
-            binding.checkMark.isVisible = checked && !downloaded
+            binding.root.isSelected = activeChecked
+            binding.checkBox.isVisible = !dimmed
+            binding.checkMark.isVisible = activeChecked
             binding.downloadedMark.isVisible = downloaded
             binding.downloadedTag.isVisible = downloaded
+            binding.episodeState.isVisible = unavailable
+            if (unavailable) binding.episodeState.setText(R.string.anime_download_episode_unavailable)
             binding.checkBox.setBackgroundResource(
-                if (checked) R.drawable.bg_download_checkbox_checked else R.drawable.bg_download_checkbox,
+                if (activeChecked) R.drawable.bg_download_checkbox_checked else R.drawable.bg_download_checkbox,
             )
             binding.root.setCardBackgroundColor(
                 ContextCompat.getColor(
                     context,
-                    if (checked && !downloaded) R.color.chip_selected else R.color.field_bg,
+                    if (activeChecked) R.color.episode_card_current_bg else R.color.chip_bg,
                 ),
             )
             binding.root.strokeColor = ContextCompat.getColor(
                 context,
-                if (checked && !downloaded) R.color.accent else R.color.outline,
+                if (activeChecked) R.color.accent else R.color.outline,
             )
             // Name the state for screen readers; sighted users read it from the shapes above.
             binding.root.contentDescription = "${episode.episodeTitle}，${context.getString(
                 when {
                     downloaded -> R.string.download_library_downloaded
-                    checked -> R.string.download_episode_selected
+                    unavailable -> R.string.anime_download_episode_unavailable
+                    activeChecked -> R.string.download_episode_selected
                     else -> R.string.download_episode_available
                 },
             )}"
@@ -123,42 +156,82 @@ internal class EpisodeGridAdapter(
             binding.episodeNumber.isVisible = true
             binding.episodeNumber.text = EpisodeAdapter.episodeNumberLabel(episode, position)
             binding.episodeTitle.text = EpisodeAdapter.episodeTitleLabel(episode)
-            val ink = ContextCompat.getColor(
+            val titleColor = ContextCompat.getColor(
                 context,
-                if (downloaded) R.color.text_secondary else R.color.text_primary,
+                when {
+                    dimmed -> R.color.text_secondary
+                    activeChecked -> R.color.accent_text
+                    else -> R.color.text_primary
+                },
             )
             binding.episodeNumber.setTextColor(
-                ContextCompat.getColor(context, if (downloaded) R.color.text_secondary else R.color.accent_text),
+                ContextCompat.getColor(
+                    context,
+                    if (activeChecked) R.color.accent_text else R.color.text_secondary,
+                ),
             )
-            binding.episodeTitle.setTextColor(ink)
-            binding.root.alpha = if (downloaded) DOWNLOADED_ALPHA else 1f
+            binding.episodeTitle.setTextColor(titleColor)
+            binding.episodeTitle.setTypeface(null, if (activeChecked) Typeface.BOLD else Typeface.NORMAL)
+            binding.root.alpha = if (dimmed) DOWNLOADED_ALPHA else 1f
             binding.root.setOnClickListener {
                 if (enabled) toggle(episode.episodeKey)
             }
         }
     }
 
-    /** 网格条目：只有序号。已下载不显示可勾选方框，避免被误读成「还没选」。 */
+    /** 网格条目：只有序号，颜色与描边和选集弹窗保持一致，已选时同时显示右上角勾选角标。 */
     class CellHolder(
         private val binding: ItemDownloadEpisodeBinding,
         private val toggle: (String) -> Unit,
     ) : RecyclerView.ViewHolder(binding.root) {
-        fun bind(episode: Episode, position: Int, checked: Boolean, enabled: Boolean, downloaded: Boolean) {
-            val appearance = ChipAppearanceResolver.forSelection(checked)
+        fun bind(
+            episode: Episode,
+            position: Int,
+            checked: Boolean,
+            enabled: Boolean,
+            downloaded: Boolean,
+            unavailable: Boolean,
+        ) {
+            val context = binding.root.context
+            val dimmed = downloaded || unavailable
+            val activeChecked = checked && !dimmed
             binding.episodeTitle.text = EpisodeAdapter.cellLabel(episode, position)
-            binding.episodeTitle.isSelected = checked
-            binding.root.isSelected = checked
-            binding.root.setBackgroundResource(appearance.backgroundRes)
-            binding.episodeTitle.setTextColor(binding.root.resources.getColor(appearance.textColorRes, null))
-            // 网格单元没有独立的状态行：已下载靠勾形角标 + 降透明度表达。
-            // 这一层不渲染任何文本，序号才是唯一的内容。
-            binding.root.alpha = if (downloaded) DOWNLOADED_ALPHA else 1f
+            binding.episodeTitle.isSelected = activeChecked
+            binding.root.isChecked = activeChecked
+            binding.root.isSelected = activeChecked
+            binding.root.setCardBackgroundColor(
+                ContextCompat.getColor(
+                    context,
+                    if (activeChecked) R.color.episode_card_current_bg else R.color.chip_bg,
+                ),
+            )
+            binding.root.strokeColor = ContextCompat.getColor(
+                context,
+                if (activeChecked) R.color.accent else R.color.outline,
+            )
+            binding.episodeTitle.setTextColor(
+                ContextCompat.getColor(
+                    context,
+                    when {
+                        dimmed -> R.color.text_secondary
+                        activeChecked -> R.color.accent_text
+                        else -> R.color.text_primary
+                    },
+                ),
+            )
+            binding.episodeTitle.setTypeface(null, if (activeChecked) Typeface.BOLD else Typeface.NORMAL)
+            binding.episodeDownloaded.isVisible = downloaded
+            binding.episodeState.isVisible = unavailable
+            if (unavailable) binding.episodeState.setText(R.string.anime_download_episode_unavailable)
+            binding.root.alpha = if (dimmed) DOWNLOADED_ALPHA else 1f
             binding.root.isEnabled = enabled
             binding.root.contentDescription = buildString {
                 append(episode.episodeTitle)
-                if (downloaded) append("，").append(
-                    binding.root.context.getString(R.string.download_library_downloaded),
-                )
+                when {
+                    downloaded -> append("，").append(context.getString(R.string.download_library_downloaded))
+                    unavailable -> append("，").append(context.getString(R.string.anime_download_episode_unavailable))
+                    activeChecked -> append("，").append(context.getString(R.string.download_episode_selected))
+                }
             }
             binding.root.setOnClickListener {
                 if (enabled) toggle(episode.episodeKey)

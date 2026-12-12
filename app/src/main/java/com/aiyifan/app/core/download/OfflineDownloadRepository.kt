@@ -439,7 +439,10 @@ class OfflineDownloadRepository(
             ?: throw DownloadPreparationException(IllegalArgumentException("Missing download URL"))
         val uri = mediaUrl.toUri()
         requireDownload(uri.scheme == "https" || uri.scheme == "http", DownloadFailure.SOURCE)
-        val type = Util.inferContentType(uri)
+        val type = when (resolved.episode.playbackMimeType) {
+            MimeTypes.APPLICATION_M3U8 -> C.CONTENT_TYPE_HLS
+            else -> Util.inferContentType(uri)
+        }
         requireDownload(type == C.CONTENT_TYPE_HLS || type == C.CONTENT_TYPE_OTHER, DownloadFailure.FORMAT)
         val filterVersion = HlsAdFilter.VERSION.takeIf {
             type == C.CONTENT_TYPE_HLS && resolved.detail.mediaKey.isAnimeKey()
@@ -453,7 +456,7 @@ class OfflineDownloadRepository(
             .setForceHighestSupportedBitrate(true)
             .build()
         // Also prepare progressive sources so encrypted MP4 tracks are rejected before enqueueing.
-        val upstream = runtime.policy.upstream(id, runtime.upstream)
+        val upstream = runtime.upstreamFor(id, resolved.episode.playbackHeaders)
         val loadPolicy = DefaultLoadErrorHandlingPolicy(2)
         val source = if (filterVersion != null) {
             HlsMediaSource.Factory(upstream)

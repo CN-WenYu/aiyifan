@@ -64,7 +64,7 @@ class HistoryActivity : AppCompatActivity() {
             if (selection == null) confirmClear() else confirmDelete(selection.orEmpty().toSet())
         }
         adapter = WatchHistoryAdapter(
-            onOpen = { startActivity(VideoPlayerActivity.intent(this, it.mediaKey)) },
+            onOpen = { startActivity(VideoPlayerActivity.intent(this, it.mediaKey, autoPlayAnime = it.mediaKey.isAnimeKey())) },
             onSelect = ::toggleSelection,
             onDelete = { confirmDelete(setOf(it.mediaKey)) },
         )

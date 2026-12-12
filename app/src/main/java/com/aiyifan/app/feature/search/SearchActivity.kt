@@ -33,6 +33,7 @@ import com.aiyifan.app.core.data.AppGraph
 import com.aiyifan.app.core.data.anime.AnimeSearchSource
 import com.aiyifan.app.core.data.anime.AnimeSourceKey
 import com.aiyifan.app.core.data.anime.BANGUMI_SOURCE_ID
+import com.aiyifan.app.core.data.anime.isAnimeKey
 import com.aiyifan.app.feature.anime.showAnimeSources
 import com.aiyifan.app.core.model.VideoSummary
 import com.aiyifan.app.core.ui.showDestructiveConfirmation
@@ -171,8 +172,8 @@ class SearchActivity : AppCompatActivity() {
     private fun setupLists() {
         resultAdapter = SearchResultAdapter(
             anime = anime,
-            onClick = { video -> openResult(video, autoPlay = false) },
-            onPlayClick = { video -> openResult(video, autoPlay = anime) },
+            onClick = { video -> openResult(video, autoPlay = video.mediaKey.isAnimeKey()) },
+            onPlayClick = { video -> openResult(video, autoPlay = anime || video.mediaKey.isAnimeKey()) },
         )
         binding.resultRecycler.layoutManager = LinearLayoutManager(this)
         binding.resultRecycler.adapter = resultAdapter
