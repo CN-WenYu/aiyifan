@@ -10,6 +10,8 @@ interface WatchHistoryStore {
 
     fun episodeHistories(mediaKey: String): List<WatchHistory> = getHistory().filter { it.mediaKey == mediaKey }
 
+    fun episodeHistories(mediaKeys: Set<String>): List<WatchHistory> = mediaKeys.flatMap(::episodeHistories)
+
     fun getEpisodeHistory(mediaKey: String, episodeKey: String): WatchHistory?
     fun remove(mediaKeys: Set<String>)
     fun clear()
@@ -36,6 +38,10 @@ class InMemoryWatchHistoryStore : WatchHistoryStore {
 
     @Synchronized
     override fun episodeHistories(mediaKey: String): List<WatchHistory> = records.values.filter { it.mediaKey == mediaKey }
+
+    @Synchronized
+    override fun episodeHistories(mediaKeys: Set<String>): List<WatchHistory> =
+        if (mediaKeys.isEmpty()) emptyList() else records.values.filter { it.mediaKey in mediaKeys }
 
     @Synchronized
     override fun getEpisodeHistory(mediaKey: String, episodeKey: String): WatchHistory? =

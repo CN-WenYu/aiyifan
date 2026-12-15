@@ -3,6 +3,7 @@ package com.aiyifan.app.core.data.anime
 import android.content.SharedPreferences
 import androidx.core.content.edit
 import com.aiyifan.app.core.data.SearchResultCache
+import com.aiyifan.app.core.data.SourcePriorityStore
 import com.aiyifan.app.core.model.Episode
 import com.aiyifan.app.core.model.VideoDetail
 import com.aiyifan.app.core.model.VideoSummary
@@ -23,6 +24,7 @@ internal class AnimeOnlineSources(
     private var searchCache = SearchResultCache(clock)
     private val subjectMatchCache = AnimeSubjectMatchCache(clock = clock)
     private val browseMemoryStore = AnimeBrowseMemoryStore(preferences)
+    private val playbackPriorityStore = SourcePriorityStore(preferences, PLAYBACK_PRIORITY_PREFIX, clock)
     private val initialConfigLock = Mutex()
     private var triedInitialConfig = false
     private val subscriptionRevision = MutableStateFlow(0L)
@@ -60,7 +62,8 @@ internal class AnimeOnlineSources(
     suspend fun playbackSites(): List<AnimePlaybackSite> {
         val sources = availableWithInitialization()
         if (sources.isEmpty()) throw AnimeConfigMissing()
-        return sources.map { AnimePlaybackSite(it.id, it.name, it.iconUrl, it.tier, it.channelTiers) }
+        return playbackPriorityStore.sort(sources) { it.id }
+            .map { AnimePlaybackSite(it.id, it.name, it.iconUrl, it.tier, it.channelTiers) }
     }
 
     suspend fun update() {
@@ -205,7 +208,9 @@ internal class AnimeOnlineSources(
         val last = preferences.getString(mediaKey, null)
         val installed = subscription.current()
         if (last != null && installed.source(last) != null) return last
-        return AnimeSourceKey.parse(mediaKey)?.sourceId ?: XIFAN_SOURCE_ID
+        return AnimeSourceKey.parse(mediaKey)?.sourceId
+            ?: playbackPriorityStore.sort(installed.sources) { it.id }.firstOrNull()?.id
+            ?: XIFAN_SOURCE_ID
     }
 
     fun rememberedLine(mediaKey: String): AnimeLineKey? =
@@ -218,8 +223,12 @@ internal class AnimeOnlineSources(
     }
 
     fun playedLine(mediaKey: String, episodeKey: String): AnimePlaybackLine? = synchronized(preferences) {
+        readPlayedLineLocked(mediaKey, episodeKey)
+    }
+
+    private fun readPlayedLineLocked(mediaKey: String, episodeKey: String): AnimePlaybackLine? {
         val value = preferences.getString(playedLineKey(mediaKey, episodeKey), null) ?: return null
-        runCatching {
+        return runCatching {
             val fields = org.json.JSONArray(value)
             val site = fields.getString(0)
             val entry = fields.getString(2)
@@ -232,24 +241,51 @@ internal class AnimeOnlineSources(
         }.getOrNull()
     }
 
-    fun savePlayedLine(mediaKey: String, episodeKey: String, line: AnimePlaybackLine) {
+    fun savePlayedLine(
+        mediaKey: String,
+        episodeKey: String,
+        line: AnimePlaybackLine,
+        explicit: Boolean = false,
+    ) {
         val fields = org.json.JSONArray().put(line.key.siteId).put(line.key.channel)
             .put(line.entryId).put(line.exactMatch).put(line.matchedTitle)
         synchronized(preferences) {
             preferences.edit { putString(playedLineKey(mediaKey, episodeKey), fields.toString()) }
         }
+        playbackPriorityStore.recordSuccess(line.key.siteId, explicit = explicit)
     }
 
     fun forgetPlayedLine(mediaKey: String, episodeKey: String, line: AnimePlaybackLine) {
+        clearPlayedLine(mediaKey, episodeKey, line)
+        playbackPriorityStore.recordFailure(line.key.siteId)
+    }
+
+    fun clearPlayedLine(mediaKey: String, episodeKey: String, line: AnimePlaybackLine) {
         synchronized(preferences) {
-            if (playedLine(mediaKey, episodeKey) == line) {
+            if (readPlayedLineLocked(mediaKey, episodeKey) == line) {
                 preferences.edit { remove(playedLineKey(mediaKey, episodeKey)) }
             }
         }
     }
 
+    fun recordPlaybackResult(siteId: String, succeeded: Boolean, explicit: Boolean = false) {
+        if (succeeded) {
+            playbackPriorityStore.recordSuccess(siteId, explicit = explicit)
+        } else {
+            playbackPriorityStore.recordFailure(siteId)
+        }
+    }
+
     private fun playedLineKey(mediaKey: String, episodeKey: String) =
         "$PLAYED_LINE_PREFIX${mediaKey.length}:$mediaKey$episodeKey"
+
+    private suspend fun safeStream(line: AnimePlaybackLine): AnimeStream? = try {
+        stream(line)
+    } catch (error: CancellationException) {
+        throw error
+    } catch (_: Exception) {
+        null
+    }
 
     suspend fun resolve(
         detail: VideoDetail,
@@ -261,22 +297,29 @@ internal class AnimeOnlineSources(
         val explicitSite = requestedSource ?: episode.playbackSourceId?.takeIf(String::isNotBlank)
         if (!explicitSite.isNullOrBlank() && !episode.playbackEntryId.isNullOrBlank()) {
             val boundLine = AnimePlaybackLine(AnimeLineKey(explicitSite, requestedChannel), episode.playbackEntryId)
-            val stream = stream(boundLine) ?: throw AnimeSourceUnavailable()
-            return episode.copy(
-                mediaUrl = stream.url,
-                playbackHeaders = stream.headers,
-                playbackMimeType = stream.mimeType,
-                playbackSourceId = explicitSite,
-                playbackChannel = requestedChannel,
-            )
+            val stream = safeStream(boundLine)
+            if (stream != null) {
+                playbackPriorityStore.recordSuccess(explicitSite, explicit = false)
+                return episode.copy(
+                    mediaUrl = stream.url,
+                    playbackHeaders = stream.headers,
+                    playbackMimeType = stream.mimeType,
+                    playbackSourceId = explicitSite,
+                    playbackChannel = requestedChannel,
+                )
+            }
+            // 显式绑定的单条线路偶发失效时，继续回退尝试该站点的其他匹配线路，避免整集直接失败。
         }
         val siteId = explicitSite ?: defaultSource(detail.mediaKey)
         val allCandidates = lines(detail, episode, bangumi, siteId, allowFuzzy = explicitSite != null)
+            .filterNot { it.entryId == episode.playbackEntryId && it.key.siteId == explicitSite }
         val candidates = if (requestedChannel != null) {
-            allCandidates.filter { it.key.channel == requestedChannel }.ifEmpty { allCandidates }
+            allCandidates.filter { it.key.channel == requestedChannel } +
+                allCandidates.filterNot { it.key.channel == requestedChannel }
         } else allCandidates
         for (line in candidates) {
-            val stream = stream(line) ?: continue
+            val stream = safeStream(line) ?: continue
+            playbackPriorityStore.recordSuccess(siteId, explicit = false)
             return episode.copy(
                 mediaUrl = stream.url,
                 playbackHeaders = stream.headers,
@@ -286,6 +329,7 @@ internal class AnimeOnlineSources(
                 playbackEntryId = line.entryId,
             )
         }
+        playbackPriorityStore.recordFailure(siteId)
         throw AnimeSourceUnavailable()
     }
 
@@ -438,6 +482,7 @@ internal class AnimeOnlineSources(
 
     private companion object {
         const val PLAYED_LINE_PREFIX = "played:"
+        const val PLAYBACK_PRIORITY_PREFIX = "anime_playback_priority:"
         const val EPISODE_SEPARATOR = '\u001f'
     }
 }

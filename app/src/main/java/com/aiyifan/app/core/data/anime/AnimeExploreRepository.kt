@@ -12,6 +12,7 @@ internal data class AnimeExploreSubject(
     val releaseDate: String? = null,
     val genre: String? = null,
     val score: String? = null,
+    val episodeCount: Int? = null,
 )
 
 internal data class AnimePage<T>(val items: List<T>, val nextOffset: Int?)
@@ -35,10 +36,16 @@ internal class AnimeExploreRepository(private val transport: AnimeTransport) {
 
     suspend fun recommendations(offset: Int): AnimePage<AnimeExploreSubject> =
         page("/v2/home/recommendations", offset) { row ->
-            row.subject("subjectId", "subjectNameCn", "subjectName", "imageUrl")?.copy(
-                metadata = listOfNotNull(row.text("desc1"), row.text("desc2"))
-                    .joinToString(" · ").ifEmpty { null },
-            )
+            val desc1 = row.text("desc1")
+            val desc2 = row.text("desc2")
+            val metadata = listOfNotNull(desc1, desc2).joinToString(" · ").ifEmpty { null }
+            val parsedScore = extractScoreFromText(desc1) ?: extractScoreFromText(desc2)
+            row.subject("subjectId", "subjectNameCn", "subjectName", "imageUrl")?.let { base ->
+                base.copy(
+                    metadata = metadata,
+                    score = base.score ?: parsedScore,
+                )
+            }
         }
 
     suspend fun ranking(offset: Int): AnimePage<AnimeExploreSubject> =
@@ -93,20 +100,31 @@ internal class AnimeExploreRepository(private val transport: AnimeTransport) {
     private fun JSONObject.subject(idKey: String, chinese: String, original: String, cover: String): AnimeExploreSubject? {
         val id = positiveId(idKey) ?: return null
         val title = text(chinese) ?: text(original) ?: return null
+        val genres = extractAnimeGenres(optJSONArray("metaTags"), optJSONArray("tags"), limit = 2)
         return AnimeExploreSubject(
             "$ANIME_KEY_PREFIX$id", title, text(cover)?.takeIf { it.startsWith("https://") },
             releaseDate = text("airDate") ?: text("date"),
-            genre = optJSONArray("tags")?.optString(0)?.takeIf { it.isNotBlank() && !it.startsWith("{") },
+            genre = genres.firstOrNull(),
             score = text("score"),
+            episodeCount = positiveId("mainEpisodeCount"),
         )
     }
 
     private fun JSONObject.positiveId(key: String): Int? = optInt(key).takeIf { it > 0 }
     private fun encode(value: String): String = URLEncoder.encode(value, "UTF-8")
 
+    private fun extractScoreFromText(text: String?): String? {
+        if (text.isNullOrBlank()) return null
+        val match = SCORE_TEXT.find(text) ?: return null
+        val value = match.groupValues[1].ifBlank { match.groupValues[2] }
+        val numeric = value.toDoubleOrNull() ?: return null
+        return if (numeric > 0.0 && numeric <= 10.0) value else null
+    }
+
     private companion object {
         const val API_BASE = "https://api.animeko.org"
         const val PAGE_SIZE = 24
         val DATE = Regex("""\d{4}-\d{2}-\d{2}""")
+        val SCORE_TEXT = Regex("""(?:★\s*)?(\d{1,2}(?:\.\d+)?)\s*分|★\s*(\d{1,2}(?:\.\d+)?)""")
     }
 }

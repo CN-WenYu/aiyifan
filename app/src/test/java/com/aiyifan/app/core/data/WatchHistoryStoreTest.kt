@@ -124,6 +124,8 @@ class WatchHistoryStoreTest {
         assertEquals(100L, restored.getEpisodeHistory("video", "episode-1")?.progressMs)
         assertEquals(900L, restored.getEpisodeHistory("video", "episode-2")?.progressMs)
         assertEquals("episode-2", restored.getHistory().single().episodeKey)
+        assertEquals(setOf("episode-1", "episode-2"), restored.episodeHistories("video").map { it.episodeKey }.toSet())
+        assertEquals(setOf("episode-1", "episode-2"), restored.episodeHistories(setOf("video")).map { it.episodeKey }.toSet())
     }
 
     @Test

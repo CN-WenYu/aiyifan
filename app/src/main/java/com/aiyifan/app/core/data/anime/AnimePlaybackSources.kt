@@ -69,7 +69,12 @@ internal interface AnimePlaybackSources {
     fun rememberLine(mediaKey: String, key: AnimeLineKey)
     fun playedLine(mediaKey: String, episodeKey: String): AnimePlaybackLine? = null
     fun savePlayedLine(mediaKey: String, episodeKey: String, line: AnimePlaybackLine) = Unit
+    fun savePlayedLine(mediaKey: String, episodeKey: String, line: AnimePlaybackLine, explicit: Boolean) =
+        savePlayedLine(mediaKey, episodeKey, line)
     fun forgetPlayedLine(mediaKey: String, episodeKey: String, line: AnimePlaybackLine) = Unit
+    fun clearPlayedLine(mediaKey: String, episodeKey: String, line: AnimePlaybackLine) =
+        forgetPlayedLine(mediaKey, episodeKey, line)
+    fun recordPlaybackResult(siteId: String, succeeded: Boolean, explicit: Boolean = false) = Unit
 
     fun invalidateSiteCache(mediaKey: String, siteId: String? = null) = Unit
 

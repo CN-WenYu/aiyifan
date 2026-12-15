@@ -27,6 +27,14 @@ class SharedPreferencesWatchHistoryStore(
         }
     }
 
+    override fun episodeHistories(mediaKey: String): List<WatchHistory> = synchronized(preferences) {
+        readAll().filter { it.mediaKey == mediaKey }
+    }
+
+    override fun episodeHistories(mediaKeys: Set<String>): List<WatchHistory> = synchronized(preferences) {
+        if (mediaKeys.isEmpty()) emptyList() else readAll().filter { it.mediaKey in mediaKeys }
+    }
+
     override fun getEpisodeHistory(mediaKey: String, episodeKey: String): WatchHistory? = synchronized(preferences) {
         readAll().firstOrNull { it.mediaKey == mediaKey && it.episodeKey == episodeKey }
     }

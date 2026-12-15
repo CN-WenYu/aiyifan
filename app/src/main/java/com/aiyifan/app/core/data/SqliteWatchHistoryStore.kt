@@ -62,6 +62,16 @@ internal class SqliteWatchHistoryStore(context: Context, name: String = "watch_h
             buildList { while (cursor.moveToNext()) add(cursor.record()) }
         }
 
+    override fun episodeHistories(mediaKeys: Set<String>): List<WatchHistory> = buildList {
+        for (keys in mediaKeys.chunked(500)) {
+            if (keys.isEmpty()) continue
+            val placeholders = keys.joinToString { "?" }
+            db.rawQuery("SELECT $COLUMNS FROM history WHERE mediaKey IN ($placeholders)", keys.toTypedArray()).use { cursor ->
+                while (cursor.moveToNext()) add(cursor.record())
+            }
+        }
+    }
+
     override fun getEpisodeHistory(mediaKey: String, episodeKey: String): WatchHistory? =
         db.rawQuery("SELECT $COLUMNS FROM history WHERE mediaKey=? AND episodeKey=?", arrayOf(mediaKey, episodeKey))
             .use { if (it.moveToFirst()) it.record() else null }
