@@ -15,6 +15,7 @@
 - 请求失败时，按 Android 当前默认网络是否已验证可访问互联网选择反馈。无可用网络时显示「暂无网络，请检查网络连接」并保留重试动作。搜索缺少追番源配置时保留配置提示，服务错误继续使用对应页面的失败文案。
 - 可恢复错误提供独立的「重试」按钮，距标题 16dp。按钮最小尺寸 96dp × 48dp，24dp 圆角，使用品牌橙与深色文字。重试和刷新使用 18dp 刷新图标，与文字间隔 8dp。保留已有内容的分页失败使用紧凑版，标题与动作间隔 8dp。
 - 请求正常返回空列表时显示当前内容的空态。短剧和热门提供「刷新」，热门刷新会重新请求数据。搜索允许修改关键词，追番单个区块为空时其余区块继续可用。状态文字支持读屏更新。
+- 全页状态覆盖层（首页、短剧、追番、分类详情等带 `AppBarLayout` 的列表页）在展示加载失败或空态时，必须禁用顶栏折叠滚动（`setCollapsingEnabled(false)`）并通过可见视口居中补偿（`syncStatusViewportPadding` 抵消 `AppBarLayout` 高度），保证状态视图始终在屏幕可视区垂直居中且不可上下滚动。
 - 已有列表的后台请求继续保留可浏览的数据。短剧和追番分页失败在列表尾部提供重试，短剧刷新失败时在原列表下提供重试。
 - Android Paging 将首载和分页状态分开呈现，Carbon 将无数据、无匹配结果和可恢复错误放在各自的内容上下文中。 [Android 加载状态指南](https://developer.android.com/topic/libraries/architecture/paging/load-state) · [Carbon 空状态指南](https://carbondesignsystem.com/patterns/empty-states-pattern/)
 

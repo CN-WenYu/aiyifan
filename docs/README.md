@@ -7,6 +7,7 @@
 | 要做的事 | 去哪里读 |
 | --- | --- |
 | 构建 Android、查依赖、修改代码或验证交付 | [Android 开发指南](android-development.md) |
+| 了解或复用数据源优先级缓存、番剧播放/下载选源排序 | [数据源优先级缓存](architecture/source-priority-cache.md) |
 | 构建 HarmonyOS 或了解已有功能 | [HarmonyOS 开发指南](../HarmonyOS/README.md) |
 | 整理 UI 需求或做视觉验收 | [界面工作流](conventions/ui-workflow.md) |
 | 查阅主题、间距、共享组件或页面规格 | [设计规范](../DESIGN.md) · [UI 设计索引](design/README.md) |
@@ -16,6 +17,7 @@
 
 | 专题 | 需求与状态 | 设计基准 | 验收 |
 | --- | --- | --- | --- |
+| 悬浮舱（Dynamic Capsule）全应用 UI 重构 | [编号清单](requirements/dynamic-capsule-ui.md) | [设计基准](design/dynamic-capsule-ui.md) | [设备记录与复验](validation/dynamic-capsule-ui.md) |
 | Android 搜索结果 | [编号清单](requirements/search-results.md) | [搜索结果卡片](design/search-results.md) | [设备记录与复验](validation/search-results.md) |
 | 分类浏览与共享视频卡片 | [编号清单](requirements/catalog-discovery.md) | [分类浏览与共享视频卡片](design/catalog-discovery.md) | [设备记录与复验](validation/catalog-discovery.md) |
 | 播放详情、听视频、选集与跳过设置 | [编号清单](requirements/player-detail.md) | [播放详情](design/player-detail.md) | [设备记录与复验](validation/player-detail.md) |
