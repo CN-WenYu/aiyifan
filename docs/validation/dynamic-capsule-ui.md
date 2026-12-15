@@ -38,7 +38,20 @@
 
 ## 未验证范围说明
 
-- Android `w600dp` 平板实体设备视觉截图（当前仅连接手机设备 Pixel 6）。
+- Android `w600dp` 平板实体设备视觉截图（当前仅连接手机设备 Pixel 6；`#17` 已在 `TabletTest` `w600dp` API 35 模拟器补齐验证）。
 - Android 播放页全屏横屏与右侧抽屉真机截图。
 - Android 24 个 Robolectric 沙箱单测（受本机失效 `~/.m2` 软链阻塞）。
 - HarmonyOS HAP 编译打包与真机/模拟器运行（本机缺少 DevEco Studio / `hvigorw`）。
+
+## #17 下载任务入口卡整槽上下翻滚与混合状态复验（2026-12-16）
+
+- **工具与设备说明**：当前会话未注册 `mobile-mcp`，按规则改用 `adb` + `uiautomator dump` + `screencap` 在本机已有模拟器 `PocketTools`（手机 `1080×2400 @ 420dpi`，API 35）与 `TabletTest`（平板 `1600×2560 @ 320dpi` / `w600dp`，API 35）完成端到端路径验证，验证完毕后已关闭模拟器释放资源。
+- **构建与静态检查**：
+  - 本地单测：`DownloadQueueEntryPresentationTest`、`DownloadLayoutContractTest`、`DownloadLibraryPresentationTest`、`DownloadBatchTest`、`ThemeResourceContractTest`、`ThemeStyleContractTest` **全部通过**。
+  - 编译与 Lint：`:app:assembleDebug`、`:app:lintDebug` **均 `BUILD SUCCESSFUL`（0 Error）**。
+- **实机操作路径与视觉验收**：
+  1. **手机浅色多并发轮播**：启动应用 →「我的」开启移动网络下载并设同时下载数为 `3 个任务` →「首页 → 电视剧 → 梦响年代」勾选 5 集发起下载 → 切至「下载」页，连续抓拍 `artifacts/download-queue-ticker/phone/{light-slot-1,light-slot-2}.png`，确认标题行展示 `下载任务 [3 项进行中]` 与右侧等宽 `1/3 · 共 5 项` → `2/3 · 共 5 项`，下方「剧名·集数 + 百分比 + 3dp 橙色进度条」整槽平滑上翻且卡片高度零跳变。
+  2. **手机深色全周期轮播与单集完成出队**：在「我的 → 主题」切至深色模式返回「下载」页，连续抓拍 `dark-slot-{1,2,3}.png`：`1/3 · 共 5 项`（03 集 79%）→ `2/3 · 共 5 项`（02 集 94%）→ 02 集完成自动沉入下方「已下载影片」且排队项补位，平滑过渡至 `3/3 · 共 4 项`（01 集 83%）。
+  3. **1.35× 系统大字号、二级页跳转、未知长度暂停态与失败态**：开启 `font_scale=1.35` 后批量添加《火场追凶》9 集，`dark-font135-active.png` 确认顶栏与整槽进度条在大字号下无折行或裁切；点击入口卡进入 `DownloadsActivity`（`downloads-activity.png`）暂停后返回，`dark-paused-unmeasured.png` 确认尚未拿到总长度的任务保持 `3dp` 底轨定高且隐藏右侧虚假 `0%`；纯失败态 `dark-failed-only.png`（`[1 项失败]` + `失败 · 15%` + 红色进度轨）及活跃与失败并存态 `dark-mixed-failed.png`、`light-mixed-failed.png`（`[2 项进行中] [1 项失败]` + `1/2`）均验证通过；在 `360dp + 1.35×` 极端窄屏大字号下（`narrow-360dp-font135-mixed.png`），`ConstraintLayout + Flow` 自动将 `[1 项失败]` 换至次行左对齐，全部标题与角标完整可读零裁切。
+  4. **平板 `w600dp` 浅/深色侧边 Rail 适配**：在 `TabletTest` 默认 2 任务并发下，深色 `artifacts/download-queue-ticker/tablet/tablet-dark-slot-{1,2}.png` 与浅色 `tablet-light-slot-{1,2}.png` 均确认 `1/2` → `2/2` 整槽翻滚、居左紧凑胶囊链与 `24dp` 宽屏列宽基线对齐。
+  5. **无障碍与异常分支单测覆盖**：`DownloadQueueEntryPresentationTest` 额外验证了实时百分比刷新不重复触发 `contentDescription` 变更、`PageOnly` 下保留播报 `共 T 项` 及元数据损坏降级。

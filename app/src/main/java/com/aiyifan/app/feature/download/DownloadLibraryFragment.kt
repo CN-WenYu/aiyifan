@@ -28,7 +28,6 @@ import androidx.fragment.app.Fragment
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
-import androidx.media3.exoplayer.offline.Download
 import androidx.recyclerview.widget.LinearLayoutManager
 import com.aiyifan.app.R
 import com.aiyifan.app.core.data.AppGraph
@@ -59,6 +58,7 @@ class DownloadLibraryFragment : Fragment(R.layout.fragment_download_library) {
     private var sortOrder = LibrarySort.DOWNLOAD_TIME
 
     private var views: FragmentDownloadLibraryBinding? = null
+    private var queueEntryController: DownloadQueueEntryController? = null
     private var editing = false
     private val selected = linkedSetOf<String>()
     private val exitEdit = object : OnBackPressedCallback(false) {
@@ -114,6 +114,11 @@ class DownloadLibraryFragment : Fragment(R.layout.fragment_download_library) {
         binding.films.adapter = adapter
         binding.films.itemAnimator = null
         configureAppBar(binding, layoutManager)
+        queueEntryController = DownloadQueueEntryController(
+            binding = binding,
+            scope = viewLifecycleOwner.lifecycleScope,
+            isHostInteractive = { isResumed && !isHidden },
+        )
         binding.queueEntry.attachPressFeedback(PressFeedbackTier.CARD)
         binding.queueEntry.setOnClickListener { startActivity(Intent(requireContext(), DownloadsActivity::class.java)) }
         binding.browseHome.attachPressFeedback(PressFeedbackTier.BUTTON)
@@ -246,8 +251,7 @@ class DownloadLibraryFragment : Fragment(R.layout.fragment_download_library) {
         } else {
             getString(R.string.download_film_count, films.size)
         }
-        binding.queueEntry.isVisible = !editing && queue.isNotEmpty()
-        renderQueueEntry(binding, queue)
+        queueEntryController?.submit(queue.map(::toQueueEntryCandidate), editing)
         binding.films.isVisible = films.isNotEmpty()
         binding.emptyScroll.isVisible = films.isEmpty()
         binding.browseHome.isVisible = queue.isEmpty()
@@ -353,6 +357,16 @@ class DownloadLibraryFragment : Fragment(R.layout.fragment_download_library) {
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        queueEntryController?.onHostVisibilityChanged()
+    }
+
+    override fun onPause() {
+        queueEntryController?.onHostVisibilityChanged()
+        super.onPause()
+    }
+
     override fun onHiddenChanged(hidden: Boolean) {
         super.onHiddenChanged(hidden)
         if (hidden) {
@@ -362,6 +376,7 @@ class DownloadLibraryFragment : Fragment(R.layout.fragment_download_library) {
             (activity as? MainActivity)?.setFloatingDockVisible(!editing)
             view?.let { FragmentDownloadLibraryBinding.bind(it).films.replayStaggeredEntrance() }
         }
+        queueEntryController?.onHostVisibilityChanged()
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -371,86 +386,16 @@ class DownloadLibraryFragment : Fragment(R.layout.fragment_download_library) {
         outState.putStringArrayList("selectedFilms", ArrayList(selected))
     }
 
-    private fun renderQueueEntry(binding: FragmentDownloadLibraryBinding, queue: List<DownloadTask>) {
-        if (queue.isEmpty()) {
-            binding.queueProgress.isVisible = false
-            return
-        }
-        val activeTasks = queue.filter { it.download.state == Download.STATE_DOWNLOADING }
-        val failedTasks = queue.filter { it.metadata == null || repository.episodeState(it) == LibraryEpisodeState.FAILED }
-        val pausedTasks = queue.filter { repository.episodeState(it) == LibraryEpisodeState.PAUSED }
-        val waitingTasks = queue.filter {
-            repository.episodeState(it) in setOf(
-                LibraryEpisodeState.WAITING_WIFI,
-                LibraryEpisodeState.WAITING_NETWORK,
-                LibraryEpisodeState.QUEUED,
-                LibraryEpisodeState.PREPARING,
-            )
-        }
-        val context = requireContext()
-
-        when {
-            activeTasks.isNotEmpty() -> {
-                val lead = activeTasks.first()
-                val percent = downloadPercent(lead.bytesDownloaded, lead.download.contentLength, lead.percentDownloaded)
-                binding.queueStatusBadge.text = getString(R.string.download_queue_active_badge, activeTasks.size)
-                binding.queueStatusBadge.setBackgroundResource(R.drawable.bg_mine_icon)
-                binding.queueStatusBadge.setTextColor(context.getColor(R.color.accent_text))
-                val label = listOfNotNull(lead.metadata?.detail?.title, lead.metadata?.episode?.episodeTitle)
-                    .joinToString(" · ")
-                    .ifBlank { getString(R.string.download_running) }
-                binding.queueSummary.text = if (percent != null) "$label ($percent%)" else label
-                binding.queueProgress.isVisible = percent != null
-                binding.queueProgress.alpha = 1f
-                percent?.let { binding.queueProgress.progress = it.coerceIn(0, 100) }
-            }
-            failedTasks.isNotEmpty() -> {
-                val lead = failedTasks.first()
-                binding.queueStatusBadge.text = getString(R.string.download_queue_failed_badge)
-                binding.queueStatusBadge.setBackgroundResource(R.drawable.bg_download_size_tag)
-                binding.queueStatusBadge.setTextColor(context.getColor(R.color.destructive_text))
-                val leadTitle = lead.metadata?.detail?.title
-                val summary = queueSummary(queue)
-                binding.queueSummary.text = if (!leadTitle.isNullOrBlank()) "$leadTitle · $summary" else summary
-                binding.queueProgress.isVisible = false
-            }
-            pausedTasks.isNotEmpty() -> {
-                val lead = pausedTasks.first()
-                val percent = downloadPercent(lead.bytesDownloaded, lead.download.contentLength, lead.percentDownloaded)
-                binding.queueStatusBadge.text = getString(R.string.download_queue_paused_badge)
-                binding.queueStatusBadge.setBackgroundResource(R.drawable.bg_download_size_tag)
-                binding.queueStatusBadge.setTextColor(context.getColor(R.color.text_secondary))
-                val label = listOfNotNull(lead.metadata?.detail?.title, lead.metadata?.episode?.episodeTitle)
-                    .joinToString(" · ")
-                binding.queueSummary.text = when {
-                    label.isNotBlank() && percent != null -> "$label · ${getString(R.string.download_paused)} ($percent%)"
-                    label.isNotBlank() -> "$label · ${getString(R.string.download_paused)}"
-                    else -> queueSummary(queue)
-                }
-                binding.queueProgress.isVisible = percent != null && percent > 0
-                binding.queueProgress.alpha = 0.5f
-                percent?.let { binding.queueProgress.progress = it.coerceIn(0, 100) }
-            }
-            else -> {
-                val lead = waitingTasks.firstOrNull() ?: queue.first()
-                val leadState = if (lead.metadata == null) R.string.download_unreadable else repository.episodeState(lead).label()
-                binding.queueStatusBadge.text = getString(leadState)
-                binding.queueStatusBadge.setBackgroundResource(R.drawable.bg_download_size_tag)
-                binding.queueStatusBadge.setTextColor(context.getColor(R.color.text_secondary))
-                val label = listOfNotNull(lead.metadata?.detail?.title, lead.metadata?.episode?.episodeTitle)
-                    .joinToString(" · ")
-                binding.queueSummary.text = if (label.isNotBlank()) "$label · ${queueSummary(queue)}" else queueSummary(queue)
-                binding.queueProgress.isVisible = false
-            }
-        }
-    }
-
-    private fun queueSummary(queue: List<DownloadTask>): String {
-        fun status(task: DownloadTask) = if (task.metadata == null) R.string.download_unreadable else repository.episodeState(task).label()
-        return queue.groupingBy(::status).eachCount().entries.joinToString(" · ") { (label, count) ->
-            getString(R.string.download_task_count, count, getString(label))
-        }
-    }
+    private fun toQueueEntryCandidate(task: DownloadTask): QueueEntryCandidate = QueueEntryCandidate(
+        id = task.id,
+        mediaTitle = task.metadata?.detail?.title,
+        episodeTitle = task.metadata?.episode?.episodeTitle,
+        state = repository.episodeState(task),
+        readable = task.metadata != null,
+        bytesDownloaded = task.bytesDownloaded,
+        contentLength = task.download.contentLength,
+        segmentPercent = task.percentDownloaded,
+    )
 
     private fun playFilm(mediaKey: String) {
         val film = films.firstOrNull { it.detail.mediaKey == mediaKey } ?: return
@@ -485,6 +430,8 @@ class DownloadLibraryFragment : Fragment(R.layout.fragment_download_library) {
 
     override fun onDestroyView() {
         (activity as? MainActivity)?.setFloatingDockVisible(true)
+        queueEntryController?.release()
+        queueEntryController = null
         views?.films?.adapter = null
         views = null
         super.onDestroyView()
