@@ -92,6 +92,7 @@
 
     <!-- 网格条目最小宽度：手机 3 列（~108dp），平板 5 列 -->
     <dimen name="home_video_card_min_width">108dp</dimen>
+    <dimen name="related_series_card_width">108dp</dimen>
     <!-- 导航页可用宽度 = 屏宽 - 固定 rail 100dp；156dp 使 412dp 及以上手机仍为 2 列 -->
     <dimen name="navigation_tag_min_width">156dp</dimen>
     <!-- 两个弹层的内边距与条目布局不同，各自沿用改动前的临界值以保持手机端列数不变 -->

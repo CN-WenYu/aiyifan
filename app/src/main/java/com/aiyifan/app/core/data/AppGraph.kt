@@ -11,6 +11,7 @@ import com.aiyifan.app.core.data.anime.AnimeCatalogRepository
 import com.aiyifan.app.core.data.anime.AnimeExploreRepository
 import com.aiyifan.app.core.data.anime.AnimeOnlineSources
 import com.aiyifan.app.core.data.anime.AnimeSourceProviders
+import com.aiyifan.app.core.data.anime.AnimeSubjectRelationsClient
 import com.aiyifan.app.core.data.anime.AnimeSubscription
 import com.aiyifan.app.core.data.anime.BangumiClient
 import com.aiyifan.app.core.data.anime.HttpsAnimeTransport
@@ -98,7 +99,18 @@ object AppGraph {
     internal val animePlaybackSources: com.aiyifan.app.core.data.anime.AnimePlaybackSources
         get() = animePlaybackSourcesOverride ?: animeCatalog
 
-    internal val animeExplore by lazy { AnimeExploreRepository(HttpsAnimeTransport()) }
+    internal val animeExplore by lazy { AnimeExploreRepository(animeTransport) }
+    internal val animeSubjectRelations by lazy { AnimeSubjectRelationsClient(animeTransport) }
+
+    internal val relatedVideosRepository by lazy {
+        RelatedVideosRepository(
+            catalogRepository = catalogRepository,
+            channelNavigation = channelNavigationRepository,
+            animeRelations = animeSubjectRelations,
+            animeExplore = animeExplore,
+            bangumiClient = bangumiClient,
+        )
+    }
 
     val catalogRepository: CatalogRepository by lazy {
         val favorites = SharedPreferencesFavoriteStore(

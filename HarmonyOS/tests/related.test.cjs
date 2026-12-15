@@ -1,0 +1,141 @@
+const assert = require('node:assert/strict');
+const { parseDetail, parseAnimekoDetail } = require('../entry/src/main/ets/common/network/VideoCatalog.ts');
+const {
+  extractSeriesStem,
+  matchSeriesRelation,
+  relationPriority,
+  extractPrimaryCreators,
+  RelatedNavigationHistory
+} = require('../entry/src/main/ets/common/network/SeriesRelationPolicy.ts');
+const {
+  parseAnimekoRelatedSubjects,
+  parseBangumiRelatedSubjects,
+  parseAnimekoRecommendations
+} = require('../entry/src/main/ets/common/network/AnimeRelatedCatalog.ts');
+const { buildCatalogRelatedFeed } = require('../entry/src/main/ets/common/network/RelatedCatalog.ts');
+
+// 1. 系列词干与防误伤
+assert.equal(extractSeriesStem('庆余年第二季'), '庆余年');
+assert.equal(matchSeriesRelation('庆余年第二季', 2024, '庆余年', 2019), '前作');
+assert.equal(matchSeriesRelation('唐人街探案2', 2018, '唐人街探案3 (国语版)', 2021), '续集');
+assert.equal(matchSeriesRelation('爱情公寓', 2009, '爱情而已', 2023), '');
+assert.equal(matchSeriesRelation('天空之城', 1986, '天空之眼', 2015), '');
+
+// 2. Animeko 关联作品排序、封面升级与去广告推荐（扩充超过 6 条）
+const animeRelated = parseAnimekoRelatedSubjects(JSON.stringify([
+  { id: 459283, relation: 11, name: 'spinoff', nameCn: '芙莉莲 小剧场', imageLarge: 'https://static.myani.org/subjects/459283/cover/thumb' },
+  { id: 515759, relation: 3, name: 's2', nameCn: '葬送的芙莉莲 第二季', imageLarge: 'https://static.myani.org/subjects/515759/cover/thumb' },
+  { id: 399999, relation: 2, name: 's0', nameCn: '芙莉莲 前传', imageLarge: 'https://static.myani.org/subjects/399999/cover/thumb' }
+]), 400602);
+assert.deepEqual(animeRelated.map((x) => x.updateStatus), ['前传', '续集', '衍生']);
+assert.ok(animeRelated[0].coverUrl.endsWith('/cover/large'));
+
+const recPayload = [
+  { subjectId: -390592, subjectName: '', subjectNameCn: '91短剧', imageUrl: 'https://static.myani.org/ad-images/1.jpg', desc1: '推广', desc2: '广告', uri: 'https://ad.example' }
+];
+for (let i = 1; i <= 10; i++) {
+  recPayload.push({
+    subjectId: 600000 + i,
+    subjectName: 'Anime' + i,
+    subjectNameCn: '推荐番剧' + i,
+    imageUrl: 'https://static.myani.org/subjects/' + (600000 + i) + '/cover/thumb',
+    desc1: '2024 年 10 月',
+    desc2: '3 万收藏 · 8.4 分'
+  });
+}
+const animeRecs = parseAnimekoRecommendations(JSON.stringify(recPayload), 400602);
+assert.equal(animeRecs.length, 10);
+assert.equal(animeRecs[0].score, '8.4');
+assert.ok(!animeRecs.some((x) => x.title.includes('91短剧')));
+
+// 3. Bangumi 关联回退仅保留动画 type=2
+const bgmRelated = parseBangumiRelatedSubjects(JSON.stringify([
+  { id: 11, type: 1, relation: '书籍', name: '漫画', name_cn: '原作漫画' },
+  { id: 12, type: 2, relation: '续集', name: 'S2', name_cn: '第二季', images: { large: 'https://lain.bgm.tv/s2.jpg' } }
+]), 10);
+assert.deepEqual(bgmRelated.map((x) => x.mediaKey), ['bangumi:12']);
+
+// 4. 影视详情元数据解析、双区块拆分、多语言版本剔除与 12 条推荐重排
+const detail = parseDetail(JSON.stringify({
+  data: {
+    detailInfo: {
+      mediaKey: 'det2',
+      title: '唐人街探案2',
+      introduce: '简介',
+      coverImgUrl: 'https://img/2.jpg',
+      videoType: 0,
+      typeName: '电影',
+      cidMapper: '悬疑·喜剧·横屏',
+      regional: '大陆',
+      director: '陈思诚',
+      publishTime: '2018-02-16',
+      episodes: [{ episodeKey: 'e1', episodeId: 1, episodeTitle: '正片' }]
+    },
+    languageList: [
+      { mediaKey: 'det2', name: '国语' },
+      { mediaKey: 'det2-yue', name: '粤语' }
+    ]
+  }
+}), 'det2');
+assert.deepEqual(detail.genres, ['悬疑', '喜剧']);
+
+const tagHits = [];
+for (let i = 1; i <= 14; i++) {
+  tagHits.push({
+    mediaKey: 'mys-' + i,
+    title: '悬疑片' + i,
+    coverUrl: '',
+    updateStatus: '',
+    contentType: '悬疑',
+    mediaType: '电影',
+    area: '大陆',
+    videoType: 0,
+    score: '7.5',
+    year: '2022'
+  });
+}
+const feed = buildCatalogRelatedFeed(detail, {
+  stemHits: [
+    { mediaKey: 'det1', title: '唐人街探案', coverUrl: '', updateStatus: '', mediaType: '电影', year: '2015', videoType: 0 },
+    { mediaKey: 'det2-yue', title: '唐人街探案2 (粤语)', coverUrl: '', updateStatus: '', mediaType: '电影', year: '2018', videoType: 0 },
+    { mediaKey: 'det3', title: '唐人街探案3', coverUrl: '', updateStatus: '', mediaType: '电影', year: '2021', videoType: 0 }
+  ],
+  creatorHits: [
+    { mediaKey: 'creator1', title: '误杀', coverUrl: '', updateStatus: '', contentType: '悬疑', mediaType: '电影', area: '大陆', director: '陈思诚', score: '8.6', videoType: 0 }
+  ],
+  tagHits: tagHits,
+  fallbackHits: []
+}, {
+  matchRelation: matchSeriesRelation,
+  priorityOf: relationPriority,
+  extractCreators: (d, a) => extractPrimaryCreators(d, a, 2)
+}, 12);
+
+assert.deepEqual(feed.seriesItems.map((x) => x.mediaKey), ['det1', 'det3']);
+assert.equal(feed.recommendations.length, 12);
+assert.equal(feed.recommendations[0].mediaKey, 'creator1');
+assert.ok(!feed.recommendations.some((x) => ['det1', 'det2', 'det2-yue', 'det3'].includes(x.mediaKey)));
+
+// 5. Animeko 番剧详情解析与环路去重回退栈
+const animeDetail = parseAnimekoDetail(JSON.stringify({
+  id: 400602,
+  type: 'ANIME',
+  nameCn: '葬送的芙莉莲',
+  summary: '冒险故事',
+  imageLarge: 'https://static.myani.org/subjects/400602/cover/large',
+  score: '8.6',
+  metaTags: ['TV', '奇幻', '冒险'],
+  episodes: [{ episodeId: 9001, type: 'MAIN', ep: '1', nameCn: '冒险的结束' }]
+}), 400602);
+assert.equal(animeDetail.mediaKey, 'bangumi:400602');
+assert.equal(animeDetail.episodes.length, 1);
+
+const navHistory = new RelatedNavigationHistory(4);
+navHistory.pushBeforeNavigating('v1', 'v2');
+navHistory.pushBeforeNavigating('v2', 'v3');
+navHistory.pushBeforeNavigating('v3', 'v2');
+assert.deepEqual(navHistory.snapshot(), ['v1']);
+assert.equal(navHistory.popPrevious(), 'v1');
+assert.equal(navHistory.canPop(), false);
+
+console.log('PASS: HarmonyOS series extraction, animeko/bangumi relations, ad filtering, catalog reranking and cycle-free back stack');
