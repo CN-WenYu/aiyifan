@@ -1,6 +1,8 @@
 import { router, window } from '@kit.ArkUI';
 import { hilog } from '@kit.PerformanceAnalysisKit';
+import { RelatedVideoItem } from '../common/network/AnimeRelatedCatalog';
 import { HomeRepository } from '../common/network/HomeRepository';
+import { RelatedNavigationHistory } from '../common/network/SeriesRelationPolicy';
 import { CatalogDetail, CatalogEpisode } from '../common/network/VideoCatalog';
 import { PersonalStore } from '../common/storage/PersonalStore';
 import { PersonalRecord, resumePosition } from '../common/storage/RecordPolicy';
@@ -8,12 +10,11 @@ import { formatTime, paletteFor, ThemePalette } from '../common/theme/CapsuleThe
 import { PlayerControlsOverlay } from '../components/PlayerControlsOverlay';
 import { VideoDetailBody } from '../components/VideoDetailBody';
 import { CapsuleBottomSheet, FullscreenDrawer, SheetOption } from '../components/VideoDialogs';
+import { ActiveVideoPanel, buildVideoPanelOptions, resolveVideoPanelTitle } from './VideoPanelOptions';
 
 interface VideoRoute {
   mediaKey: string;
 }
-
-type ActivePanel = 'none' | 'episodes' | 'download' | 'menu' | 'speed' | 'resolution' | 'skip';
 
 @Entry
 @Component
@@ -39,9 +40,11 @@ struct VideoPage {
   @State reverseEpisodes: boolean = false;
   @State skipIntroSec: number = 0;
   @State skipOutroSec: number = 0;
-  @State activePanel: ActivePanel = 'none';
+  @State activePanel: ActiveVideoPanel = 'none';
   @State toastHint: string = '';
   @State playerHeightVp: number = 210;
+  @State seriesItems: RelatedVideoItem[] = [];
+  @State recommendations: RelatedVideoItem[] = [];
   private playbackPosition: number | undefined = undefined;
   private duration: number = 0;
   private lastSaved: number = 0;
@@ -49,11 +52,14 @@ struct VideoPage {
   private outroSkippedKey: string = '';
   private repository: HomeRepository = new HomeRepository();
   private controller: VideoController = new VideoController();
+  private detailScroller: Scroller = new Scroller();
+  private relatedHistory: RelatedNavigationHistory = new RelatedNavigationHistory();
   private revision: number = 0;
   private active: boolean = true;
   private visible: boolean = false;
   private pendingSource: string = '';
   private failedEpisodeKeys: Set<string> = new Set<string>();
+  private hintTimerId: number = -1;
 
   aboutToAppear() { this.active = true; this.savingFavorite = false; this.loadDetail(); }
 
@@ -64,6 +70,10 @@ struct VideoPage {
     this.visible = false;
     this.revision++;
     this.pendingSource = '';
+    if (this.hintTimerId >= 0) {
+      clearTimeout(this.hintTimerId);
+      this.hintTimerId = -1;
+    }
     this.controller.stop();
   }
 
@@ -79,11 +89,40 @@ struct VideoPage {
     this.playing = false;
   }
 
+  onBackPress(): boolean {
+    if (this.activePanel !== 'none') {
+      this.activePanel = 'none';
+      return true;
+    }
+    if (this.fullscreen) {
+      this.applyFullscreen(false);
+      return true;
+    }
+    if (this.navigateBackToPreviousVideo()) {
+      return true;
+    }
+    return false;
+  }
+
+  private handleBackAction(): void {
+    if (!this.onBackPress()) {
+      router.back();
+    }
+  }
+
   private theme(): ThemePalette { return paletteFor(this.darkMode); }
 
   private showHint(text: string): void {
+    if (this.hintTimerId >= 0) {
+      clearTimeout(this.hintTimerId);
+    }
     this.toastHint = text;
-    setTimeout(() => { if (this.active && this.toastHint === text) this.toastHint = ''; }, 2200);
+    this.hintTimerId = setTimeout(() => {
+      this.hintTimerId = -1;
+      if (this.active && this.toastHint === text) {
+        this.toastHint = '';
+      }
+    }, 2200);
   }
 
   private applyFullscreen(enable: boolean): void {
@@ -135,36 +174,89 @@ struct VideoPage {
     }
   }
 
-  private async loadDetail(): Promise<void> {
+  private async loadDetail(overrideKey?: string): Promise<void> {
     const params = router.getParams() as VideoRoute;
-    if (!params || !params.mediaKey) {
+    const requestedKey = overrideKey || (params ? params.mediaKey : '');
+    if (!requestedKey) {
       this.message = '缺少视频标识';
       return;
     }
+    const detailRevision = ++this.revision;
     this.loading = true;
+    this.seriesItems = [];
+    this.recommendations = [];
     this.message = '正在加载详情…';
     try {
-      const detail = await this.repository.detail(params.mediaKey);
-      if (!this.active) {
+      const detail = await this.repository.detail(requestedKey);
+      if (!this.active || detailRevision !== this.revision) {
         return;
       }
       this.detail = detail;
       this.favorite = PersonalStore.read('favorites').some((r: PersonalRecord) => r.mediaKey === detail.mediaKey);
       this.message = detail.episodes.length ? '请选择剧集播放' : '暂无可播放剧集';
+      this.loadRelatedForDetail(detail);
       const previous = PersonalStore.read('history').find((r: PersonalRecord) => r.mediaKey === detail.mediaKey);
       const episode = detail.episodes.find((e: CatalogEpisode) => e.episodeKey === previous?.episodeKey) || detail.episodes[0];
       if (episode) {
         await this.selectEpisode(episode);
       }
     } catch (error) {
-      if (this.active) {
+      if (this.active && detailRevision === this.revision) {
         this.message = '详情加载失败：' + String(error).slice(0, 100);
       }
     } finally {
-      if (this.active) {
+      if (this.active && detailRevision === this.revision) {
         this.loading = false;
       }
     }
+  }
+
+  private async loadRelatedForDetail(target: CatalogDetail): Promise<void> {
+    try {
+      const feed = await this.repository.relatedFeed(target, 12);
+      if (!this.active || this.detail.mediaKey !== target.mediaKey) {
+        return;
+      }
+      this.seriesItems = feed.seriesItems;
+      this.recommendations = feed.recommendations;
+    } catch (_) {
+      hilog.warn(0x0000, 'VideoPage', 'Related feed load failed');
+    }
+  }
+
+  private async openRelatedVideo(targetKey: string): Promise<void> {
+    const nextKey = targetKey.trim();
+    if (!nextKey || nextKey === this.detail.mediaKey) {
+      return;
+    }
+    await this.saveProgress();
+    if (this.detail.mediaKey) {
+      this.relatedHistory.pushBeforeNavigating(this.detail.mediaKey, nextKey);
+    }
+    this.switchInPlaceToMedia(nextKey);
+  }
+
+  private navigateBackToPreviousVideo(): boolean {
+    if (!this.relatedHistory.canPop()) {
+      return false;
+    }
+    const previousKey = this.relatedHistory.popPrevious();
+    if (!previousKey) {
+      return false;
+    }
+    this.saveProgress();
+    this.switchInPlaceToMedia(previousKey);
+    return true;
+  }
+
+  private switchInPlaceToMedia(nextKey: string): void {
+    this.source = '';
+    this.pendingSource = '';
+    this.selectedKey = '';
+    this.playing = false;
+    this.controller.stop();
+    this.detailScroller.scrollEdge(Edge.Top);
+    this.loadDetail(nextKey);
   }
 
   private async selectEpisode(episode: CatalogEpisode): Promise<void> {
@@ -172,6 +264,10 @@ struct VideoPage {
     const revision = ++this.revision;
     this.source = '';
     this.pendingSource = '';
+    if (this.hintTimerId >= 0) {
+      clearTimeout(this.hintTimerId);
+      this.hintTimerId = -1;
+    }
     this.controller.stop();
     this.selectedKey = episode.episodeKey;
     if (episode.resolution) {
@@ -262,58 +358,24 @@ struct VideoPage {
     this.showHint('已切换 ' + label + ' 倍速');
   }
 
-  private skipSummary(): string {
-    if (this.skipIntroSec > 0 && this.skipOutroSec > 0) {
-      return '片头 ' + String(this.skipIntroSec) + 's · 片尾 ' + String(this.skipOutroSec) + 's';
-    }
-    if (this.skipIntroSec > 0) {
-      return '片头 ' + String(this.skipIntroSec) + 's';
-    }
-    if (this.skipOutroSec > 0) {
-      return '片尾 ' + String(this.skipOutroSec) + 's';
-    }
-    return '未开启';
-  }
-
   private panelTitle(): string {
-    if (this.activePanel === 'episodes') return '全部选集（' + String(this.detail.episodes.length) + '）';
-    if (this.activePanel === 'download') return '离线缓存选集';
-    if (this.activePanel === 'speed') return '播放倍速';
-    if (this.activePanel === 'resolution') return '清晰度';
-    if (this.activePanel === 'skip') return '手动设置跳过片头片尾';
-    return '播放菜单';
+    return resolveVideoPanelTitle(this.activePanel, this.detail.episodes.length);
   }
 
   private panelOptions(): SheetOption[] {
-    if (this.activePanel === 'episodes' || this.activePanel === 'download') {
-      return this.orderedEpisodes().map((ep: CatalogEpisode): SheetOption => ({
-        id: ep.episodeKey, label: ep.title, selected: ep.episodeKey === this.selectedKey
-      }));
-    }
-    if (this.activePanel === 'speed') {
-      return ['0.75x', '1.0x', '1.25x', '1.75x', '2.0x'].map((s: string): SheetOption => ({
-        id: s, label: s, selected: this.speedLabel === s
-      }));
-    }
-    if (this.activePanel === 'resolution') {
-      return ['1080P', '720P', '480P'].map((r: string): SheetOption => ({
-        id: r, label: r, selected: this.activeResolution === r
-      }));
-    }
-    if (this.activePanel === 'skip') {
-      return [
-        { id: 'intro_0', label: '关闭片头跳过', selected: this.skipIntroSec === 0 },
-        { id: 'intro_90', label: '跳过片头 90s', selected: this.skipIntroSec === 90 },
-        { id: 'intro_now', label: '以当前进度为片头', subtitle: formatTime(this.currentTime), selected: false },
-        { id: 'outro_60', label: '跳过片尾 60s', selected: this.skipOutroSec === 60 }
-      ];
-    }
-    return [
-      { id: 'open_speed', label: '播放倍速', subtitle: this.speedLabel, selected: false },
-      { id: 'open_skip', label: '跳过片头片尾', subtitle: this.skipSummary(), selected: this.skipIntroSec > 0 || this.skipOutroSec > 0 },
-      { id: 'toggle_audio', label: this.audioOnlyMode ? '切回视频画面' : '切换听视频', subtitle: this.audioOnlyMode ? '音频模式中' : '省电聆听', selected: this.audioOnlyMode },
-      { id: 'toggle_order', label: this.reverseEpisodes ? '选集切回正序' : '选集倒序排列', selected: this.reverseEpisodes }
-    ];
+    return buildVideoPanelOptions({
+      panel: this.activePanel,
+      totalEpisodes: this.detail.episodes.length,
+      orderedEpisodes: this.orderedEpisodes(),
+      selectedKey: this.selectedKey,
+      speedLabel: this.speedLabel,
+      activeResolution: this.activeResolution,
+      skipIntroSec: this.skipIntroSec,
+      skipOutroSec: this.skipOutroSec,
+      currentTime: this.currentTime,
+      audioOnlyMode: this.audioOnlyMode,
+      reverseEpisodes: this.reverseEpisodes
+    }) as SheetOption[];
   }
 
   private handlePanelSelect(id: string): void {
@@ -350,8 +412,16 @@ struct VideoPage {
     }
     if (id === 'open_speed') this.activePanel = 'speed';
     else if (id === 'open_skip') this.activePanel = 'skip';
-    else if (id === 'toggle_audio') { this.audioOnlyMode = !this.audioOnlyMode; this.activePanel = 'none'; }
-    else if (id === 'toggle_order') { this.reverseEpisodes = !this.reverseEpisodes; this.activePanel = 'none'; }
+    else if (id === 'toggle_audio') {
+      this.audioOnlyMode = !this.audioOnlyMode;
+      this.activePanel = 'none';
+      this.showHint(this.audioOnlyMode ? '已切换至听视频模式' : '已切回视频画面');
+    }
+    else if (id === 'toggle_order') {
+      this.reverseEpisodes = !this.reverseEpisodes;
+      this.activePanel = 'none';
+      this.showHint(this.reverseEpisodes ? '已切换选集倒序' : '已切换选集正序');
+    }
   }
 
   build() {
@@ -438,9 +508,12 @@ struct VideoPage {
             activeResolution: this.activeResolution,
             toastHint: this.toastHint,
             onToggleControls: () => { this.showControls = !this.showControls; },
-            onBack: () => { if (this.fullscreen) { this.applyFullscreen(false); } else { router.back(); } },
+            onBack: () => this.handleBackAction(),
             onPip: () => { this.showHint('小窗画中画待系统权限开启'); },
-            onToggleAudioOnly: () => { this.audioOnlyMode = !this.audioOnlyMode; },
+            onToggleAudioOnly: () => {
+              this.audioOnlyMode = !this.audioOnlyMode;
+              this.showHint(this.audioOnlyMode ? '已切换至听视频模式' : '已切回视频画面');
+            },
             onOpenMenu: () => { this.activePanel = 'menu'; },
             onTogglePlayPause: () => this.togglePlayPause(),
             onNextEpisode: () => this.playNextEpisode(),
@@ -449,7 +522,10 @@ struct VideoPage {
             onOpenSpeed: () => { this.activePanel = 'speed'; },
             onOpenResolution: () => { this.activePanel = 'resolution'; },
             onToggleFullscreen: () => this.applyFullscreen(!this.fullscreen),
-            onToggleLock: () => { this.screenLocked = !this.screenLocked; }
+            onToggleLock: () => {
+              this.screenLocked = !this.screenLocked;
+              this.showHint(this.screenLocked ? '已锁定屏幕' : '已解锁屏幕');
+            }
           });
         }
         .width('100%')
@@ -469,14 +545,21 @@ struct VideoPage {
             savingFavorite: this.savingFavorite,
             audioOnlyMode: this.audioOnlyMode,
             activeResolution: this.activeResolution,
-            onRetryDetail: () => this.loadDetail(),
+            seriesItems: this.seriesItems,
+            recommendations: this.recommendations,
+            bodyScroller: this.detailScroller,
+            onRetryDetail: () => this.loadDetail(this.detail.mediaKey || undefined),
             onToggleFavorite: () => this.toggleFavorite(),
-            onToggleAudioOnly: () => { this.audioOnlyMode = !this.audioOnlyMode; },
+            onToggleAudioOnly: () => {
+              this.audioOnlyMode = !this.audioOnlyMode;
+              this.showHint(this.audioOnlyMode ? '已切换至听视频模式' : '已切回视频画面');
+            },
             onShare: () => { this.showHint('已复制影片标题：' + this.detail.title); },
             onOpenDownload: () => { this.activePanel = 'download'; },
             onOpenResolution: () => { this.activePanel = 'resolution'; },
             onOpenAllEpisodes: () => { this.activePanel = 'episodes'; },
-            onSelectEpisode: (ep: CatalogEpisode) => this.selectEpisode(ep)
+            onSelectEpisode: (ep: CatalogEpisode) => this.selectEpisode(ep),
+            onSelectRelatedVideo: (key: string) => this.openRelatedVideo(key)
           });
         }
       }
@@ -499,7 +582,10 @@ struct VideoPage {
             footerActionLabel: this.activePanel === 'episodes' ? (this.reverseEpisodes ? '切换为正序' : '切换为倒序') : '',
             onClose: () => { this.activePanel = 'none'; },
             onSelectOption: (id: string) => this.handlePanelSelect(id),
-            onFooterAction: () => { this.reverseEpisodes = !this.reverseEpisodes; }
+            onFooterAction: () => {
+              this.reverseEpisodes = !this.reverseEpisodes;
+              this.showHint(this.reverseEpisodes ? '已切换选集倒序' : '已切换选集正序');
+            }
           });
         } else {
           CapsuleBottomSheet({
@@ -515,6 +601,7 @@ struct VideoPage {
             onPrimaryAction: () => {
               if (this.activePanel === 'episodes') {
                 this.reverseEpisodes = !this.reverseEpisodes;
+                this.showHint(this.reverseEpisodes ? '已切换选集倒序' : '已切换选集正序');
               } else if (this.activePanel === 'download') {
                 this.showHint('已开始缓存当前选集');
                 this.activePanel = 'none';

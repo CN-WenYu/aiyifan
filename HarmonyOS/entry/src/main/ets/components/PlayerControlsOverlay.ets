@@ -218,10 +218,15 @@ export struct PlayerControlsOverlay {
         Text(this.toastHint)
           .fontSize(12)
           .fontColor('#FFFFFF')
+          .textAlign(TextAlign.Center)
+          .maxLines(2)
+          .textOverflow({ overflow: TextOverflow.Ellipsis })
+          .constraintSize({ maxWidth: '84%' })
           .padding({ left: 14, right: 14, top: 7, bottom: 7 })
           .borderRadius(RADIUS.pill)
           .backgroundColor('#CC16181E')
-          .position({ x: '50%', y: 18 })
+          .hitTestBehavior(HitTestMode.None)
+          .position({ x: '50%', y: 54 })
           .translate({ x: '-50%' });
       }
     }

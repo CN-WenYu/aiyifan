@@ -57,6 +57,7 @@ internal class PlayerSettingsSheet(
     private val skipSummary: (() -> CharSequence?)? = null,
     private val pictureMode: (() -> PlayerPictureMode)? = null,
     private val onPictureModeChanged: (PlayerPictureMode) -> Unit = {},
+    private val onFeedback: (CharSequence) -> Unit = {},
 ) : DefaultLifecycleObserver {
     private var dialog: Dialog? = null
 
@@ -138,6 +139,7 @@ internal class PlayerSettingsSheet(
                 val speed = MENU_SPEEDS[idx]
                 if (playerView.player === player && player.isCommandAvailable(Player.COMMAND_SET_SPEED_AND_PITCH)) {
                     player.setPlaybackSpeed(speed)
+                    onFeedback(activity.getString(R.string.player_feedback_speed, formatSpeedLabel(speed)))
                 }
             }
             binding.inlineSpeedScroll.doOnLayout { scroll ->
@@ -256,7 +258,9 @@ internal class PlayerSettingsSheet(
             onChoose = panel?.let { it::dismissAfter },
         ) { index ->
             if (playerView.player === player && player.isCommandAvailable(Player.COMMAND_SET_SPEED_AND_PITCH)) {
-                player.setPlaybackSpeed(MENU_SPEEDS[index])
+                val speed = MENU_SPEEDS[index]
+                player.setPlaybackSpeed(speed)
+                onFeedback(activity.getString(R.string.player_feedback_speed, formatSpeedLabel(speed)))
             }
         }
         presentManaged(sheet)
@@ -308,6 +312,13 @@ internal class PlayerSettingsSheet(
                 builder.setTrackTypeDisabled(type, false)
             }
             player.trackSelectionParameters = builder.build()
+            val label = choice?.label ?: activity.getString(default)
+            onFeedback(
+                activity.getString(
+                    if (subtitles) R.string.player_feedback_subtitle_changed else R.string.player_feedback_audio_track_changed,
+                    label,
+                ),
+            )
         }
         presentManaged(sheet)
     }

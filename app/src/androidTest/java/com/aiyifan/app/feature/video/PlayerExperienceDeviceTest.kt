@@ -1204,7 +1204,15 @@ class PlayerExperienceDeviceTest {
                 assertTrue(feedback.isShown)
                 assertEquals(activity.getString(R.string.player_gesture_boost), feedback.text.toString())
                 assertSame(container, feedback.parent)
-                assertEquals(activity.resources.getDimensionPixelSize(R.dimen.dp_52), feedback.y.toInt())
+                val expectedTop = if (
+                    activity.resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+                ) {
+                    activity.findViewById<View>(R.id.fullScreenTitleBar).paddingTop +
+                        activity.resources.getDimensionPixelSize(R.dimen.dp_52)
+                } else {
+                    activity.resources.getDimensionPixelSize(R.dimen.dp_52)
+                }
+                assertEquals(expectedTop, feedback.y.toInt())
             }
             screenshot(if (fraction < .5f) "toolbar-portrait-boost.png" else "toolbar-fullscreen-boost.png")
             touch(MotionEvent.ACTION_UP, start, fraction)

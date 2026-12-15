@@ -97,6 +97,8 @@
     <string name="player_offline_blocked_title">当前无网络连接</string>
     <string name="player_offline_blocked_message">「%1$s」尚未缓存到本地，请连接网络后重试，或切换观看已缓存剧集。</string>
     <string name="player_offline_blocked_watch_cached">看已缓存剧集</string>
+    <string name="player_series_title">系列作品</string>
+    <string name="player_series_count">共 %1$d 部</string>
     <string name="player_related_title">相关推荐</string>
     <string name="player_related_offline_title">当前无网络连接</string>
     <string name="player_related_offline_subtitle">恢复网络后将自动加载相关推荐影片</string>
@@ -238,4 +240,16 @@
     <string name="anime_next_episode_play">播下一集</string>
     <string name="anime_schedule_subtitle">按周更新日历</string>
     <string name="anime_ranking_subtitle">人气热播榜单</string>
+    <string name="player_feedback_speed">已切换 %1$s 倍速</string>
+    <string name="player_feedback_picture_mode">画面已切换为%1$s</string>
+    <string name="player_feedback_auto_advance_on">已开启自动连播</string>
+    <string name="player_feedback_auto_advance_off">已关闭自动连播</string>
+    <string name="player_feedback_auto_skip_on">已开启自动跳过片头片尾</string>
+    <string name="player_feedback_auto_skip_off">已关闭自动跳过片头片尾</string>
+    <string name="player_feedback_skip_saved">已保存本剧跳过设置</string>
+    <string name="player_feedback_sleep_timer_minutes">已设置 %1$d 分钟后暂停</string>
+    <string name="player_feedback_sleep_timer_end">已设置播完当前集暂停</string>
+    <string name="player_feedback_sleep_timer_off">已关闭定时暂停</string>
+    <string name="player_feedback_subtitle_changed">字幕：%1$s</string>
+    <string name="player_feedback_audio_track_changed">音轨：%1$s</string>
 </resources>
