@@ -51,7 +51,7 @@ internal object SeriesAutoSkipSheet {
         onSave: (SeriesSkipTimes) -> Unit,
     ): Dialog {
         val sheet = sidePanel ?: AppBottomSheetDialog(context)
-        val binding = SheetSeriesAutoSkipBinding.inflate(LayoutInflater.from(sheet.context))
+        val binding = SheetSeriesAutoSkipBinding.inflate(LayoutInflater.from(sidePanel?.contentContext ?: sheet.context))
         ViewCompat.setAccessibilityHeading(binding.title, true)
         binding.closeButton.setOnClickListener { sheet.dismiss() }
         binding.skipTrack.clipToOutline = true

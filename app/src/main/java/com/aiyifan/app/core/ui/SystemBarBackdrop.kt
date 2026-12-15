@@ -1,6 +1,7 @@
 package com.aiyifan.app.core.ui
 
 import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.ColorFilter
 import android.graphics.Paint
 import android.graphics.PixelFormat
@@ -33,7 +34,7 @@ internal class SystemBarBackdrop(
 
     override fun draw(canvas: Canvas) {
         if (showStatusBackdrop) drawEdges(canvas, status, pageColor)
-        drawEdges(canvas, navigation, navigationColor)
+        if (navigationColor != Color.TRANSPARENT) drawEdges(canvas, navigation, navigationColor)
     }
 
     private fun drawEdges(canvas: Canvas, insets: Insets, color: Int) {

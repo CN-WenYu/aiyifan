@@ -1,24 +1,30 @@
 package com.aiyifan.app.feature.home
 
+import android.animation.ArgbEvaluator
+import android.animation.ValueAnimator
+import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.view.animation.PathInterpolator
 import android.widget.LinearLayout
 import androidx.core.view.isVisible
 import androidx.recyclerview.widget.RecyclerView
 import androidx.viewpager2.widget.ViewPager2
 import com.aiyifan.app.R
 import com.aiyifan.app.core.model.VideoSummary
-import com.aiyifan.app.databinding.ItemHomeBannerBinding
-import com.aiyifan.app.databinding.ItemHomeBannerPageBinding
 import com.aiyifan.app.core.ui.calculateListDiff
 import com.aiyifan.app.core.ui.clipToRoundedOutline
-import com.bumptech.glide.RequestManager
+import com.aiyifan.app.core.ui.isMotionEnabled
+import com.aiyifan.app.databinding.ItemHomeBannerBinding
+import com.aiyifan.app.databinding.ItemHomeBannerPageBinding
 import com.bumptech.glide.Priority
+import com.bumptech.glide.RequestManager
 import com.bumptech.glide.load.engine.DiskCacheStrategy
 import com.bumptech.glide.load.resource.drawable.DrawableTransitionOptions
+import kotlin.math.abs
 
 class HomeBannerAdapter(
     private val images: RequestManager,
@@ -95,6 +101,10 @@ class HomeBannerAdapter(
         private var videos = emptyList<VideoSummary>()
         private var isAttached = false
         private var isFragmentVisible = true
+        private var currentAuraColor = AURA_PALETTE[0]
+        private var auraAnimator: ValueAnimator? = null
+        private val dotAnimators = mutableMapOf<View, ValueAnimator>()
+
         private val autoScroll = Runnable {
             if (canAutoScroll()) {
                 binding.bannerPager.setCurrentItem(
@@ -107,9 +117,40 @@ class HomeBannerAdapter(
 
         init {
             binding.bannerPager.adapter = pageAdapter
+            binding.bannerPager.offscreenPageLimit = 3
+            (binding.bannerPager.getChildAt(0) as? RecyclerView)?.apply {
+                clipToPadding = false
+                clipChildren = false
+                overScrollMode = View.OVER_SCROLL_NEVER
+            }
+            binding.bannerPager.setPageTransformer { page, position ->
+                val clamped = position.coerceIn(-1.5f, 1.5f)
+                val absPos = abs(clamped)
+                val scale = (1f - 0.17f * absPos).coerceAtLeast(0.72f)
+                page.scaleX = scale
+                page.scaleY = scale
+                page.alpha = (1f - 0.28f * absPos).coerceAtLeast(0.45f)
+                page.rotationY = -clamped * 22f
+                page.cameraDistance = page.resources.displayMetrics.density * 2200f
+                page.translationX = -clamped * page.width * 0.28f
+                page.translationZ = (1f - absPos) * 16f
+
+                val centerWeight = (1f - absPos * 1.8f).coerceIn(0f, 1f)
+                page.findViewById<View>(R.id.bannerPageBadge)?.apply {
+                    alpha = centerWeight
+                    translationY = -(1f - centerWeight) * 10f
+                }
+                page.findViewById<View>(R.id.bannerPagePlay)?.apply {
+                    alpha = centerWeight
+                    val playScale = 0.82f + 0.18f * centerWeight
+                    scaleX = playScale
+                    scaleY = playScale
+                }
+            }
             binding.bannerPager.registerOnPageChangeCallback(object : ViewPager2.OnPageChangeCallback() {
                 override fun onPageSelected(position: Int) {
                     updateIndicator(position)
+                    updateFocusCaptionAndAura(position, animate = true)
                 }
 
                 override fun onPageScrollStateChanged(state: Int) {
@@ -127,14 +168,17 @@ class HomeBannerAdapter(
             this.videos = videos
             this.isFragmentVisible = isFragmentVisible
             pageAdapter.submitList(videos)
-            binding.bannerPager.setCurrentItem(0, false)
-            updateIndicator(0)
+            val startIndex = if (videos.size >= 3) 1 else 0
+            binding.bannerPager.setCurrentItem(startIndex, false)
+            updateIndicator(startIndex)
+            updateFocusCaptionAndAura(startIndex, animate = false)
             scheduleAutoScroll()
         }
 
         fun showSkeleton(visible: Boolean) {
             binding.homeBannerSkeleton.isVisible = visible
             binding.bannerPager.isVisible = !visible
+            binding.bannerCaptionGroup.isVisible = !visible && videos.isNotEmpty()
         }
 
         fun setAttached(isAttached: Boolean, isFragmentVisible: Boolean) {
@@ -150,6 +194,9 @@ class HomeBannerAdapter(
 
         fun cancelAutoScroll() {
             binding.root.removeCallbacks(autoScroll)
+            auraAnimator?.cancel()
+            dotAnimators.values.forEach { it.cancel() }
+            dotAnimators.clear()
         }
 
         private fun scheduleAutoScroll() {
@@ -162,6 +209,74 @@ class HomeBannerAdapter(
         private fun canAutoScroll(): Boolean =
             HomeBannerCarouselPolicy.canAutoScroll(videos.size, isAttached && isFragmentVisible)
 
+        private fun updateFocusCaptionAndAura(position: Int, animate: Boolean) {
+            val video = videos.getOrNull(position)
+            binding.bannerCaptionGroup.isVisible = video != null
+            if (video != null) {
+                val subtitle = listOfNotNull(
+                    video.score?.takeIf { it.isNotBlank() }?.let { "★ $it" },
+                    video.year?.takeIf { it.isNotBlank() },
+                    video.contentType?.substringBefore('·')?.takeIf { it.isNotBlank() },
+                    video.updateStatus?.takeIf { it.isNotBlank() },
+                ).joinToString(" · ")
+                val applyText = {
+                    binding.bannerCaptionTitle.text = video.title
+                    binding.bannerCaptionSubtitle.text = subtitle
+                    binding.bannerCaptionSubtitle.isVisible = subtitle.isNotBlank()
+                }
+                if (animate && isMotionEnabled(binding.root.context)) {
+                    binding.bannerCaptionGroup.animate().cancel()
+                    binding.bannerCaptionGroup.alpha = 0f
+                    binding.bannerCaptionGroup.translationY = 10f
+                    applyText()
+                    binding.bannerCaptionGroup.animate()
+                        .alpha(1f)
+                        .translationY(0f)
+                        .setDuration(220L)
+                        .start()
+                } else {
+                    binding.bannerCaptionGroup.alpha = 1f
+                    binding.bannerCaptionGroup.translationY = 0f
+                    applyText()
+                }
+            }
+
+            val targetColor = AURA_PALETTE[position % AURA_PALETTE.size]
+            if (animate && isMotionEnabled(binding.root.context)) {
+                auraAnimator?.cancel()
+                auraAnimator = ValueAnimator.ofObject(ArgbEvaluator(), currentAuraColor, targetColor).apply {
+                    duration = 450L
+                    interpolator = PathInterpolator(0.22f, 1f, 0.36f, 1f)
+                    addUpdateListener { anim ->
+                        currentAuraColor = anim.animatedValue as Int
+                        applyAuraBackground(currentAuraColor)
+                    }
+                    start()
+                }
+            } else {
+                currentAuraColor = targetColor
+                applyAuraBackground(targetColor)
+            }
+        }
+
+        private fun applyAuraBackground(accentColor: Int) {
+            val radius = binding.root.resources.getDimension(R.dimen.radius_xl)
+            val nightMode = (binding.root.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+                Configuration.UI_MODE_NIGHT_YES
+            val alpha = if (nightMode) 72 else 56
+            val tint = Color.argb(alpha, Color.red(accentColor), Color.green(accentColor), Color.blue(accentColor))
+            val widthPx = binding.bannerFrame.width.takeIf { it > 0 }
+                ?: binding.root.resources.displayMetrics.widthPixels
+            binding.bannerFrame.background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                gradientType = GradientDrawable.RADIAL_GRADIENT
+                setGradientCenter(0.5f, 0.24f)
+                gradientRadius = widthPx * 0.68f
+                colors = intArrayOf(tint, Color.TRANSPARENT)
+                cornerRadius = radius
+            }
+        }
+
         private fun updateIndicator(position: Int) {
             binding.bannerPageIndicator.visibility = if (videos.size > 1) View.VISIBLE else View.GONE
             if (videos.size > 1) renderIndicatorDots(position) else binding.bannerPageIndicator.removeAllViews()
@@ -172,32 +287,76 @@ class HomeBannerAdapter(
             val dotSize = HomePosterSizePolicy.pxFromDp(INDICATOR_DOT_SIZE_DP, density)
             val selectedWidth = HomePosterSizePolicy.pxFromDp(INDICATOR_SELECTED_WIDTH_DP, density)
             val dotMargin = HomePosterSizePolicy.pxFromDp(INDICATOR_DOT_MARGIN_DP, density)
-            binding.bannerPageIndicator.removeAllViews()
-            videos.indices.forEach { index ->
-                val isSelected = index == currentPage
-                val params = LinearLayout.LayoutParams(
-                    if (isSelected) selectedWidth else dotSize,
-                    dotSize,
-                ).apply {
-                    if (index < videos.lastIndex) marginEnd = dotMargin
-                }
-                binding.bannerPageIndicator.addView(View(binding.root.context).apply {
-                    layoutParams = params
-                    background = GradientDrawable().apply {
-                        shape = GradientDrawable.RECTANGLE
-                        cornerRadius = dotSize / 2f
-                        setColor(if (isSelected) binding.root.context.getColor(R.color.accent) else Color.WHITE)
-                        alpha = if (isSelected) 255 else INDICATOR_INACTIVE_ALPHA
+            val accentColor = binding.root.context.getColor(R.color.accent)
+            val inactiveColor = binding.root.context.getColor(R.color.text_secondary)
+            if (binding.bannerPageIndicator.childCount != videos.size) {
+                dotAnimators.values.forEach { it.cancel() }
+                dotAnimators.clear()
+                binding.bannerPageIndicator.removeAllViews()
+                videos.indices.forEach { index ->
+                    val isSelected = index == currentPage
+                    val params = LinearLayout.LayoutParams(
+                        if (isSelected) selectedWidth else dotSize,
+                        dotSize,
+                    ).apply {
+                        if (index < videos.lastIndex) marginEnd = dotMargin
                     }
-                })
+                    binding.bannerPageIndicator.addView(View(binding.root.context).apply {
+                        layoutParams = params
+                        background = GradientDrawable().apply {
+                            shape = GradientDrawable.RECTANGLE
+                            cornerRadius = dotSize / 2f
+                            setColor(if (isSelected) accentColor else inactiveColor)
+                            alpha = if (isSelected) 255 else INDICATOR_INACTIVE_ALPHA
+                        }
+                        setOnClickListener { binding.bannerPager.setCurrentItem(index, true) }
+                    })
+                }
+                return
+            }
+            val animate = isMotionEnabled(binding.root.context)
+            videos.indices.forEach { index ->
+                val dot = binding.bannerPageIndicator.getChildAt(index) ?: return@forEach
+                val isSelected = index == currentPage
+                val targetWidth = if (isSelected) selectedWidth else dotSize
+                (dot.background as? GradientDrawable)?.apply {
+                    setColor(if (isSelected) accentColor else inactiveColor)
+                    alpha = if (isSelected) 255 else INDICATOR_INACTIVE_ALPHA
+                }
+                val startWidth = dot.layoutParams.width
+                if (startWidth != targetWidth) {
+                    dotAnimators.remove(dot)?.cancel()
+                    if (animate) {
+                        dotAnimators[dot] = ValueAnimator.ofInt(startWidth, targetWidth).apply {
+                            duration = 240L
+                            addUpdateListener { anim ->
+                                dot.layoutParams = (dot.layoutParams as LinearLayout.LayoutParams).apply {
+                                    width = anim.animatedValue as Int
+                                }
+                            }
+                            start()
+                        }
+                    } else {
+                        dot.layoutParams = (dot.layoutParams as LinearLayout.LayoutParams).apply {
+                            width = targetWidth
+                        }
+                    }
+                }
             }
         }
 
         private companion object {
             const val INDICATOR_DOT_SIZE_DP = 6
-            const val INDICATOR_SELECTED_WIDTH_DP = 14
-            const val INDICATOR_DOT_MARGIN_DP = 4
-            const val INDICATOR_INACTIVE_ALPHA = 128
+            const val INDICATOR_SELECTED_WIDTH_DP = 18
+            const val INDICATOR_DOT_MARGIN_DP = 5
+            const val INDICATOR_INACTIVE_ALPHA = 84
+            val AURA_PALETTE = intArrayOf(
+                0xFFFF7A1A.toInt(),
+                0xFF3B82F6.toInt(),
+                0xFF8B5CF6.toInt(),
+                0xFF10B981.toInt(),
+                0xFFF59E0B.toInt(),
+            )
         }
     }
 
@@ -216,7 +375,7 @@ class HomeBannerAdapter(
 
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): BannerPageViewHolder {
             val binding = ItemHomeBannerPageBinding.inflate(LayoutInflater.from(parent.context), parent, false)
-            // 圆角海报靠代码裁剪：XML 的 android:clipToOutline 在 minSdk 24 上不生效
+            binding.bannerCardRoot.clipToRoundedOutline()
             binding.bannerPagePoster.clipToRoundedOutline()
             return BannerPageViewHolder(images, binding, onClick)
         }
@@ -241,6 +400,10 @@ class HomeBannerAdapter(
         fun bind(video: VideoSummary) {
             bindBannerPoster(binding.bannerPagePoster, video.coverUrl, images)
             binding.bannerPageTitle.text = video.title
+            val badgeText = video.score?.takeIf { it.isNotBlank() }?.let { "★ $it" }
+                ?: video.updateStatus?.takeIf { it.isNotBlank() }
+                ?: binding.root.context.getString(R.string.home_featured_badge)
+            binding.bannerPageBadge.text = badgeText
             binding.root.setOnClickListener { onClick(video) }
         }
 
@@ -249,6 +412,7 @@ class HomeBannerAdapter(
             images.clear(binding.bannerPagePoster)
         }
     }
+
     private companion object {
         const val AUTO_SCROLL_DELAY_MS = 5_000L
 

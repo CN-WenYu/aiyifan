@@ -335,10 +335,14 @@ class FloatingPlayerService : Service() {
 
     private fun restorePlayerActivity() {
         val session = controller.activeSession ?: return
+        val restoreIntent = if (controller.isOffline) {
+            session.offlineDownloadId?.let { VideoPlayerActivity.offlineIntent(this, it, session.detail.mediaKey) }
+        } else {
+            null
+        } ?: VideoPlayerActivity.intent(this, session.detail.mediaKey)
         try {
             startActivity(
-                (session.offlineDownloadId?.let { VideoPlayerActivity.offlineIntent(this, it, session.detail.mediaKey) }
-                    ?: VideoPlayerActivity.intent(this, session.detail.mediaKey)).addFlags(
+                restoreIntent.addFlags(
                     Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT,
                 ),
             )

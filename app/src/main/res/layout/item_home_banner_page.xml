@@ -1,14 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/bannerCardRoot"
     android:layout_width="match_parent"
-    android:layout_height="match_parent">
+    android:layout_height="match_parent"
+    android:layout_marginVertical="@dimen/dp_6"
+    android:background="@drawable/bg_surface"
+    android:elevation="@dimen/dp_8">
 
     <ImageView
         android:id="@+id/bannerPagePoster"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:background="@drawable/bg_poster"
-       
+        android:background="@drawable/bg_surface"
         android:contentDescription="@string/video_poster"
         android:scaleType="centerCrop" />
 
@@ -18,14 +22,38 @@
         android:background="@drawable/bg_home_banner_scrim" />
 
     <TextView
+        android:id="@+id/bannerPageBadge"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="top|start"
+        android:layout_margin="@dimen/dp_10"
+        android:background="@drawable/bg_accent_pill"
+        android:ellipsize="end"
+        android:maxLines="1"
+        android:paddingHorizontal="@dimen/dp_8"
+        android:paddingVertical="@dimen/dp_3"
+        android:textColor="@color/white"
+        android:textSize="@dimen/sp_10"
+        android:textStyle="bold" />
+
+    <ImageView
+        android:id="@+id/bannerPagePlay"
+        android:layout_width="@dimen/dp_32"
+        android:layout_height="@dimen/dp_32"
+        android:layout_gravity="bottom|end"
+        android:layout_margin="@dimen/dp_10"
+        android:background="@drawable/bg_accent_circle"
+        android:contentDescription="@null"
+        android:importantForAccessibility="no"
+        android:padding="@dimen/dp_8"
+        android:src="@drawable/ic_play"
+        app:tint="@color/white" />
+
+    <!-- 保留 ID 以兼容现有视图绑定；标题由下方焦点区同步过渡展示 -->
+    <TextView
         android:id="@+id/bannerPageTitle"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_gravity="bottom"
-        android:ellipsize="end"
-        android:maxLines="2"
-        android:padding="@dimen/dp_14"
-        android:textColor="@color/white"
-        android:textSize="@dimen/sp_20"
-        android:textStyle="bold" />
+        android:visibility="gone" />
 </FrameLayout>

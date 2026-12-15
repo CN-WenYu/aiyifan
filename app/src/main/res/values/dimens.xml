@@ -15,12 +15,33 @@
     <dimen name="dp_6">6dp</dimen>
     <dimen name="dp_7">7dp</dimen>
     <dimen name="dp_8">8dp</dimen>
+    <dimen name="dp_9">9dp</dimen>
     <dimen name="dp_10">10dp</dimen>
+    <dimen name="dp_11">11dp</dimen>
     <dimen name="dp_12">12dp</dimen>
     <dimen name="dp_14">14dp</dimen>
+    <dimen name="dp_15">15dp</dimen>
     <dimen name="dp_16">16dp</dimen>
     <dimen name="page_content_inset">@dimen/dp_16</dimen>
-    <dimen name="poster_grid_inset">@dimen/dp_10</dimen>
+    <dimen name="poster_grid_inset">@dimen/dp_16</dimen>
+    <!-- 悬浮舱设计系统统一圆角与间距 Token（手机默认，w600dp 覆写平板尺寸） -->
+    <dimen name="gap_xs">6dp</dimen>
+    <dimen name="gap_sm">8dp</dimen>
+    <dimen name="gap_md">10dp</dimen>
+    <dimen name="gap_lg">14dp</dimen>
+    <dimen name="card_pad">12dp</dimen>
+    <dimen name="radius_sm">10dp</dimen>
+    <dimen name="radius_md">14dp</dimen>
+    <dimen name="radius_lg">18dp</dimen>
+    <dimen name="radius_xl">22dp</dimen>
+    <dimen name="radius_sheet">24dp</dimen>
+    <dimen name="radius_pill">999dp</dimen>
+    <dimen name="floating_dock_height">56dp</dimen>
+    <dimen name="floating_dock_margin">14dp</dimen>
+    <dimen name="floating_dock_clearance">96dp</dimen>
+    <dimen name="vertical_fade_top">20dp</dimen>
+    <dimen name="vertical_fade_bottom_root">104dp</dimen>
+    <dimen name="vertical_fade_bottom_subpage">24dp</dimen>
     <dimen name="dp_18">18dp</dimen>
     <dimen name="dp_20">20dp</dimen>
     <dimen name="dp_22">22dp</dimen>
@@ -67,10 +88,10 @@
     <dimen name="action_bar_label_padding">12dp</dimen>
     <dimen name="action_bar_label_edge_compensation">-12dp</dimen>
 
-    <dimen name="mine_header_height">280dp</dimen>
+    <dimen name="mine_header_height">320dp</dimen>
 
-    <!-- 网格条目最小宽度：列数由可用宽度换算，保证手机上列数与既有排版一致 -->
-    <dimen name="home_video_card_min_width">160dp</dimen>
+    <!-- 网格条目最小宽度：手机 3 列（~108dp），平板 5 列 -->
+    <dimen name="home_video_card_min_width">108dp</dimen>
     <!-- 导航页可用宽度 = 屏宽 - 固定 rail 100dp；156dp 使 412dp 及以上手机仍为 2 列 -->
     <dimen name="navigation_tag_min_width">156dp</dimen>
     <!-- 两个弹层的内边距与条目布局不同，各自沿用改动前的临界值以保持手机端列数不变 -->

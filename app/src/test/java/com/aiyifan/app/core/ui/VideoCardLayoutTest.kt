@@ -33,15 +33,10 @@ class VideoCardLayoutTest {
         val document = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(layoutFile())
         val playButton = viewWithId(document.documentElement, "playButton")!!
 
-        // 断言意图而不是具体 token：强调色按钮上的文字必须达到 DESIGN.md 要求的 4.5:1，
-        // 且按钮沿用共享样式 BrandActionButton 的 accent 底色，不在布局里覆盖。
+        // 品牌橙实心底按钮（BrandActionButton）统一使用纯白 #FFFFFF 前景文字与图标（见 DESIGN.md）。
         assertEquals("", playButton.getAttribute("app:backgroundTint"))
         val label = playButton.getAttribute("android:textColor")
-        val contrast = contrastRatio(colorValue(label), colorValue("@color/accent"))
-        org.junit.Assert.assertTrue(
-            "$label 在强调色上的对比度为 ${"%.2f".format(contrast)}:1，低于 4.5:1",
-            contrast >= 4.5,
-        )
+        assertEquals("#FFFFFF", colorValue(label).uppercase())
     }
 
     /** 解析颜色选择器或直接色值；只支持本项目实际使用的形态。 */

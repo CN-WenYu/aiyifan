@@ -44,7 +44,7 @@
             android:layout_height="match_parent"
             android:orientation="horizontal">
 
-            <androidx.recyclerview.widget.RecyclerView
+            <com.aiyifan.app.core.ui.FadingVerticalRecyclerView
                 android:id="@+id/navigationRailRecycler"
                 android:layout_width="@dimen/dp_100"
                 android:layout_height="match_parent"

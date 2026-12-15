@@ -106,11 +106,11 @@
     </style>
 
     <style name="MineActionIcon">
-        <item name="android:layout_width">36dp</item>
-        <item name="android:layout_height">36dp</item>
+        <item name="android:layout_width">34dp</item>
+        <item name="android:layout_height">34dp</item>
         <item name="android:background">@drawable/bg_mine_icon</item>
-        <item name="android:padding">6dp</item>
-        <item name="android:tint">@color/accent</item>
+        <item name="android:padding">8dp</item>
+        <item name="android:tint">@color/accent_text</item>
         <item name="android:importantForAccessibility">no</item>
     </style>
 
@@ -155,15 +155,19 @@
         <item name="android:minWidth">0dp</item>
         <item name="android:minHeight">@dimen/dp_48</item>
         <item name="android:stateListAnimator">@null</item>
-        <item name="backgroundTint">@color/chip_bg</item>
+        <item name="backgroundTint">@color/surface</item>
         <item name="strokeColor">@color/outline</item>
         <item name="strokeWidth">@dimen/dp_1</item>
-        <item name="iconSize">@dimen/dp_16</item>
+        <item name="iconSize">@dimen/dp_15</item>
         <item name="iconGravity">textStart</item>
-        <item name="iconPadding">@dimen/dp_7</item>
+        <item name="iconPadding">@dimen/dp_4</item>
         <item name="iconTint">@color/text_primary</item>
+        <item name="android:paddingStart">@dimen/dp_6</item>
+        <item name="android:paddingEnd">@dimen/dp_6</item>
+        <item name="android:maxLines">1</item>
+        <item name="android:ellipsize">end</item>
         <item name="android:textColor">@color/text_primary</item>
-        <item name="android:textSize">@dimen/sp_14</item>
+        <item name="android:textSize">@dimen/sp_12</item>
         <item name="android:includeFontPadding">false</item>
         <item name="android:gravity">center</item>
     </style>
@@ -256,5 +260,20 @@
         <item name="android:layout_marginEnd">8dp</item>
         <item name="android:textColor">@color/text_secondary</item>
         <item name="android:textSize">12sp</item>
+    </style>
+
+    <!-- 全项目统一线性进度条：关闭 M3 默认末端圆点（trackStopIndicatorSize）与指示器断口（indicatorTrackGapSize） -->
+    <style name="Widget.Aiyifan.LinearProgress" parent="Widget.MaterialComponents.LinearProgressIndicator">
+        <item name="indicatorColor">@color/accent</item>
+        <item name="trackColor">@color/surface_2</item>
+        <item name="trackThickness">@dimen/dp_4</item>
+        <item name="trackCornerRadius">@dimen/dp_2</item>
+        <item name="trackStopIndicatorSize">0dp</item>
+        <item name="indicatorTrackGapSize">0dp</item>
+    </style>
+
+    <style name="Widget.Aiyifan.LinearProgress.Thin">
+        <item name="trackThickness">@dimen/dp_3</item>
+        <item name="trackCornerRadius">@dimen/dp_2</item>
     </style>
 </resources>

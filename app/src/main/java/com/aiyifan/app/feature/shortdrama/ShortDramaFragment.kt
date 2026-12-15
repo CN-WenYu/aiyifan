@@ -24,11 +24,17 @@ import com.aiyifan.app.core.model.VideoSummary
 import com.aiyifan.app.core.data.AppGraph
 import com.aiyifan.app.core.data.HomeVideoPage
 import com.aiyifan.app.core.model.ShortDramaCategory
+import com.aiyifan.app.core.ui.PressFeedbackTier
+import com.aiyifan.app.core.ui.applySystemBarsPadding
+import com.aiyifan.app.core.ui.attachPressFeedback
 import com.aiyifan.app.core.ui.catalogChip
 import com.aiyifan.app.core.ui.VideoPosterAdapter
 import com.aiyifan.app.core.ui.ContentStatusKind
 import com.aiyifan.app.core.ui.renderContentStatus
+import com.aiyifan.app.core.ui.replayStaggeredEntrance
 import com.aiyifan.app.core.ui.resumedImageRequests
+import com.aiyifan.app.core.ui.setCollapsingEnabled
+import com.aiyifan.app.core.ui.syncStatusViewportPadding
 import com.aiyifan.app.databinding.FragmentShortDramaBinding
 import com.aiyifan.app.feature.video.VideoPlayerActivity
 import com.bumptech.glide.RequestManager
@@ -68,6 +74,9 @@ class ShortDramaFragment : Fragment() {
         adapter = VideoPosterAdapter(images, getString(R.string.tab_short_drama)) { video ->
             startActivity(VideoPlayerActivity.intent(requireContext(), video.mediaKey))
         }
+        ui.dramaCatalogActions.catalogSearch.attachPressFeedback(PressFeedbackTier.ICON)
+        ui.dramaCatalogActions.catalogHistory.attachPressFeedback(PressFeedbackTier.ICON)
+        ui.dramaNavigation.attachPressFeedback(PressFeedbackTier.ICON)
         ui.dramaCatalogActions.catalogSearch.setOnClickListener {
             startActivity(SearchActivity.shortDramaIntent(requireContext()))
         }
@@ -79,7 +88,10 @@ class ShortDramaFragment : Fragment() {
             startActivity(if (channels.isEmpty()) NavigationActivity.fromShortDrama(requireContext())
                 else NavigationResultsActivity.forChannels(requireContext(), channels, SHORT_DRAMA_CHANNEL_ID))
         }
-        val layout = GridLayoutManager(requireContext(), 2)
+        val layout = GridLayoutManager(requireContext(), 3)
+        ui.dramaRecycler.applySystemBarsPadding(bottom = true)
+        ui.dramaSkeletonGrid.applySystemBarsPadding(bottom = true)
+        ui.dramaRecycler.setRootDockBottomFade(true)
         ui.dramaRecycler.layoutManager = layout
         ui.dramaRecycler.adapter = adapter
         ui.dramaSkeletonGrid.showSkeletonGrid()
@@ -91,9 +103,20 @@ class ShortDramaFragment : Fragment() {
         ui.dramaRefresh.setOnRefreshListener { reload() }
         // 只有列表真正到顶才允许下拉刷新，否则手势会先被刷新容器吃掉，顶部栏收不回去
         ui.dramaRefresh.setOnChildScrollUpCallback { _, _ -> ui.dramaRecycler.canScrollVertically(-1) }
+        ui.dramaStatusContainer.syncStatusViewportPadding(
+            ui.dramaAppBar,
+            resources.getDimensionPixelSize(R.dimen.floating_dock_clearance),
+        )
         renderCategories()
         loadCategories()
         load(refresh = true)
+    }
+
+    override fun onHiddenChanged(hidden: Boolean) {
+        super.onHiddenChanged(hidden)
+        if (!hidden) {
+            binding?.dramaRecycler?.replayStaggeredEntrance()
+        }
     }
 
     private fun loadCategories(refresh: Boolean = false) {
@@ -268,6 +291,10 @@ class ShortDramaFragment : Fragment() {
             failed -> R.string.content_load_failed
             else -> R.string.short_drama_empty
         }
+        val showingFullStatus = bodyMessage != null
+        ui.dramaStatusContainer.isVisible = showingFullStatus
+        ui.dramaRefresh.isVisible = !showingFullStatus
+        ui.dramaAppBar.setCollapsingEnabled(!showingFullStatus)
         ui.dramaNotice.renderContentStatus(
             bodyMessage,
             actionLabel = if (failed) R.string.home_status_retry else R.string.content_refresh_action,

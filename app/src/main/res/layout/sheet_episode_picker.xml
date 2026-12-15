@@ -9,9 +9,9 @@
     android:layout_height="wrap_content"
     android:orientation="vertical">
 
-    <View android:id="@+id/handle" android:layout_width="@dimen/dp_32" android:layout_height="@dimen/dp_4"
+    <View android:id="@+id/handle" android:layout_width="38dp" android:layout_height="@dimen/dp_4"
         android:layout_gravity="center_horizontal" android:layout_marginTop="@dimen/dp_10"
-        android:background="@drawable/bg_download_sheet_handle" android:importantForAccessibility="no" />
+        android:background="@drawable/bg_sheet_handle" android:importantForAccessibility="no" />
 
     <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
         android:gravity="center_vertical" android:orientation="horizontal"
@@ -36,6 +36,13 @@
             android:src="@drawable/ic_close" app:tint="@color/text_secondary" />
     </LinearLayout>
 
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="@dimen/dp_1"
+        android:layout_marginTop="@dimen/dp_8"
+        android:background="@color/outline"
+        android:importantForAccessibility="no" />
+
     <TextView android:id="@+id/meta" android:layout_width="match_parent" android:layout_height="wrap_content"
         android:fontFeatureSettings="tnum" android:paddingHorizontal="@dimen/dp_20"
         android:paddingTop="@dimen/dp_10" android:paddingBottom="@dimen/dp_4"
@@ -48,7 +55,7 @@
       注意水平内边距：标题行是 20dp；网格这里写 16dp，因为每个格子自身还有 4dp 外边距，
       16 + 4 = 20dp，格子的左缘才和标题对齐（EpisodePickerLayout.PADDING_DP 同步按 16 算）。
     -->
-    <androidx.recyclerview.widget.RecyclerView android:id="@+id/episodeGrid"
+    <com.aiyifan.app.core.ui.FadingVerticalRecyclerView android:id="@+id/episodeGrid"
         android:layout_width="match_parent" android:layout_height="0dp"
         android:layout_weight="1"
         android:clipToPadding="false" android:overScrollMode="ifContentScrolls"

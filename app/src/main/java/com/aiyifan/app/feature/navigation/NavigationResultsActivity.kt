@@ -20,6 +20,7 @@ import com.aiyifan.app.BuildConfig
 import com.aiyifan.app.R
 import com.aiyifan.app.core.data.AppGraph
 import com.aiyifan.app.core.data.ShortDramaDiscovery
+import com.aiyifan.app.core.data.anime.ANIME_GENRE_CATEGORIES
 import com.aiyifan.app.core.data.anime.AnimeBrowseQuery
 import com.aiyifan.app.core.data.anime.AnimeBrowseSort
 import com.aiyifan.app.core.data.remote.NavigationChannel
@@ -29,19 +30,25 @@ import com.aiyifan.app.core.data.remote.SHORT_DRAMA_CHANNEL_ID
 import com.aiyifan.app.core.model.VideoSummary
 import com.aiyifan.app.core.startup.AppMode
 import com.aiyifan.app.core.startup.StartupSession
+import com.aiyifan.app.core.ui.PressFeedbackTier
 import com.aiyifan.app.core.ui.VideoPosterAdapter
 import com.aiyifan.app.core.ui.applySystemBarsPadding
+import com.aiyifan.app.core.ui.attachPressFeedback
 import com.aiyifan.app.core.ui.catalogChip
 import com.aiyifan.app.core.ui.createOptionsSheet
 import com.aiyifan.app.core.ui.setupEdgeToEdge
 import com.aiyifan.app.databinding.ActivityNavigationResultsBinding
 import com.aiyifan.app.databinding.ItemCatalogResultActionBinding
+import com.aiyifan.app.feature.search.SearchActivity
 import com.aiyifan.app.feature.startup.StartupActivity
 import com.aiyifan.app.feature.video.VideoPlayerActivity
 import com.bumptech.glide.Glide
 import java.util.Calendar
 import com.aiyifan.app.core.ui.ContentStatusKind
 import com.aiyifan.app.core.ui.renderContentStatus
+import com.aiyifan.app.core.ui.setCollapsingEnabled
+import com.aiyifan.app.core.ui.syncStatusViewportPadding
+import com.google.android.material.appbar.AppBarLayout
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.ensureActive
@@ -67,6 +74,7 @@ class NavigationResultsActivity : AppCompatActivity() {
     private var channelTags = emptyList<NavigationTag>()
     private val regions = sortedSetOf<String>()
     private val languages = sortedSetOf<String>()
+    private var filtersExpanded = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         if (StartupSession.mode != AppMode.ONLINE) {
@@ -80,7 +88,18 @@ class NavigationResultsActivity : AppCompatActivity() {
         setContentView(binding.root)
         binding.root.applySystemBarsPadding(left = true, right = true, bottom = true)
         binding.topBar.applySystemBarsPadding(top = true, growHeight = true)
+        binding.backButton.attachPressFeedback(PressFeedbackTier.ICON)
         binding.backButton.setOnClickListener { finish() }
+        binding.searchButton.attachPressFeedback(PressFeedbackTier.ICON)
+        binding.searchButton.setOnClickListener {
+            val searchIntent = when {
+                anime -> SearchActivity.animeIntent(this)
+                channelId == SHORT_DRAMA_CHANNEL_ID -> SearchActivity.shortDramaIntent(this)
+                else -> Intent(this, SearchActivity::class.java)
+            }
+            startActivity(searchIntent)
+        }
+        binding.resultStatusContainer.syncStatusViewportPadding(binding.navigationAppBar)
         listOf(binding.sortAction.root, binding.filterAction.root).forEach { action ->
             ViewCompat.setAccessibilityDelegate(action, object : AccessibilityDelegateCompat() {
                 override fun onInitializeAccessibilityNodeInfo(host: View, info: AccessibilityNodeInfoCompat) {
@@ -98,7 +117,11 @@ class NavigationResultsActivity : AppCompatActivity() {
                 year = savedInstanceState?.getInt("year")?.takeIf { it > 0 },
                 season = savedInstanceState?.getInt("season")?.takeIf { it in 1..4 },
                 minimumScore = savedInstanceState?.getInt("minimumScore")?.takeIf { it > 0 },
-                genre = savedInstanceState?.getString("genre"),
+                genre = if (savedInstanceState != null && savedInstanceState.containsKey("genre")) {
+                    savedInstanceState.getString("genre")?.takeIf(String::isNotBlank)
+                } else {
+                    intent.getStringExtra("genre")?.takeIf(String::isNotBlank)
+                },
                 sort = AnimeBrowseSort.entries.firstOrNull { it.name == savedInstanceState?.getString("sort") }
                     ?: AnimeBrowseSort.DATE,
             )
@@ -126,9 +149,9 @@ class NavigationResultsActivity : AppCompatActivity() {
         channelSort = ChannelSort.entries.firstOrNull { it.name == savedInstanceState?.getString("channelSort") }
             ?: ChannelSort.DEFAULT
         adapter = VideoPosterAdapter(Glide.with(this)) { video ->
-            startActivity(VideoPlayerActivity.intent(this, video.mediaKey))
+            startActivity(VideoPlayerActivity.intent(this, video.mediaKey, autoPlayAnime = anime))
         }
-        binding.recycler.layoutManager = GridLayoutManager(this, 2)
+        binding.recycler.layoutManager = GridLayoutManager(this, 3)
         binding.recycler.adapter = adapter
         binding.recycler.itemAnimator = null
         binding.recycler.addOnScrollListener(object : RecyclerView.OnScrollListener() {
@@ -136,6 +159,12 @@ class NavigationResultsActivity : AppCompatActivity() {
                 if (dy > 0 && !recyclerView.canScrollVertically(1) && !failed) loadNext()
             }
         })
+        binding.toggleFiltersButton.attachPressFeedback(PressFeedbackTier.LINK)
+        binding.toggleFiltersButton.setOnClickListener {
+            androidx.transition.TransitionManager.beginDelayedTransition(binding.root)
+            filtersExpanded = !filtersExpanded
+            updateInlineFilterToggle()
+        }
         renderChannels()
         renderTools()
         loadNext()
@@ -169,6 +198,186 @@ class NavigationResultsActivity : AppCompatActivity() {
             }
             addFilterAction(filters.activeFilterCount(defaultFilters()), ::showChannelFilters)
         }
+        renderInlineFilterRows()
+    }
+
+    private fun renderInlineFilterRows() {
+        binding.primaryFilterRows.removeAllViews()
+        binding.extraFilterRows.removeAllViews()
+        val rows = mutableListOf<Pair<List<Pair<String, Boolean>>, (Int) -> Unit>>()
+        if (anime) {
+            val genreItems = listOf(getString(R.string.catalog_all_option) to (animeQuery.genre == null)) +
+                ANIME_GENRE_CATEGORIES.map { it to (animeQuery.genre == it) }
+            rows += genreItems to { idx ->
+                val target = if (idx == 0) null else ANIME_GENRE_CATEGORIES[idx - 1]
+                if (target != animeQuery.genre) {
+                    animeQuery = animeQuery.copy(genre = target)
+                    restart()
+                }
+            }
+            val sorts = AnimeBrowseSort.entries
+            rows += sorts.map { getString(sortLabel(it)) to (it == animeQuery.sort) } to { idx ->
+                val target = sorts[idx]
+                if (target != animeQuery.sort) {
+                    animeQuery = animeQuery.copy(sort = target)
+                    restart()
+                }
+            }
+            val currentYear = Calendar.getInstance().get(Calendar.YEAR)
+            val yearList = (currentYear downTo 2016).toList()
+            val yearItems = listOf(getString(R.string.catalog_all_option) to (animeQuery.year == null)) +
+                yearList.map { it.toString() to (animeQuery.year == it) }
+            rows += yearItems to { idx ->
+                val target = if (idx == 0) null else yearList[idx - 1]
+                if (target != animeQuery.year) {
+                    animeQuery = animeQuery.copy(year = target, season = animeQuery.season?.takeIf { target != null })
+                    restart()
+                }
+            }
+            val seasonOptions = listOf(null, 1, 2, 3, 4)
+            val seasonItems = seasonOptions.map { season ->
+                val label = when (season) {
+                    1 -> "1月冬番"
+                    2 -> "4月春番"
+                    3 -> "7月夏番"
+                    4 -> "10月秋番"
+                    else -> getString(R.string.catalog_all_option)
+                }
+                label to (animeQuery.season == season)
+            }
+            rows += seasonItems to { idx ->
+                val target = seasonOptions[idx]
+                if (target != animeQuery.season) {
+                    val effectiveYear = if (target != null) animeQuery.year ?: currentYear else animeQuery.year
+                    animeQuery = animeQuery.copy(year = effectiveYear, season = target)
+                    restart()
+                }
+            }
+            val scoreOptions = listOf(null, 8, 7, 6)
+            val scoreItems = scoreOptions.map { score ->
+                (if (score == null) getString(R.string.catalog_all_option) else "${score}分以上") to (animeQuery.minimumScore == score)
+            }
+            rows += scoreItems to { idx ->
+                val target = scoreOptions[idx]
+                if (target != animeQuery.minimumScore) {
+                    animeQuery = animeQuery.copy(minimumScore = target)
+                    restart()
+                }
+            }
+        } else {
+            if (channelId == MOVIE_CHANNEL_ID) {
+                val sorts = ChannelSort.entries
+                rows += sorts.map { getString(movieSortLabel(it)) to (it == channelSort) } to { idx ->
+                    val target = sorts[idx]
+                    if (target != channelSort) {
+                        channelSort = target
+                        restart()
+                    }
+                }
+            }
+            val special = filters.tags.singleOrNull()?.classType == 2
+            val relevant = channelTags.filter { it.classType == if (special) 2 else 1 }
+            val groups = if (special) mapOf(1 to relevant) else relevant.groupBy(NavigationTag::index).toSortedMap()
+            groups.values.forEach { tags ->
+                if (tags.isNotEmpty()) {
+                    val activeTag = filters.tags.firstOrNull { selected -> tags.any { it.id == selected.id } }
+                    val items = if (special) {
+                        tags.map { it.name to (it.id == activeTag?.id) }
+                    } else {
+                        listOf(getString(R.string.catalog_all_option) to (activeTag == null)) +
+                            tags.map { it.name to (it.id == activeTag?.id) }
+                    }
+                    rows += items to { idx ->
+                        val others = filters.tags.filterNot { selected -> tags.any { it.id == selected.id } }
+                        val nextTags = when {
+                            special -> others + tags[idx]
+                            idx == 0 -> others
+                            else -> others + tags[idx - 1]
+                        }
+                        if (nextTags != filters.tags) {
+                            filters = filters.copy(tags = nextTags)
+                            restart()
+                        }
+                    }
+                }
+            }
+            val yearList = (Calendar.getInstance().get(Calendar.YEAR) downTo 2016).toList()
+            val yearItems = listOf(getString(R.string.catalog_all_option) to (filters.year == null)) +
+                yearList.map { it.toString() to (filters.year == it) }
+            rows += yearItems to { idx ->
+                val target = if (idx == 0) null else yearList[idx - 1]
+                if (target != filters.year) {
+                    filters = filters.copy(year = target)
+                    restart()
+                }
+            }
+            if (2 !in groups && regions.isNotEmpty()) {
+                val regionList = regions.toList()
+                val regionItems = listOf(getString(R.string.catalog_all_option) to (filters.region == null)) +
+                    regionList.map { it to (filters.region == it) }
+                rows += regionItems to { idx ->
+                    val target = if (idx == 0) null else regionList[idx - 1]
+                    if (target != filters.region) {
+                        filters = filters.copy(region = target)
+                        restart()
+                    }
+                }
+            }
+            if (languages.isNotEmpty()) {
+                val langList = languages.toList()
+                val langItems = listOf(getString(R.string.catalog_all_option) to (filters.language == null)) +
+                    langList.map { it to (filters.language == it) }
+                rows += langItems to { idx ->
+                    val target = if (idx == 0) null else langList[idx - 1]
+                    if (target != filters.language) {
+                        filters = filters.copy(language = target)
+                        restart()
+                    }
+                }
+            }
+        }
+
+        val visibleLimit = if (channels.size > 1) 2 else 3
+        rows.forEachIndexed { rowIndex, (items, onSelect) ->
+            val container = if (rowIndex < visibleLimit) binding.primaryFilterRows else binding.extraFilterRows
+            container.addView(buildInlineFilterRow(items, onSelect))
+        }
+        binding.toggleFiltersButton.isVisible = rows.size > visibleLimit
+        updateInlineFilterToggle()
+    }
+
+    private fun updateInlineFilterToggle() {
+        binding.extraFilterRows.isVisible = filtersExpanded && binding.extraFilterRows.childCount > 0
+        binding.toggleFiltersButton.text = if (filtersExpanded) "收起筛选 ▴" else "展开更多筛选 ▾"
+    }
+
+    private fun buildInlineFilterRow(
+        items: List<Pair<String, Boolean>>,
+        onSelect: (Int) -> Unit,
+    ): View {
+        val scroll = com.aiyifan.app.core.ui.FadingHorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            overScrollMode = View.OVER_SCROLL_NEVER
+        }
+        val row = android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.HORIZONTAL
+            val inset = resources.getDimensionPixelSize(R.dimen.page_content_inset)
+            setPadding(inset, 0, inset, 0)
+        }
+        var selectedChip: View? = null
+        items.forEachIndexed { idx, (label, selected) ->
+            val chip = catalogChip(label) { clicked ->
+                scroll.smoothCenterChild(clicked)
+                onSelect(idx)
+            }.apply {
+                isSelected = selected
+            }
+            if (selected) selectedChip = chip
+            row.addView(chip)
+        }
+        scroll.addView(row)
+        selectedChip?.let { scroll.smoothCenterChild(it) }
+        return scroll
     }
 
     private fun addSortAction(label: Int, selected: Int, action: () -> Unit) {
@@ -290,7 +499,7 @@ class NavigationResultsActivity : AppCompatActivity() {
             (values + listOfNotNull(selected)).sorted().map { it to it }
 
     private fun showSort() {
-        val options = AnimeBrowseSort.entries.filter { !animeQuery.searchRequired || it != AnimeBrowseSort.DATE }
+        val options = AnimeBrowseSort.entries
         createOptionsSheet(getString(R.string.catalog_sort), options.map { getString(sortLabel(it)) }, options.indexOf(animeQuery.sort)) {
             applyQuery(animeQuery.copy(sort = options[it]))
         }.show()
@@ -299,9 +508,8 @@ class NavigationResultsActivity : AppCompatActivity() {
     private fun showFilters() = showAnimeBrowseFilters(animeQuery, ::applyQuery)
 
     private fun applyQuery(query: AnimeBrowseQuery) {
-        val supported = if (query.searchRequired && query.sort == AnimeBrowseSort.DATE) query.copy(sort = AnimeBrowseSort.RANK) else query
-        if (supported == animeQuery) return
-        animeQuery = supported
+        if (query == animeQuery) return
+        animeQuery = query
         restart()
     }
 
@@ -321,6 +529,9 @@ class NavigationResultsActivity : AppCompatActivity() {
     private fun loadNext() {
         if (loadJob?.isActive == true || !hasMore) return
         failed = false
+        binding.resultStatusContainer.isVisible = false
+        binding.resultContentContainer.isVisible = true
+        binding.navigationAppBar.setCollapsingEnabled(true, AppBarLayout.LayoutParams.SCROLL_FLAG_SCROLL)
         binding.resultStatus.renderContentStatus(null)
         binding.resultSkeleton.isVisible = videos.isEmpty()
         binding.pageStatus.renderContentStatus(R.string.video_loading.takeUnless { videos.isEmpty() }, compact = true)
@@ -333,6 +544,8 @@ class NavigationResultsActivity : AppCompatActivity() {
             try {
                 var checked = 0
                 val initialCount = videos.size
+                val initialRegions = regions.size
+                val initialLanguages = languages.size
                 do {
                     val result = if (anime) AppGraph.bangumiClient.browse(requestedQuery, page)
                         else repository.loadVideos(requestedChannel, requestedFilters.tags, page, sort = requestedSort)
@@ -352,6 +565,9 @@ class NavigationResultsActivity : AppCompatActivity() {
                     page++
                     checked++
                 } while (hasMore && videos.size == initialCount && requestedFilters.requiresLocalFiltering && checked < MAX_FILTER_PAGES)
+                if (!anime && (regions.size != initialRegions || languages.size != initialLanguages)) {
+                    renderInlineFilterRows()
+                }
                 val foundMore = videos.size > initialCount
                 adapter.submitList(videos.values.toList()) {
                     if (foundMore && hasMore && !binding.recycler.canScrollVertically(1)) {
@@ -387,6 +603,10 @@ class NavigationResultsActivity : AppCompatActivity() {
         val kind = if (failed) ContentStatusKind.ERROR else ContentStatusKind.EMPTY
         val retry: (() -> Unit)? = if (action == null) null else ::loadNext
         val showingEmpty = videos.isEmpty()
+        val showFullStatus = showingEmpty && status != null
+        binding.resultStatusContainer.isVisible = showFullStatus
+        binding.resultContentContainer.isVisible = !showFullStatus
+        binding.navigationAppBar.setCollapsingEnabled(!showFullStatus, AppBarLayout.LayoutParams.SCROLL_FLAG_SCROLL)
         binding.resultStatus.renderContentStatus(status.takeIf { showingEmpty }, action ?: R.string.navigation_retry,
             kind, onAction = retry.takeIf { showingEmpty })
         binding.pageStatus.renderContentStatus(
@@ -439,8 +659,10 @@ class NavigationResultsActivity : AppCompatActivity() {
                 .putExtra("classType", tag.classType).putExtra("index", tag.index).putExtra("subId", tag.subId)
                 .putParcelableArrayListExtra("channelTags", ArrayList(channel.tags.map(NavigationTag::toBundle)))
 
-        internal fun forAnime(context: Context) =
-            Intent(context, NavigationResultsActivity::class.java).putExtra("anime", true)
+        internal fun forAnime(context: Context, genre: String? = null) =
+            Intent(context, NavigationResultsActivity::class.java)
+                .putExtra("anime", true)
+                .apply { if (!genre.isNullOrBlank()) putExtra("genre", genre) }
 
         internal fun forChannels(context: Context, channels: List<NavigationChannel>, requestedId: String?): Intent {
             val initial = channels.firstOrNull { it.id == requestedId } ?: channels.first()

@@ -64,7 +64,9 @@
     <string name="anime_summary_overflow">+%1$d</string>
     <string name="anime_summary_matched_title">匹配：%1$s</string>
     <string name="anime_summary_resolving_subtitle">正在解析该源播放地址…</string>
-    <string name="anime_summary_action_change">更换</string>
+    <string name="anime_card_type_label">番剧</string>
+    <string name="anime_summary_available_sites">%1$d 个可用番剧站点 · 支持自动匹配 / 手动查找</string>
+    <string name="anime_summary_action_change">切换</string>
     <string name="anime_summary_action_view">查看</string>
     <string name="anime_summary_action_select">选择</string>
     <string name="anime_summary_manual_required_title">未自动匹配到可用数据源</string>

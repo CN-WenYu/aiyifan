@@ -142,6 +142,73 @@ class SpringSheetFrameLayoutTest {
         assertEquals(1720, sheet.height)
     }
 
+    @Test
+    fun `exit after dragging sheet completely off-screen finishes immediately without popping back`() {
+        val context = RuntimeEnvironment.getApplication()
+        val surface = FrameLayout(context)
+        val scrim = View(context)
+        val sheet = SpringSheetFrameLayout(context, scrimOpacity = 0.32f, onRequestDismiss = {})
+        sheet.attachChrome(surface, scrim)
+        sheet.addView(View(context).apply {
+            layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 700)
+        })
+        measureAndLayout(sheet, width = 1080, usableHeight = 2000)
+
+        // Drag completely off-screen (currentVisibleHeight -> 0f, surface.translationY -> 700f)
+        val child = sheet.getChildAt(0)
+        sheet.onNestedScrollAccepted(child, child, ViewCompat.SCROLL_AXIS_VERTICAL, ViewCompat.TYPE_TOUCH)
+        sheet.onNestedScroll(child, 0, 0, 0, -700, ViewCompat.TYPE_TOUCH, IntArray(2))
+        assertEquals(700f, surface.translationY, 0.01f)
+
+        var ended = false
+        sheet.exit(initialDownwardVelocity = 0f) { ended = true }
+        assertTrue("Exit from 0 visible height must finish immediately", ended)
+        assertEquals(700f, surface.translationY, 0.01f)
+        assertEquals(0f, scrim.alpha, 0.01f)
+    }
+
+    @Test
+    fun `nested downward drag does not re-offset child touch coordinates by surface translationY`() {
+        val context = RuntimeEnvironment.getApplication()
+        val surface = FrameLayout(context)
+        val scrim = View(context)
+        val sheet = SpringSheetFrameLayout(context, scrimOpacity = 0.32f, onRequestDismiss = {})
+        sheet.attachChrome(surface, scrim)
+
+        var lastChildY = Float.NaN
+        val child = object : View(context) {
+            override fun onTouchEvent(event: MotionEvent): Boolean {
+                lastChildY = event.y
+                return true
+            }
+        }
+        sheet.addView(child, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 700))
+        measureAndLayout(sheet, width = 1080, usableHeight = 2000)
+
+        val downTime = SystemClock.uptimeMillis()
+        // Frame 1: ACTION_DOWN at rawY = 1500, local y = 200 (layout top = 1300, translationY = 0)
+        val down = MotionEvent.obtain(downTime, downTime, MotionEvent.ACTION_DOWN, 500f, 1500f, 0).apply {
+            offsetLocation(0f, -1300f)
+        }
+        sheet.dispatchTouchEvent(down)
+        down.recycle()
+
+        // Simulate nested downward pull of 120px: surface.translationY becomes 120f, layout top stays 1300
+        sheet.onNestedScrollAccepted(child, child, ViewCompat.SCROLL_AXIS_VERTICAL, ViewCompat.TYPE_TOUCH)
+        sheet.onNestedScroll(child, 0, 0, 0, -120, ViewCompat.TYPE_TOUCH, IntArray(2))
+        assertEquals(120f, surface.translationY, 0.01f)
+
+        // Frame 2: finger moves +10px (rawY = 1510). Android transforms event by -(layoutTop + translationY) = -1420 -> local y = 90
+        val move = MotionEvent.obtain(downTime, downTime + 16L, MotionEvent.ACTION_MOVE, 500f, 1510f, 0).apply {
+            offsetLocation(0f, -1420f)
+        }
+        sheet.dispatchTouchEvent(move)
+        move.recycle()
+
+        // Child must receive the untransformed local y = 90f, NOT 90f + 120f = 210f
+        assertEquals(90f, lastChildY, 0.01f)
+    }
+
     private fun measureAndLayout(sheet: SpringSheetFrameLayout, width: Int, usableHeight: Int) {
         sheet.measure(
             MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY),

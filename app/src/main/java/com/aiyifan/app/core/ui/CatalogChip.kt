@@ -21,5 +21,6 @@ internal fun Context.catalogChip(label: CharSequence, action: (TextView) -> Unit
     layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
         marginEnd = resources.getDimensionPixelSize(R.dimen.dp_8)
     }
+    attachPressFeedback(PressFeedbackTier.BUTTON)
     setOnClickListener { action(this) }
 }

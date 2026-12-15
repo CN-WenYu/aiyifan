@@ -20,9 +20,9 @@ import java.time.Duration
 @RunWith(RobolectricTestRunner::class)
 @Config(application = Application::class, sdk = [28, 35])
 class HeaderImageMaskTest {
-    @Test fun `single taps toggle mask double tap does not and recreation restores state`() {
+    @Test fun `single taps toggle chrome double tap does not and recreation restores state`() {
         val controller = openHeaderImageActivity()
-        fun mask() = controller.get().findViewById<View>(R.id.header_image_mask)
+        fun controls() = controller.get().findViewById<View>(R.id.header_image_controls)
         fun image() = controller.get().selectedZoomImage()
         fun tap() {
             val now = SystemClock.uptimeMillis()
@@ -36,27 +36,27 @@ class HeaderImageMaskTest {
             assertNotNull("Image preview needs a save button", download)
             assertEquals(controller.get().resources.getDimensionPixelSize(R.dimen.dp_48), download.layoutParams.width)
             assertTrue(download.contentDescription.isNotBlank())
-            assertNotNull(mask())
-            assertEquals(View.VISIBLE, mask().visibility)
-            assertFalse(mask().isClickable)
+            assertNotNull(controls())
+            assertEquals(View.VISIBLE, controls().visibility)
             tap()
             shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(400))
-            assertEquals(View.GONE, mask().visibility)
+            assertEquals(View.GONE, controls().visibility)
             tap()
             shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(400))
-            assertEquals(View.VISIBLE, mask().visibility)
+            assertEquals(View.VISIBLE, controls().visibility)
             tap()
             shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(80))
             tap()
             shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(400))
-            assertEquals(View.VISIBLE, mask().visibility)
+            assertEquals(View.VISIBLE, controls().visibility)
             image().performClick()
-            assertEquals(View.GONE, mask().visibility)
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(400))
+            assertEquals(View.GONE, controls().visibility)
             controller.recreate()
-            assertEquals(View.GONE, mask().visibility)
+            assertEquals(View.GONE, controls().visibility)
         } finally { controller.pause().stop().destroy() }
         val fresh = openHeaderImageActivity()
-        try { assertEquals(View.VISIBLE, fresh.get().findViewById<View>(R.id.header_image_mask).visibility) }
+        try { assertEquals(View.VISIBLE, fresh.get().findViewById<View>(R.id.header_image_controls).visibility) }
         finally { fresh.pause().stop().destroy() }
     }
 

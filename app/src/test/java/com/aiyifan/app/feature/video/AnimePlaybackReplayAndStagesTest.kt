@@ -185,10 +185,47 @@ class AnimePlaybackReplayAndStagesTest {
         controller.release()
     }
 
+    @Test
+    fun `switching from cached episode to uncached episode stops previous playback immediately even on failure`() = runBlocking {
+        val ep1 = Episode("bangumi:ep1", "第 1 集", 1, null)
+        val ep2 = Episode("bangumi:ep2", "第 2 集", 2, null)
+        val detail = VideoDetail("bangumi:1005", "切集停播测试", "", 2, episodes = listOf(ep1, ep2))
+        val sources = StubAnimeSources().apply {
+            returnEmptyLines = true
+        }
+        val engine = StubEngine()
+        val offlineEntry = OfflinePlaybackEntry("dl-ep1", detail, ep1, 0)
+        val controller = VideoPlaybackController(
+            engine = engine,
+            repository = FakeCatalogRepository(),
+            session = object : PlaybackSession { override fun release() = Unit },
+            offlineCatalog = object : OfflinePlaybackCatalog {
+                override fun get(id: String) = offlineEntry.takeIf { it.id == id }
+                override fun completed(mediaKey: String) = if (mediaKey == detail.mediaKey) listOf(offlineEntry) else emptyList()
+                override fun snapshot(mediaKey: String) = detail
+            },
+            animeSources = sources,
+            animeRecoveryDelayMs = 0L,
+        )
+        controller.openVideo(detail.mediaKey)
+        assertTrue(controller.loadEpisode(detail, ep1, startPlaying = true) is EpisodeSwitchResult.Switched)
+        assertTrue(engine.isPlaying)
+        assertEquals("dl-ep1", controller.activeSession?.offlineDownloadId)
+
+        val result = controller.loadEpisode(detail, ep2)
+        assertEquals(EpisodeSwitchResult.Failed, result)
+        assertEquals(1, engine.clearMediaCalls)
+        assertFalse("Old episode must be stopped when switching to another episode", engine.isPlaying)
+        assertNull("Active session must not remain on episode 1 after episode 2 fails", controller.activeSession)
+        assertEquals(ep2.episodeKey, controller.animePlaybackFailure?.episode?.episodeKey)
+        controller.release()
+    }
+
     private class StubAnimeSources : AnimePlaybackSources {
         val autoLine = AnimePlaybackLine(AnimeLineKey("auto-site", "主线路"), "auto-1")
         var siteLookups = 0
         var streamDelayMs = 0L
+        var returnEmptyLines = false
         val replayedByEpisode = HashMap<String, AnimePlaybackLine>()
         private var preference: AnimeLineKey? = null
         private val played = HashMap<Pair<String, String>, AnimePlaybackLine>()
@@ -201,6 +238,7 @@ class AnimePlaybackReplayAndStagesTest {
 
         override suspend fun lines(detail: VideoDetail, episode: Episode, siteId: String): List<AnimePlaybackLine> {
             siteLookups++
+            if (returnEmptyLines) return emptyList()
             return if (siteId == "auto-site") listOf(autoLine) else emptyList()
         }
 
@@ -233,9 +271,16 @@ class AnimePlaybackReplayAndStagesTest {
         override var currentPosition = 0L
         override var duration = 60_000L
         var onPrepareHook: () -> Unit = {}
+        var clearMediaCalls = 0
         private val stateListeners = linkedSetOf<() -> Unit>()
 
         override fun setMediaUrl(mediaUrl: String) = Unit
+        override fun setOfflineMedia(downloadId: String) = Unit
+        override fun clearMedia() {
+            clearMediaCalls++
+            isPlaying = false
+            playWhenReady = false
+        }
         override fun prepare() {
             if (readyOnPrepare) isReady = true
             onPrepareHook()

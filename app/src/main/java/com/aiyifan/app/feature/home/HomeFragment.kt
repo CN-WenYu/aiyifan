@@ -29,9 +29,17 @@ import com.aiyifan.app.core.data.HomeVideoPage
 import com.aiyifan.app.core.data.withReleaseDate
 import com.aiyifan.app.core.model.Category
 import com.aiyifan.app.core.model.VideoSummary
+import com.aiyifan.app.core.ui.ContentStatusKind
+import com.aiyifan.app.core.ui.PressFeedbackTier
+import com.aiyifan.app.core.ui.applySystemBarsPadding
+import com.aiyifan.app.core.ui.attachPressFeedback
 import com.aiyifan.app.core.ui.catalogChip
 import com.aiyifan.app.core.ui.hasValidatedInternet
+import com.aiyifan.app.core.ui.renderContentStatus
+import com.aiyifan.app.core.ui.replayStaggeredEntrance
 import com.aiyifan.app.core.ui.resumedImageRequests
+import com.aiyifan.app.core.ui.setCollapsingEnabled
+import com.aiyifan.app.core.ui.syncStatusViewportPadding
 import com.aiyifan.app.databinding.FragmentHomeBinding
 import com.aiyifan.app.feature.history.HistoryActivity
 import com.aiyifan.app.feature.navigation.NavigationActivity
@@ -62,6 +70,7 @@ class HomeFragment : Fragment() {
     private var removeHistoryListener: (() -> Unit)? = null
     private val pagination = HomeFeedPagination()
     private var selectedCategory: Category? = null
+    private var currentFeedStatus: HomeStatus = HomeStatus.LOADING
     private var homeRequestVersion = 0L
     private var isInitialPageLoading = false
     private var homeJob: Job? = null
@@ -101,7 +110,7 @@ class HomeFragment : Fragment() {
             onAll = { startActivity(Intent(requireContext(), HistoryActivity::class.java)) },
         )
         statusAdapter = HomeStatusAdapter { loadHome(forceRefresh = true) }
-        val grid = GridLayoutManager(requireContext(), 2)
+        val grid = GridLayoutManager(requireContext(), 3)
         grid.spanSizeLookup = object : GridLayoutManager.SpanSizeLookup() {
             override fun getSpanSize(position: Int): Int =
                 when {
@@ -114,6 +123,8 @@ class HomeFragment : Fragment() {
                     )
                 }
         }
+        binding.videoRecycler.applySystemBarsPadding(bottom = true)
+        binding.videoRecycler.setRootDockBottomFade(true)
         binding.videoRecycler.layoutManager = grid
         binding.videoRecycler.adapter = ConcatAdapter(bannerAdapter, continueAdapter, statusAdapter, adapter)
         refreshContinueWatching()
@@ -136,6 +147,9 @@ class HomeFragment : Fragment() {
                 }
             }
         })
+        binding.homeCatalogActions.catalogSearch.attachPressFeedback(PressFeedbackTier.ICON)
+        binding.homeCatalogActions.catalogHistory.attachPressFeedback(PressFeedbackTier.ICON)
+        binding.navigationButton.attachPressFeedback(PressFeedbackTier.ICON)
         binding.homeCatalogActions.catalogSearch.setOnClickListener { startActivity(Intent(requireContext(), SearchActivity::class.java)) }
         binding.homeCatalogActions.catalogHistory.setOnClickListener { startActivity(Intent(requireContext(), HistoryActivity::class.java)) }
         binding.navigationButton.setOnClickListener {
@@ -149,6 +163,10 @@ class HomeFragment : Fragment() {
         binding.homeRefresh.setOnChildScrollUpCallback { _, _ ->
             binding.videoRecycler.canScrollVertically(-1)
         }
+        binding.homeFullStatusContainer.syncStatusViewportPadding(
+            binding.homeAppBar,
+            resources.getDimensionPixelSize(R.dimen.floating_dock_clearance),
+        )
     }
 
     private fun observeConnectivity() {
@@ -172,11 +190,11 @@ class HomeFragment : Fragment() {
     private fun updateConnectivity() {
         val available = isNetworkAvailable()
         val connectivityChanged = networkAvailable != available
-        val wasOffline = networkAvailable == false || statusAdapter.status == HomeStatus.OFFLINE
-        val needsInitialLoad = statusAdapter.status == HomeStatus.LOADING && !isInitialPageLoading
+        val wasOffline = networkAvailable == false || currentFeedStatus == HomeStatus.OFFLINE
+        val needsInitialLoad = currentFeedStatus == HomeStatus.LOADING && !isInitialPageLoading
         networkAvailable = available
         if (!available) {
-            if (connectivityChanged || statusAdapter.status != HomeStatus.OFFLINE) showOffline()
+            if (connectivityChanged || currentFeedStatus != HomeStatus.OFFLINE) showOffline()
         } else if (connectivityChanged || wasOffline || needsInitialLoad) {
             loadHome(forceRefresh = wasOffline)
         }
@@ -209,6 +227,13 @@ class HomeFragment : Fragment() {
         bannerAdapter.submitList(emptyList())
         adapter.submitList(emptyList())
         renderFeedStatus(status)
+    }
+
+    override fun onHiddenChanged(hidden: Boolean) {
+        super.onHiddenChanged(hidden)
+        if (!hidden && _binding != null) {
+            binding.videoRecycler.replayStaggeredEntrance { adapter.isVideoCard(it) }
+        }
     }
 
     override fun onResume() {
@@ -325,7 +350,12 @@ class HomeFragment : Fragment() {
                 val visible = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
                     continueStore.visible(records)
                 }
-                if (isResumed) continueAdapter.submitRecords(visible)
+                if (isResumed) {
+                    continueAdapter.submitRecords(visible)
+                    if (currentFeedStatus != HomeStatus.CONTENT && currentFeedStatus != HomeStatus.LOADING) {
+                        renderFeedStatus(currentFeedStatus)
+                    }
+                }
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
@@ -342,10 +372,39 @@ class HomeFragment : Fragment() {
     }
 
     private fun renderFeedStatus(status: HomeStatus) {
+        currentFeedStatus = status
         val showSkeleton = status == HomeStatus.LOADING
-        binding.homeRefresh.isEnabled = !showSkeleton
+        val isFullNotice = status == HomeStatus.OFFLINE || status == HomeStatus.ERROR || status == HomeStatus.EMPTY
+        val useCenteredOverlay = isFullNotice && continueAdapter.itemCount == 0
+        binding.homeRefresh.isEnabled = !showSkeleton && !useCenteredOverlay
+        binding.homeRefresh.isVisible = !useCenteredOverlay
+        binding.homeFullStatusContainer.isVisible = useCenteredOverlay
+        binding.homeAppBar.setCollapsingEnabled(!isFullNotice)
         bannerAdapter.showSkeleton(showSkeleton)
-        statusAdapter.submitStatus(status)
+        if (useCenteredOverlay) {
+            statusAdapter.submitStatus(HomeStatus.CONTENT)
+            val message = when (status) {
+                HomeStatus.OFFLINE -> R.string.home_status_offline
+                HomeStatus.EMPTY -> R.string.home_status_empty
+                HomeStatus.ERROR -> R.string.content_load_failed
+                HomeStatus.CONTENT, HomeStatus.LOADING -> null
+            }
+            binding.homeFullNotice.renderContentStatus(
+                message,
+                kind = when (status) {
+                    HomeStatus.OFFLINE -> ContentStatusKind.OFFLINE
+                    HomeStatus.ERROR -> ContentStatusKind.ERROR
+                    HomeStatus.EMPTY -> ContentStatusKind.EMPTY
+                    HomeStatus.CONTENT, HomeStatus.LOADING -> null
+                },
+                detectOffline = false,
+                onAction = { loadHome(forceRefresh = true) }.takeIf {
+                    status == HomeStatus.OFFLINE || status == HomeStatus.ERROR
+                },
+            )
+        } else {
+            statusAdapter.submitStatus(status)
+        }
         updateCategoryRow(showSkeleton)
     }
 

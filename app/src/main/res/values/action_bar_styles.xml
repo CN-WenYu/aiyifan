@@ -10,7 +10,7 @@
     </style>
 
     <style name="Widget.Aiyifan.PageTopBar.Catalog">
-        <item name="android:paddingEnd">@dimen/dp_0</item>
+        <item name="android:paddingEnd">@dimen/page_content_inset</item>
     </style>
 
     <style name="Widget.Aiyifan.PageTitle" parent="">
@@ -27,9 +27,9 @@
     <style name="Widget.Aiyifan.CatalogIcon" parent="">
         <item name="android:layout_width">@dimen/dp_48</item>
         <item name="android:layout_height">@dimen/dp_48</item>
-        <item name="android:padding">@dimen/dp_12</item>
-        <item name="android:scaleType">center</item>
-        <item name="android:background">?attr/selectableItemBackgroundBorderless</item>
+        <item name="android:padding">@dimen/dp_14</item>
+        <item name="android:scaleType">centerInside</item>
+        <item name="android:background">@drawable/bg_circle_surface_btn</item>
     </style>
 
     <style name="Widget.Aiyifan.TopBarAction" parent="Widget.MaterialComponents.Button.TextButton">

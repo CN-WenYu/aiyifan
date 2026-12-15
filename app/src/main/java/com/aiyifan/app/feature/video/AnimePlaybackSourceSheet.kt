@@ -60,7 +60,8 @@ internal class AnimePlaybackSourceSheet(
     }
 
     private val dialog = sidePanel ?: AppBottomSheetDialog(activity)
-    private val inflater = LayoutInflater.from(dialog.context)
+    private val uiContext = sidePanel?.contentContext ?: dialog.context
+    private val inflater = LayoutInflater.from(uiContext)
     private val binding = SheetAnimePlaybackSourcesBinding.inflate(inflater)
     private var loadJob: Job? = null
     private var activeLine: AnimeLineKey? = null
@@ -285,14 +286,14 @@ internal class AnimePlaybackSourceSheet(
                 isCurrentSite -> {
                     row.siteBadge.isVisible = true
                     row.siteBadge.setText(R.string.anime_source_current_badge)
-                    row.siteBadge.setTextColor(dialog.context.getColor(R.color.accent_text))
+                    row.siteBadge.setTextColor(uiContext.getColor(R.color.accent_text))
                     row.siteBadge.setTypeface(null, Typeface.BOLD)
                     row.siteBadge.setBackgroundResource(R.drawable.bg_anime_source_current_badge)
                 }
                 state is SiteRowState.Available -> {
                     row.siteBadge.isVisible = true
                     row.siteBadge.text = activity.getString(R.string.anime_source_line_count, state.lines.size)
-                    row.siteBadge.setTextColor(dialog.context.getColor(R.color.text_secondary))
+                    row.siteBadge.setTextColor(uiContext.getColor(R.color.text_secondary))
                     row.siteBadge.setTypeface(null, Typeface.NORMAL)
                     row.siteBadge.background = null
                 }
@@ -392,7 +393,7 @@ internal class AnimePlaybackSourceSheet(
         val episode = currentEpisode ?: return
         val callback = onManualPick ?: return
         val controller = manualController ?: AnimeManualBrowseController(
-            context = dialog.context,
+            context = uiContext,
             parent = binding.manualBrowseContainer,
             scope = activity.lifecycleScope,
             sources = sources,
@@ -436,7 +437,7 @@ internal class AnimePlaybackSourceSheet(
         }
     }
 
-    private fun dp(value: Int): Int = (value * dialog.context.resources.displayMetrics.density).toInt()
+    private fun dp(value: Int): Int = (value * uiContext.resources.displayMetrics.density).toInt()
 
     private companion object {
         const val AUTO_EXPAND_FAILED_LIMIT = 4

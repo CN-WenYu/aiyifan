@@ -41,7 +41,8 @@ class ThemePolishContractTest {
         assertEquals("FrameLayout", (empty.parentNode as Element).tagName)
         assertEquals("center", empty.getAttribute("android:layout_gravity"))
         assertEquals("center", empty.getAttribute("android:gravity"))
-        assertEquals("@drawable/ic_empty_history", empty.getAttribute("app:drawableTopCompat"))
+        assertEquals("TextView", view(empty, "emptyTitle").tagName)
+        assertEquals("TextView", view(empty, "emptyDesc").tagName)
     }
 
     @Test
@@ -55,10 +56,10 @@ class ThemePolishContractTest {
     }
 
     @Test
-    fun `bottom destinations use a surface and downloads toolbar uses the page`() {
+    fun `bottom destinations use floating capsule dock and downloads toolbar uses the page`() {
         val homeBackground = view(root(layout("activity_main")), "bottomTabs").getAttribute("android:background")
         val downloads = root(layout("activity_downloads"))
-        assertEquals("@color/surface", homeBackground)
+        assertEquals("@drawable/bg_floating_dock", homeBackground)
         assertEquals("@color/page_bg", view(downloads, "topBar").getAttribute("android:background"))
     }
 

@@ -3,8 +3,8 @@
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="@dimen/continue_card_width"
     android:layout_height="wrap_content"
-    android:layout_marginEnd="@dimen/dp_12"
-    android:foreground="?attr/selectableItemBackground"
+    android:layout_marginEnd="@dimen/dp_10"
+    android:background="@drawable/bg_surface"
     android:focusable="true"
     android:orientation="vertical">
 
@@ -35,7 +35,7 @@
             android:layout_width="@dimen/dp_48"
             android:layout_height="@dimen/dp_48"
             android:layout_gravity="top|end"
-            android:background="@drawable/bg_continue_more"
+            android:background="@android:color/transparent"
             android:contentDescription="@string/continue_clear_record"
             android:padding="@dimen/dp_14"
             android:src="@drawable/ic_delete"
@@ -43,19 +43,21 @@
 
         <TextView
             android:id="@+id/time"
-            android:layout_width="match_parent"
+            android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_gravity="bottom"
+            android:layout_gravity="bottom|end"
+            android:layout_marginEnd="@dimen/dp_6"
+            android:layout_marginBottom="@dimen/dp_8"
+            android:background="@drawable/bg_poster_badge_pill"
             android:drawablePadding="@dimen/dp_4"
             android:ellipsize="end"
             android:gravity="center_vertical"
             android:includeFontPadding="false"
             android:maxLines="1"
-            android:paddingStart="@dimen/dp_10"
-            android:paddingEnd="@dimen/dp_10"
-            android:paddingBottom="@dimen/dp_10"
+            android:paddingHorizontal="@dimen/dp_6"
+            android:paddingVertical="@dimen/dp_2"
             android:textColor="@color/white"
-            android:textSize="@dimen/sp_11" />
+            android:textSize="@dimen/sp_10" />
 
         <ProgressBar
             android:id="@+id/progress"
@@ -63,20 +65,21 @@
             android:layout_width="match_parent"
             android:layout_height="@dimen/dp_3"
             android:layout_gravity="bottom"
+            android:importantForAccessibility="no"
             android:max="100"
-            android:progressDrawable="@drawable/progress_continue_watching"
-            android:importantForAccessibility="no" />
+            android:progressDrawable="@drawable/progress_continue_watching" />
     </com.aiyifan.app.core.ui.AspectRatioFrameLayout>
 
     <TextView
         android:id="@+id/title"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="@dimen/dp_8"
         android:ellipsize="end"
         android:includeFontPadding="false"
         android:maxLines="1"
-        android:paddingBottom="@dimen/dp_4"
+        android:paddingHorizontal="@dimen/dp_10"
+        android:paddingTop="@dimen/dp_8"
+        android:paddingBottom="@dimen/dp_10"
         android:textColor="@color/text_primary"
         android:textSize="@dimen/sp_13"
         android:textStyle="bold" />

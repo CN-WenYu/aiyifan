@@ -14,9 +14,13 @@ class VideoListAdapter(
     private val onClick: (VideoSummary) -> Unit,
 ) : RecyclerView.Adapter<VideoListAdapter.VideoViewHolder>() {
     private var items = emptyList<VideoSummary>()
+    private val entrance = StaggeredEntranceAnimator()
 
     fun submitList(videos: List<VideoSummary>) {
         val updated = videos.toList()
+        val isNewFeed = items.isEmpty() ||
+            (updated.isNotEmpty() && items.firstOrNull()?.mediaKey != updated.firstOrNull()?.mediaKey)
+        if (isNewFeed && updated.isNotEmpty()) entrance.reset()
         val diff = calculateListDiff(items, updated, sameItem = { old, new -> old.mediaKey == new.mediaKey })
         items = updated
         diff.dispatchUpdatesTo(this)
@@ -26,11 +30,19 @@ class VideoListAdapter(
         val binding = ItemVideoCardBinding.inflate(LayoutInflater.from(parent.context), parent, false)
         // 圆角海报靠代码裁剪：XML 的 android:clipToOutline 在 minSdk 24 上不生效
         binding.poster.clipToRoundedOutline()
+        binding.root.attachPressFeedback(PressFeedbackTier.CARD)
+        binding.playButton.attachPressFeedback(PressFeedbackTier.BUTTON)
         return VideoViewHolder(binding, onClick)
     }
 
     override fun onBindViewHolder(holder: VideoViewHolder, position: Int) {
         holder.bind(items[position])
+        entrance.animateIfNeeded(holder.itemView, position)
+    }
+
+    override fun onViewRecycled(holder: VideoViewHolder) {
+        holder.itemView.animate().cancel()
+        super.onViewRecycled(holder)
     }
 
     override fun getItemCount(): Int = items.size

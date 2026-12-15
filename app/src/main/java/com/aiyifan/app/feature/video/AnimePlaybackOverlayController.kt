@@ -213,6 +213,7 @@ internal class AnimePlaybackOverlayController(
                 activity.getString(R.string.anime_summary_resolving_subtitle)
             } else {
                 matchedTitleSubtitle(mediaKey, detail, currentKey, controller.currentAnimeLineDetail)
+                    ?: availableSitesSubtitle()
             }
             return buildSelectedState(currentKey, subtitle = subtitle, isResolving = isResolving)
         }
@@ -244,7 +245,7 @@ internal class AnimePlaybackOverlayController(
         }
         val remembered = sources.rememberedLine(mediaKey)
         if (remembered != null) {
-            return buildSelectedState(remembered, subtitle = null, isResolving = false)
+            return buildSelectedState(remembered, subtitle = availableSitesSubtitle(), isResolving = false)
         }
         return AnimeSourceSummaryState.Idle(activity.getString(R.string.anime_source_picker))
     }
@@ -282,6 +283,11 @@ internal class AnimePlaybackOverlayController(
             isResolving = isResolving,
         )
     }
+
+    private fun availableSitesSubtitle(): String? =
+        configuredSites.size.takeIf { it > 0 }?.let {
+            activity.getString(R.string.anime_summary_available_sites, it)
+        }
 
     private fun siteNameOf(siteId: String): String = sitesById[siteId]?.name ?: siteId
 

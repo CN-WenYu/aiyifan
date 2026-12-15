@@ -10,6 +10,10 @@ import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
 import com.aiyifan.app.R
 import com.aiyifan.app.core.model.WatchHistory
+import com.aiyifan.app.core.ui.PressFeedbackTier
+import com.aiyifan.app.core.ui.StaggeredEntranceAnimator
+import com.aiyifan.app.core.ui.attachPressFeedback
+import com.aiyifan.app.core.ui.clipToRoundedOutline
 import com.aiyifan.app.databinding.ItemContinueCardBinding
 import com.aiyifan.app.databinding.ItemContinueWatchingBinding
 import com.aiyifan.app.feature.history.WatchProgressPresentation
@@ -43,6 +47,7 @@ class ContinueWatchingAdapter(
         init {
             binding.records.layoutManager = LinearLayoutManager(binding.root.context, RecyclerView.HORIZONTAL, false)
             binding.records.adapter = cards
+            binding.allButton.attachPressFeedback(PressFeedbackTier.LINK)
             binding.allButton.setOnClickListener { onAll() }
         }
         fun bind(records: List<WatchHistory>) { cards.submitList(records) }
@@ -57,8 +62,13 @@ class ContinueWatchingAdapter(
             override fun areItemsTheSame(oldItem: WatchHistory, newItem: WatchHistory) = oldItem.mediaKey == newItem.mediaKey
             override fun areContentsTheSame(oldItem: WatchHistory, newItem: WatchHistory) = oldItem == newItem
         }) {
+        private val entrance = StaggeredEntranceAnimator()
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int) = Card(
-            ItemContinueCardBinding.inflate(LayoutInflater.from(parent.context), parent, false),
+            ItemContinueCardBinding.inflate(LayoutInflater.from(parent.context), parent, false).apply {
+                root.clipToRoundedOutline()
+                root.attachPressFeedback(PressFeedbackTier.CARD)
+                clearButton.attachPressFeedback(PressFeedbackTier.ICON)
+            },
         )
         override fun onBindViewHolder(holder: Card, position: Int) {
             val record = getItem(position)
@@ -74,6 +84,7 @@ class ContinueWatchingAdapter(
                     clearButton.tooltipText = root.context.getString(R.string.continue_clear_record)
                 }
                 clearButton.setOnClickListener { onHide(record) }
+                entrance.animateIfNeeded(root, position)
             }
         }
 

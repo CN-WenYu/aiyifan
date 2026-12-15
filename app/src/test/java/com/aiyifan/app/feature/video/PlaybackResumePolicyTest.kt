@@ -44,6 +44,32 @@ class PlaybackResumePolicyTest {
         assertNull(PlaybackResumePolicy.target(detail.copy(episodes = emptyList()), history()))
     }
 
+    @Test fun `explicit episode number picks target episode and ignores other episode history`() {
+        val episodes = (1..12).map { Episode("ep-$it", "%02d".format(it), it, null) }
+        val series = detail.copy(episodes = episodes)
+        assertEquals(
+            PlaybackResumeTarget(episodes[4], 0L),
+            PlaybackResumePolicy.explicitTarget(series, 5, history(key = "ep-2", position = 42_000L)),
+        )
+        assertEquals(
+            PlaybackResumeTarget(episodes[4], 30_000L),
+            PlaybackResumePolicy.explicitTarget(series, 5, history(key = "ep-5", position = 30_000L)),
+        )
+    }
+
+    @Test fun `explicit episode number resolves descending and second season lists`() {
+        val descending = (6 downTo 1).map { Episode("ep-$it", "第${it}集", it, null) }
+        assertEquals(
+            "ep-5",
+            PlaybackResumePolicy.episodeForNumber(detail.copy(episodes = descending), 5)?.episodeKey,
+        )
+        val secondSeason = (13..24).map { Episode("s2-$it", "$it · 标题", it, null) }
+        assertEquals(
+            "s2-17",
+            PlaybackResumePolicy.episodeForNumber(detail.copy(episodes = secondSeason), 5)?.episodeKey,
+        )
+    }
+
     @Test fun `brightness starts from window override and remains visible at minimum`() {
         assertEquals(70, PlayerGesturePolicy.brightnessPercent(0.7f, 128))
         assertEquals(50, PlayerGesturePolicy.brightnessPercent(-1f, 128))

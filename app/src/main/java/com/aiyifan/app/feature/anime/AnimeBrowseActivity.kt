@@ -30,6 +30,9 @@ import com.aiyifan.app.core.ui.setupEdgeToEdge
 import com.aiyifan.app.databinding.ActivityAnimeBrowseBinding
 import com.aiyifan.app.databinding.ItemAnimeBrowseRowBinding
 import com.aiyifan.app.feature.video.VideoPlayerActivity
+import com.aiyifan.app.core.ui.StaggeredEntranceAnimator
+import com.aiyifan.app.core.ui.PressFeedbackTier
+import com.aiyifan.app.core.ui.attachPressFeedback
 import com.aiyifan.app.core.ui.clipToRoundedOutline
 import com.google.android.material.tabs.TabLayout
 import kotlinx.coroutines.launch
@@ -235,12 +238,21 @@ private data class AnimeBrowseRow(val key: String, val subject: AnimeExploreSubj
 private class AnimeBrowseAdapter(
     private val onOpen: (String) -> Unit,
 ) : ListAdapter<AnimeBrowseRow, AnimeBrowseAdapter.Holder>(byKey(AnimeBrowseRow::key) { old, new -> old == new }) {
+    private val entrance = StaggeredEntranceAnimator()
     class Holder(val binding: ItemAnimeBrowseRowBinding) : RecyclerView.ViewHolder(binding.root)
+
+    override fun submitList(list: List<AnimeBrowseRow>?) {
+        val isNewFeed = currentList.isEmpty() ||
+            (!list.isNullOrEmpty() && currentList.firstOrNull()?.key != list.firstOrNull()?.key)
+        if (isNewFeed && !list.isNullOrEmpty()) entrance.reset()
+        super.submitList(list)
+    }
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): Holder {
         val binding = ItemAnimeBrowseRowBinding.inflate(LayoutInflater.from(parent.context), parent, false)
         // 圆角海报靠代码裁剪：XML 的 android:clipToOutline 在 minSdk 24 上不生效
         binding.animeBrowsePoster.clipToRoundedOutline()
+        binding.root.attachPressFeedback(PressFeedbackTier.CARD)
         return Holder(binding)
     }
 
@@ -252,7 +264,13 @@ private class AnimeBrowseAdapter(
             animeBrowseRowMeta.isVisible = row.metadata.isNotEmpty()
             animeBrowsePoster.loadAnimePoster(row.subject.coverUrl)
             root.setOnClickListener { onOpen(row.subject.mediaKey) }
+            entrance.animateIfNeeded(root, position)
         }
+    }
+
+    override fun onViewRecycled(holder: Holder) {
+        holder.binding.root.animate().cancel()
+        super.onViewRecycled(holder)
     }
 }
 

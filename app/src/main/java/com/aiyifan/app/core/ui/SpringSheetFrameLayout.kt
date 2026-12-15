@@ -54,7 +54,7 @@ internal class SpringSheetFrameLayout @JvmOverloads constructor(
     private var downX = 0f
     private var downY = 0f
     private var lastTouchRawY = 0f
-    private var downScreenTop = 0f
+    private var downLayoutScreenTop = 0f
     private var velocityTracker: VelocityTracker? = null
 
     private val spring: DampedSpringAnimator = DampedSpringAnimator { value ->
@@ -127,7 +127,7 @@ internal class SpringSheetFrameLayout @JvmOverloads constructor(
         pendingExpandForContent = false
         pendingRevealTarget = null
         recycleVelocityTracker()
-        val start = currentVisibleHeight.takeIf { it > 0f } ?: activeTargetAnchor.toFloat()
+        val start = if (currentVisibleHeight >= 0f) currentVisibleHeight else activeTargetAnchor.toFloat()
         if (!panelMotionEnabled() || !isLaidOut || start <= 0f) {
             spring.cancel()
             scrimView?.alpha = 0f
@@ -266,7 +266,7 @@ internal class SpringSheetFrameLayout @JvmOverloads constructor(
                 downX = ev.rawX
                 downY = ev.rawY
                 lastTouchRawY = ev.rawY
-                downScreenTop = ev.rawY - ev.y
+                downLayoutScreenTop = (ev.rawY - ev.y) - (surfaceView?.translationY ?: 0f)
                 touchScrollChild = findVerticalScrollingChildUnder(this, ev.rawX, ev.rawY, hitLocation)
                 if (spring.isRunning) spring.cancel()
             }
@@ -274,8 +274,10 @@ internal class SpringSheetFrameLayout @JvmOverloads constructor(
                 velocityTracker?.addRawMovement(ev)
             }
         }
-        // 调整锚点会在下一帧重新布局。让嵌套列表按手指在屏幕上的位移计算滚动距离。
-        val offset = if (isNestedPullDragging) ev.rawY - ev.y - downScreenTop else 0f
+        // 仅补偿异步 requestLayout 改变容器高度导致的顶边位移；
+        // surfaceView.translationY 的同步位移已由 NestedScrollingChildHelper.offsetInWindow 抵消，不可重复叠加。
+        val currentLayoutScreenTop = (ev.rawY - ev.y) - (surfaceView?.translationY ?: 0f)
+        val offset = if (isNestedPullDragging) currentLayoutScreenTop - downLayoutScreenTop else 0f
         ev.offsetLocation(0f, offset)
         val handled = try {
             super.dispatchTouchEvent(ev)
@@ -414,7 +416,7 @@ internal class SpringSheetFrameLayout @JvmOverloads constructor(
         if (type == ViewCompat.TYPE_TOUCH) {
             val wasPulling = isNestedPullDragging
             isNestedPullDragging = false
-            if (!isDirectDragging && (wasPulling || !settlesAtRestingAnchor())) {
+            if (!isClosing && !isDirectDragging && (wasPulling || !settlesAtRestingAnchor())) {
                 nestedSessionSettled = true
                 settleOnRelease()
             }

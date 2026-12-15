@@ -97,13 +97,10 @@
 
         <com.google.android.material.progressindicator.LinearProgressIndicator
             android:id="@+id/summaryQueryProgress"
+            style="@style/Widget.Aiyifan.LinearProgress.Thin"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:importantForAccessibility="no"
-            app:indicatorColor="@color/accent"
-            app:trackColor="@color/outline"
-            app:trackCornerRadius="2dp"
-            app:trackThickness="3dp" />
+            android:importantForAccessibility="no" />
 
         <LinearLayout
             android:id="@+id/summaryCheckedRow"

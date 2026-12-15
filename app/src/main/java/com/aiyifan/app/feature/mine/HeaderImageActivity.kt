@@ -20,6 +20,8 @@ import androidx.recyclerview.widget.RecyclerView
 import androidx.viewpager2.widget.ViewPager2
 import com.aiyifan.app.R
 import com.aiyifan.app.core.ui.applySystemBarsPadding
+import com.aiyifan.app.core.ui.PressFeedbackTier
+import com.aiyifan.app.core.ui.attachPressFeedback
 import com.aiyifan.app.databinding.ActivityHeaderImageBinding
 import com.bumptech.glide.Glide
 import com.bumptech.glide.Priority
@@ -41,7 +43,7 @@ internal class HeaderImageActivity : AppCompatActivity() {
     private var preloadName: String? = null
     private var preloadTarget: Target<File>? = null
     private val pageStates = mutableMapOf<ImagePage, PageState>()
-    private var maskEnabled = true
+    private var chromeVisible = true
     private var pendingPermissionImage: String? = null
     private val saveModel by lazy { ViewModelProvider(this)[HeaderImageSaveViewModel::class.java] }
 
@@ -83,14 +85,19 @@ internal class HeaderImageActivity : AppCompatActivity() {
         requests = Glide.with(this)
         cacheOnly = intent.getBooleanExtra(EXTRA_CACHE_ONLY, false)
         configureSystemBars()
-        maskEnabled = savedInstanceState?.getBoolean(STATE_MASK, true) ?: true
+        chromeVisible = savedInstanceState?.getBoolean(STATE_CHROME, true) ?: true
         pendingPermissionImage = savedInstanceState?.getString(STATE_PERMISSION_IMAGE)
         binding = ActivityHeaderImageBinding.inflate(layoutInflater)
         setContentView(binding.root)
         binding.headerImageControls.applySystemBarsPadding(left = true, top = true, right = true)
+        binding.headerImageClose.attachPressFeedback(PressFeedbackTier.ICON)
+        binding.headerImageDownload.attachPressFeedback(PressFeedbackTier.ICON)
+        binding.headerImagePrev.attachPressFeedback(PressFeedbackTier.ICON)
+        binding.headerImageNext.attachPressFeedback(PressFeedbackTier.ICON)
         binding.headerImageClose.setOnClickListener { finish() }
         binding.headerImageDownload.setOnClickListener { saveSelectedImage() }
-        updateMask()
+        binding.headerImagePrev.setOnClickListener { stepImage(-1) }
+        binding.headerImageNext.setOnClickListener { stepImage(1) }
 
         selectedPosition = (savedInstanceState?.getInt(STATE_POSITION)
             ?: intent.getIntExtra(EXTRA_POSITION, 0)).coerceIn(images.indices)
@@ -101,8 +108,8 @@ internal class HeaderImageActivity : AppCompatActivity() {
                 images, requests, cacheOnly,
                 isSelected = { it == images.getOrNull(currentItem) },
                 onImageTap = {
-                    maskEnabled = !maskEnabled
-                    updateMask()
+                    chromeVisible = !chromeVisible
+                    updateChrome(animate = true)
                 },
                 onState = { page, state ->
                     if (state == null) pageStates.remove(page) else pageStates[page] = state
@@ -116,6 +123,7 @@ internal class HeaderImageActivity : AppCompatActivity() {
             setCurrentItem(selectedPosition, false)
         }
         updateControls()
+        updateChrome(animate = false)
         saveModel.state.observe(this) { state ->
             updateControls()
             val message = when (state) {
@@ -193,8 +201,54 @@ internal class HeaderImageActivity : AppCompatActivity() {
         }
     }
 
-    private fun updateMask() {
-        binding.headerImageMask.visibility = if (maskEnabled) View.VISIBLE else View.GONE
+    private fun stepImage(delta: Int) {
+        if (!::binding.isInitialized) return
+        val next = (binding.headerImagePager.currentItem + delta).coerceIn(images.indices)
+        if (next != binding.headerImagePager.currentItem) {
+            binding.headerImagePager.setCurrentItem(next, true)
+        }
+    }
+
+    private fun updateChrome(animate: Boolean) {
+        if (!::binding.isInitialized) return
+        val controls = binding.headerImageControls
+        val targetOffset = if (chromeVisible) 0f else -8f * resources.displayMetrics.density
+        controls.animate().cancel()
+        if (!animate) {
+            controls.visibility = if (chromeVisible) View.VISIBLE else View.GONE
+            controls.alpha = if (chromeVisible) 1f else 0f
+            controls.translationY = targetOffset
+        } else if (chromeVisible) {
+            controls.visibility = View.VISIBLE
+            controls.animate().alpha(1f).translationY(0f).setDuration(200L).start()
+        } else {
+            controls.animate().alpha(0f).translationY(targetOffset).setDuration(200L)
+                .withEndAction { if (!chromeVisible) controls.visibility = View.GONE }
+                .start()
+        }
+        updateNavButtons(animate)
+    }
+
+    private fun updateNavButtons(animate: Boolean) {
+        if (!::binding.isInitialized) return
+        val current = binding.headerImagePager.currentItem
+        applyNavVisibility(binding.headerImagePrev, chromeVisible && current > 0, animate)
+        applyNavVisibility(binding.headerImageNext, chromeVisible && current < images.lastIndex, animate)
+    }
+
+    private fun applyNavVisibility(button: View, show: Boolean, animate: Boolean) {
+        button.animate().cancel()
+        if (!animate) {
+            button.visibility = if (show) View.VISIBLE else View.GONE
+            button.alpha = if (show) 1f else 0f
+        } else if (show) {
+            button.visibility = View.VISIBLE
+            button.animate().alpha(1f).setDuration(200L).start()
+        } else {
+            button.animate().alpha(0f).setDuration(200L)
+                .withEndAction { button.visibility = View.GONE }
+                .start()
+        }
     }
 
     private fun selectedImageForSave(): String? {
@@ -223,6 +277,7 @@ internal class HeaderImageActivity : AppCompatActivity() {
             if (pager.scrollState == ViewPager2.SCROLL_STATE_IDLE && pageStates[selected] == PageState.FAILED) {
                 View.VISIBLE
             } else View.GONE
+        updateNavButtons(animate = false)
     }
 
     private fun saveSelectedImage() {
@@ -242,7 +297,7 @@ internal class HeaderImageActivity : AppCompatActivity() {
         if (::binding.isInitialized) {
             outState.putInt(STATE_POSITION, binding.headerImagePager.currentItem)
             outState.putInt(STATE_DIRECTION, browseDirection)
-            outState.putBoolean(STATE_MASK, maskEnabled)
+            outState.putBoolean(STATE_CHROME, chromeVisible)
             outState.putString(STATE_PERMISSION_IMAGE, pendingPermissionImage)
         }
         super.onSaveInstanceState(outState)
@@ -337,7 +392,7 @@ internal class HeaderImageActivity : AppCompatActivity() {
         private const val EXTRA_CACHE_ONLY = "header_cache_only"
         private const val STATE_POSITION = "header_position"
         private const val STATE_DIRECTION = "header_browse_direction"
-        private const val STATE_MASK = "header_mask"
+        private const val STATE_CHROME = "header_chrome"
         private const val STATE_PERMISSION_IMAGE = "header_permission_image"
 
         fun intent(context: Context, names: List<String>, initialPosition: Int, cacheOnly: Boolean = false): Intent =

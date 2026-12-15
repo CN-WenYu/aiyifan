@@ -18,7 +18,11 @@ import com.aiyifan.app.core.model.WatchHistory
 import com.aiyifan.app.databinding.ItemAnimeExploreHeaderBinding
 import com.aiyifan.app.databinding.ViewContentStatusBinding
 import com.aiyifan.app.databinding.ItemHomeVideoBinding
+import com.aiyifan.app.core.ui.PressFeedbackTier
+import com.aiyifan.app.core.ui.StaggeredEntranceAnimator
+import com.aiyifan.app.core.ui.attachPressFeedback
 import com.aiyifan.app.core.ui.bindPosterCaption
+import com.aiyifan.app.databinding.ItemAnimeTrendCardBinding
 import com.aiyifan.app.databinding.ItemContinueCardBinding
 import com.aiyifan.app.feature.history.WatchProgressPresentation
 import com.aiyifan.app.core.ui.clipToRoundedOutline
@@ -30,12 +34,19 @@ internal class AnimePosterAdapter(
     private val horizontal: Boolean = false,
     private val onOpen: (String) -> Unit,
 ) : ListAdapter<AnimeExploreSubject, AnimePosterAdapter.Holder>(byKey(AnimeExploreSubject::mediaKey) { old, new -> old == new }) {
+    private val entrance = StaggeredEntranceAnimator()
     class Holder(val binding: ItemHomeVideoBinding) : RecyclerView.ViewHolder(binding.root)
+
+    override fun submitList(list: List<AnimeExploreSubject>?) {
+        if (currentList.isEmpty() && !list.isNullOrEmpty()) entrance.reset()
+        super.submitList(list)
+    }
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): Holder {
         val binding = ItemHomeVideoBinding.inflate(LayoutInflater.from(parent.context), parent, false)
         // 圆角海报靠代码裁剪：XML 的 android:clipToOutline 在 minSdk 24 上不生效
         binding.cardPoster.clipToRoundedOutline()
+        binding.root.attachPressFeedback(PressFeedbackTier.CARD)
         if (horizontal) binding.root.layoutParams.width =
             parent.resources.getDimensionPixelSize(R.dimen.anime_trending_poster_width)
         return Holder(binding)
@@ -44,14 +55,63 @@ internal class AnimePosterAdapter(
     override fun onBindViewHolder(holder: Holder, position: Int) {
         val subject = getItem(position)
         with(holder.binding) {
-            bindPosterCaption(subject.title, subject.releaseDate, subject.genre, subject.score, subject.metadata)
+            val year = extractAnimeYear(subject.releaseDate, subject.metadata)
+            val captionType = subject.genre?.takeIf(String::isNotBlank)
+                ?: root.context.getString(R.string.anime_card_type_label)
+            val statusBadge = subject.rank?.let { "TOP $it" }
+                ?: subject.episodeCount?.takeIf { it > 0 }?.let { "共 ${it} 集" }
+            bindPosterCaption(subject.title, year, captionType, subject.score, statusBadge)
             cardPoster.loadAnimePoster(subject.coverUrl, images)
             root.setOnClickListener { onOpen(subject.mediaKey) }
+            entrance.animateIfNeeded(root, position)
         }
     }
 
     override fun onViewRecycled(holder: Holder) {
+        holder.binding.root.animate().cancel()
         images.clear(holder.binding.cardPoster)
+        super.onViewRecycled(holder)
+    }
+}
+
+private class AnimeTrendAdapter(
+    private val images: RequestManager,
+    private val onOpen: (String) -> Unit,
+) : ListAdapter<AnimeExploreSubject, AnimeTrendAdapter.Holder>(byKey(AnimeExploreSubject::mediaKey) { old, new -> old == new }) {
+    private val entrance = StaggeredEntranceAnimator()
+    class Holder(val binding: ItemAnimeTrendCardBinding) : RecyclerView.ViewHolder(binding.root)
+
+    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): Holder {
+        val binding = ItemAnimeTrendCardBinding.inflate(LayoutInflater.from(parent.context), parent, false)
+        binding.root.clipToRoundedOutline()
+        binding.root.attachPressFeedback(PressFeedbackTier.CARD)
+        return Holder(binding)
+    }
+
+    override fun onBindViewHolder(holder: Holder, position: Int) {
+        val subject = getItem(position)
+        with(holder.binding) {
+            trendPoster.loadAnimePoster(subject.coverUrl, images)
+            trendTitle.text = subject.title
+            val year = extractAnimeYear(subject.releaseDate, subject.metadata)
+            val type = subject.genre?.takeIf(String::isNotBlank)
+                ?: root.context.getString(R.string.anime_card_type_label)
+            val meta = listOfNotNull(year, type)
+                .filter(String::isNotBlank)
+                .joinToString(" · ")
+            trendMeta.text = meta
+            trendMeta.isVisible = meta.isNotBlank()
+            val badge = subject.score?.takeIf { it.isNotBlank() }?.let { "★ $it" }
+                ?: "TOP ${position + 1}"
+            trendBadge.text = badge
+            root.setOnClickListener { onOpen(subject.mediaKey) }
+            entrance.animateIfNeeded(root, position)
+        }
+    }
+
+    override fun onViewRecycled(holder: Holder) {
+        holder.binding.root.animate().cancel()
+        images.clear(holder.binding.trendPoster)
         super.onViewRecycled(holder)
     }
 }
@@ -63,7 +123,7 @@ internal class AnimeExploreHeaderAdapter(
     private val onRanking: () -> Unit,
     private val onRetry: () -> Unit,
 ) : RecyclerView.Adapter<AnimeExploreHeaderAdapter.Holder>() {
-    private val trending = AnimePosterAdapter(images, horizontal = true, onOpen = onOpen)
+    private val trending = AnimeTrendAdapter(images, onOpen = onOpen)
     private val history = AnimeHistoryAdapter(images, onOpen)
     private var trendingState = AnimePageState<AnimeExploreSubject>()
     private var hasHistory = false
@@ -97,6 +157,8 @@ internal class AnimeExploreHeaderAdapter(
             tile.layoutParams.width = posterWidth
             binding.animeTrendingSkeleton.addView(tile)
         }
+        binding.animeSchedule.attachPressFeedback(PressFeedbackTier.CARD)
+        binding.animeRanking.attachPressFeedback(PressFeedbackTier.CARD)
         binding.animeSchedule.setOnClickListener { onSchedule() }
         binding.animeRanking.setOnClickListener { onRanking() }
         return Holder(binding)
@@ -125,11 +187,19 @@ private class AnimeHistoryAdapter(
     private val images: RequestManager,
     private val onOpen: (String) -> Unit,
 ) : ListAdapter<WatchHistory, AnimeHistoryAdapter.Holder>(byKey(WatchHistory::mediaKey) { old, new -> old == new }) {
+    private val entrance = StaggeredEntranceAnimator()
     class Holder(val binding: ItemContinueCardBinding) : RecyclerView.ViewHolder(binding.root)
 
+    override fun submitList(list: List<WatchHistory>?) {
+        if (currentList.isEmpty() && !list.isNullOrEmpty()) entrance.reset()
+        super.submitList(list)
+    }
+
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): Holder {
-        // posterFrame 是 AspectRatioFrameLayout，它已在自身 init 里开启轮廓裁剪
+        // 外层卡片负责四角圆角裁剪，内部 posterFrame 仅裁顶部圆角、底部直角
         val binding = ItemContinueCardBinding.inflate(LayoutInflater.from(parent.context), parent, false)
+        binding.root.clipToRoundedOutline()
+        binding.root.attachPressFeedback(PressFeedbackTier.CARD)
         return Holder(binding)
     }
 
@@ -147,10 +217,12 @@ private class AnimeHistoryAdapter(
             progress.progress = WatchProgressPresentation.percent(record.progressMs, record.durationMs)
             poster.loadAnimePoster(record.coverUrl, images)
             root.setOnClickListener { onOpen(record.mediaKey) }
+            entrance.animateIfNeeded(root, position)
         }
     }
 
     override fun onViewRecycled(holder: Holder) {
+        holder.binding.root.animate().cancel()
         images.clear(holder.binding.poster)
         super.onViewRecycled(holder)
     }
@@ -244,4 +316,11 @@ internal fun RecyclerView.appendOnScroll(itemCount: () -> Int, hasMore: () -> Bo
             recycler.post { if (recycler.isAttachedToWindow && hasMore()) load() }
         }
     })
+}
+
+private val ANIME_YEAR_REGEX = Regex("""(19|20)\d{2}""")
+
+private fun extractAnimeYear(releaseDate: String?, metadata: String?): String? {
+    val raw = releaseDate?.takeIf(String::isNotBlank) ?: metadata?.takeIf(String::isNotBlank) ?: return null
+    return ANIME_YEAR_REGEX.find(raw)?.value
 }

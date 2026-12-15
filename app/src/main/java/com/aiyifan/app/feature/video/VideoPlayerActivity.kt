@@ -26,6 +26,9 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewConfiguration
 import android.media.AudioManager
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ImageButton
@@ -49,15 +52,24 @@ import androidx.media3.common.util.Util
 import androidx.media3.ui.PlayerControlView
 import androidx.media3.ui.R as MediaR
 import androidx.media3.ui.PlayerView
+import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.aiyifan.app.R
 import com.aiyifan.app.core.data.AppGraph
+import com.aiyifan.app.core.ui.PressFeedbackTier
+import com.aiyifan.app.core.ui.VideoPosterAdapter
+import com.aiyifan.app.core.ui.appAlertDialog
+import com.aiyifan.app.core.ui.attachPressFeedback
+import com.aiyifan.app.core.ui.clipToRoundedOutline
 import com.aiyifan.app.core.data.anime.AnimeConfigMissing
 import com.aiyifan.app.core.data.anime.AnimeLineKey
 import com.aiyifan.app.core.data.anime.AnimePlaybackLine
 import com.aiyifan.app.core.data.anime.isAnimeKey
+import com.aiyifan.app.feature.download.DownloadCollectionActivity
 import com.aiyifan.app.feature.download.DownloadSelectionDialog
+import com.aiyifan.app.feature.download.DownloadsActivity
+import com.bumptech.glide.Glide
 import com.aiyifan.app.core.model.Episode
 import com.aiyifan.app.core.model.VideoDetail
 import com.aiyifan.app.core.ui.EpisodeAdapter
@@ -89,6 +101,13 @@ class VideoPlayerActivity : AppCompatActivity() {
     private var selectedEpisode: Episode? = null
     private var playingEpisode: Episode? = null
     private lateinit var episodeAdapter: EpisodeAdapter
+    private lateinit var relatedVideosAdapter: VideoPosterAdapter
+    private var relatedJob: Job? = null
+    private var onlineUpgradeJob: Job? = null
+    private var relatedLoadedForMediaKey: String? = null
+    private var detailFromLocalFallback = false
+    private var isNetworkLost = false
+    private var networkCallback: ConnectivityManager.NetworkCallback? = null
     private var isFullScreen = false
     private var isInAppMiniPlayerVisible = false
     private var restoreMiniPlayerOnStart = false
@@ -103,6 +122,7 @@ class VideoPlayerActivity : AppCompatActivity() {
     private enum class DetailState { Loading, Content, Failed, MissingAnimeConfig }
     private var detailState = DetailState.Loading
     private var preferredAnimeSite: String? = null
+    private var pendingEpisodeNumber: Int? = null
     private lateinit var animeOverlayController: AnimePlaybackOverlayController
     private var sourceSheet: AnimePlaybackSourceSheet? = null
     private var sourceSheetEpisodeKey: String? = null
@@ -119,6 +139,8 @@ class VideoPlayerActivity : AppCompatActivity() {
     private var sleepTimerDialog: Dialog? = null
     private var seriesSkipSheet: Dialog? = null
     private var episodePicker: Dialog? = null
+    private var introSheet: Dialog? = null
+    private var offlineBlockedDialog: Dialog? = null
     private var activeSidePanel: PlayerSidePanel? = null
     private var restorePlayerController = false
     private lateinit var playerGestureListener: PlayerGestureTouchListener
@@ -156,6 +178,11 @@ class VideoPlayerActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         autoPlayAnimeRequested = savedInstanceState?.getBoolean(EXTRA_AUTO_PLAY_ANIME) ?: intent.requestsAnimeAutoPlay()
         preferredAnimeSite = intent.getStringExtra(EXTRA_ANIME_SOURCE)
+        pendingEpisodeNumber = if (savedInstanceState != null) {
+            savedInstanceState.getInt(EXTRA_EPISODE_NUMBER, 0).takeIf { it > 0 }
+        } else {
+            intent.getIntExtra(EXTRA_EPISODE_NUMBER, 0).takeIf { it > 0 }
+        }
         setupEdgeToEdge()
         binding = ActivityVideoPlayerBinding.inflate(layoutInflater)
         setContentView(binding.root)
@@ -168,6 +195,10 @@ class VideoPlayerActivity : AppCompatActivity() {
             bottom = true,
             shouldApply = { restorePipLayout == null && FullScreenInsetsPolicy.shouldApplyPageInsets(isFullScreen) },
         )
+        ViewCompat.setOnApplyWindowInsetsListener(binding.playerContainer) { _, insets ->
+            applyFullscreenHudInsets(insets)
+            insets
+        }
         binding.playerView.setControllerAnimationEnabled(false)
         binding.playerView.controllerAutoShow = false
         pictureMode = PlayerPictureMode.entries.firstOrNull {
@@ -193,7 +224,7 @@ class VideoPlayerActivity : AppCompatActivity() {
         )
 
         binding.backButton.setOnClickListener { handleBack() }
-        for (id in listOf(R.id.fullScreenButton, R.id.playerCompactFullscreen)) {
+        for (id in listOf(R.id.fullScreenButton, R.id.portraitFullScreenButton, R.id.playerCompactFullscreen)) {
             binding.playerView.findViewById<View>(id).setOnClickListener { setFullScreen(!isFullScreen) }
         }
         binding.fullScreenBackButton.setOnClickListener { setFullScreen(false) }
@@ -251,22 +282,79 @@ class VideoPlayerActivity : AppCompatActivity() {
                 }
             },
             portraitTimer = { showSleepTimer() },
+            sleepTimerSummary = { SleepTimerDialog.statusSummary(this, playbackController.sleepTimerState) },
             sidePanel = { newSidePanel() },
             present = ::presentPlayerDialog,
             extraOption = {
                 if ((detail?.episodes?.size ?: 0) > 1) R.string.series_skip_title to ::showSeriesSkipSheet else null
             },
+            skipSummary = {
+                detail?.mediaKey?.let { key ->
+                    val times = autoSkipPreferenceStore.getSeriesTimes(key)
+                    getString(
+                        R.string.player_manual_skip_desc,
+                        SeriesSkipLabels.duration(times.introSeconds),
+                        SeriesSkipLabels.duration(times.outroSeconds),
+                    )
+                }
+            },
             pictureMode = { pictureMode },
             onPictureModeChanged = ::applyPictureMode,
         )
+        isNetworkLost = !PlayerOfflineRelatedHelper.isNetworkConnected(this)
+        registerNetworkMonitor()
+        listOf<View?>(
+            binding.backButton,
+            binding.fullScreenBackButton,
+            binding.fullScreenLockButton,
+            binding.fullScreenUnlockButton,
+            binding.portraitPlayerMenuButton,
+            binding.fullScreenMenuButton,
+            binding.floatingWindowButton,
+            binding.fullScreenFloatingWindowButton,
+            binding.listenVideoButton,
+            binding.fullScreenListenVideoButton,
+            binding.inAppMiniPlayPauseButton,
+            binding.inAppMiniCloseButton,
+            binding.inAppMiniRewindButton,
+            binding.inAppMiniForwardButton,
+            binding.inAppMiniSleepTimerButton,
+            binding.playerView.findViewById<View?>(R.id.portraitPlayPauseButton),
+            binding.playerView.findViewById<View?>(R.id.portraitFullScreenButton),
+            binding.playerView.findViewById<View?>(R.id.playerCompactPlayPause),
+            binding.playerView.findViewById<View?>(R.id.playerNextEpisodeButton),
+        ).forEach { it?.attachPressFeedback(PressFeedbackTier.ICON) }
+        listOf<View?>(
+            binding.favoriteButton,
+            binding.detailListenButton,
+            binding.shareButton,
+            binding.downloadButton,
+            binding.offlineListenButton,
+            binding.offlineCollectionButton,
+            binding.networkRetryButton,
+            binding.detailRecoveryButton,
+            binding.playerView.findViewById<View?>(R.id.playerSpeedButton),
+            binding.playerView.findViewById<View?>(R.id.playerEpisodePickerButton),
+            binding.playerView.findViewById<View?>(R.id.playerSleepTimerButton),
+        ).forEach { it?.attachPressFeedback(PressFeedbackTier.BUTTON) }
+        binding.episodeAllButton.attachPressFeedback(PressFeedbackTier.LINK)
+        binding.detailIntroButton.attachPressFeedback(PressFeedbackTier.LINK)
+        binding.detailIntroButton.setOnClickListener {
+            detail?.let { current ->
+                introSheet?.dismiss()
+                introSheet = VideoIntroSheet.show(this, current, ::presentPlayerDialog)
+            }
+        }
         binding.portraitPlayerMenuButton.setOnClickListener { settingsSheet.showSettings() }
         binding.fullScreenMenuButton.setOnClickListener { settingsSheet.showSettings() }
         binding.playerView.findViewById<View>(R.id.playerSpeedButton).setOnClickListener { settingsSheet.showSpeed() }
         binding.playerView.findViewById<View>(R.id.playerEpisodePickerButton).setOnClickListener { showEpisodePicker() }
         updateEpisodeButtons()
         updateCompactPlayPause()
-        binding.playerView.findViewById<View>(R.id.playerCompactPlayPause).setOnClickListener {
-            binding.playerView.findViewById<View>(MediaR.id.exo_play_pause).performClick()
+        for (id in listOf(R.id.portraitPlayPauseButton, R.id.playerCompactPlayPause)) {
+            binding.playerView.findViewById<View>(id).setOnClickListener {
+                binding.playerView.findViewById<View>(MediaR.id.exo_play_pause).performClick()
+            }
         }
         binding.playerView.findViewById<ImageButton>(R.id.playerNextEpisodeButton).setOnClickListener { switchEpisode(1) }
         binding.playerView.findViewById<View>(R.id.playerSleepTimerButton).setOnClickListener { showSleepTimer() }
@@ -296,7 +384,21 @@ class VideoPlayerActivity : AppCompatActivity() {
             }
         }
         binding.floatingWindowButton.setOnClickListener { showFloatingPresentation() }
+        binding.fullScreenFloatingWindowButton.setOnClickListener { showFloatingPresentation() }
+        TooltipCompat.setTooltipText(binding.floatingWindowButton, getString(R.string.hardcoded_text_022))
+        TooltipCompat.setTooltipText(binding.fullScreenFloatingWindowButton, getString(R.string.hardcoded_text_022))
         binding.listenVideoButton.setOnClickListener { openListeningPage() }
+        binding.detailListenButton.setOnClickListener { openListeningPage() }
+        binding.offlineListenButton.setOnClickListener { openListeningPage() }
+        binding.offlineCollectionButton.setOnClickListener {
+            val currentDetail = detail
+            if (currentDetail != null) {
+                startActivity(DownloadCollectionActivity.intent(this, currentDetail))
+            } else {
+                startActivity(Intent(this, DownloadsActivity::class.java))
+            }
+        }
+        binding.networkRetryButton.setOnClickListener { retryNetworkConnection() }
         binding.fullScreenListenVideoButton.setOnClickListener { openListeningPage() }
         TooltipCompat.setTooltipText(binding.listenVideoButton, getString(R.string.listen_video))
         TooltipCompat.setTooltipText(binding.fullScreenListenVideoButton, getString(R.string.listen_video))
@@ -352,14 +454,16 @@ class VideoPlayerActivity : AppCompatActivity() {
         restoreListeningPlayback()
         val needsLoad = playbackController.requestedMediaKey != mediaKey ||
             playbackController.requestedOfflineDownloadId != offlineDownloadId ||
-            detailState == DetailState.Loading && playbackController.activeSession == null && !playbackController.isLoading
+            pendingEpisodeNumber != null ||
+            (detailState == DetailState.Loading || (detailState == DetailState.Content && playbackController.animePlaybackFailure == null)) &&
+            playbackController.activeSession == null && !playbackController.isLoading
         playbackController.openVideo(mediaKey, offlineDownloadId)
         playbackSelectionToken = playbackController.selectionToken
         window.attributes = window.attributes.apply { screenBrightness = playerBrightness }
         registerPositionListener()
         removeStateListener = playbackController.addStateListener {
             if (playbackSelectionToken != playbackController.selectionToken) return@addStateListener
-            if (playbackController.wasOfflineDownloadRemoved && offlineDownloadId != null) {
+            if (playbackController.wasOfflineDownloadRemoved && (offlineDownloadId != null || playbackController.isOffline)) {
                 Toast.makeText(this, R.string.offline_playback_removed, Toast.LENGTH_SHORT).show()
                 finish()
                 return@addStateListener
@@ -421,7 +525,9 @@ class VideoPlayerActivity : AppCompatActivity() {
         if (playbackController.requestedMediaKey != intent.getStringExtra(EXTRA_MEDIA_KEY) ||
             selection != playbackController.selectionToken
         ) return false
-        playbackController.activeSession?.offlineDownloadId?.let { intent.putExtra(EXTRA_DOWNLOAD_ID, it) }
+        if (playbackController.isOffline) {
+            playbackController.activeSession?.offlineDownloadId?.let { intent.putExtra(EXTRA_DOWNLOAD_ID, it) }
+        }
         playbackController.endListening(returnedId)
         return true
     }
@@ -434,24 +540,48 @@ class VideoPlayerActivity : AppCompatActivity() {
         resetFullscreenLock()
         setIntent(intent)
         preferredAnimeSite = intent.getStringExtra(EXTRA_ANIME_SOURCE)
+        pendingEpisodeNumber = intent.getIntExtra(EXTRA_EPISODE_NUMBER, 0).takeIf { it > 0 }
         sourceSheet?.dismiss()
+        introSheet?.dismiss()
+        introSheet = null
+        offlineBlockedDialog?.dismiss()
+        offlineBlockedDialog = null
         autoPlayAnimeRequested = intent.requestsAnimeAutoPlay()
         detailJob?.cancel()
+        onlineUpgradeJob?.cancel()
+        relatedJob?.cancel()
         playbackJob?.cancel()
         automaticAdvanceJob?.cancel()
+        prefetchJob?.cancel()
         detail = null
+        detailFromLocalFallback = false
+        relatedLoadedForMediaKey = null
+        if (::relatedVideosAdapter.isInitialized) relatedVideosAdapter.submitList(emptyList())
         playingEpisode = null
         selectedEpisode = null
         offlineErrorShown = false
-        playbackController.openVideo(intent.getStringExtra(EXTRA_MEDIA_KEY).orEmpty(), offlineDownloadId)
+        if (playbackController.isReleased) playbackController = AppGraph.videoPlaybackController
+        val nextMediaKey = intent.getStringExtra(EXTRA_MEDIA_KEY).orEmpty()
+        if (::binding.isInitialized && playbackController.activeSession?.detail?.mediaKey != nextMediaKey) {
+            playbackController.detach()
+            binding.playerView.player = null
+            binding.inAppMiniPlayerView.player = null
+        }
+        playbackController.openVideo(nextMediaKey, offlineDownloadId)
         playbackSelectionToken = playbackController.selectionToken
-        loadRequestedDetail(intent.getStringExtra(EXTRA_MEDIA_KEY).orEmpty())
+        if (::binding.isInitialized) {
+            renderAnimePlaybackRetry()
+            updateEpisodeButtons()
+            updateListenVideoButtons()
+        }
+        loadRequestedDetail(nextMediaKey)
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putBoolean(EXTRA_AUTO_PLAY_ANIME, autoPlayAnimeRequested)
         outState.putString(STATE_PICTURE_MODE, pictureMode.name)
+        pendingEpisodeNumber?.let { outState.putInt(EXTRA_EPISODE_NUMBER, it) }
     }
 
     private fun Intent.requestsAnimeAutoPlay(): Boolean =
@@ -472,9 +602,13 @@ class VideoPlayerActivity : AppCompatActivity() {
             if (playbackController.activeSession?.offlineDownloadId == downloadId) {
                 syncFromActivePlaybackSession()
                 attachPlayerToCurrentSurface()
+                if (!isNetworkLost && playbackController.isOffline) {
+                    upgradeToOnlineDetailIfAvailable(mediaKey)
+                }
                 return
             }
             detailJob?.cancel()
+            onlineUpgradeJob?.cancel()
             val token = playbackSelectionToken
             renderDetailState(DetailState.Loading)
             detailJob = lifecycleScope.launch {
@@ -493,7 +627,11 @@ class VideoPlayerActivity : AppCompatActivity() {
                     if (token != playbackController.selectionToken || offlineDownloadId != downloadId) return@launch
                     val result = playbackController.loadOfflineDownload(downloadId, history?.progressMs ?: 0L, history?.durationMs ?: 0L)
                     handleEpisodeResult(result)
-                    if (result is EpisodeSwitchResult.Failed) finish()
+                    if (result is EpisodeSwitchResult.Failed) {
+                        finish()
+                    } else if (!isNetworkLost) {
+                        upgradeToOnlineDetailIfAvailable(mediaKey)
+                    }
                 } catch (error: CancellationException) {
                     throw error
                 } catch (_: Exception) {
@@ -525,6 +663,20 @@ class VideoPlayerActivity : AppCompatActivity() {
             itemAnimator = null
             adapter = episodeAdapter
         }
+        relatedVideosAdapter = VideoPosterAdapter(Glide.with(this)) { video ->
+            startActivity(
+                intent(
+                    this,
+                    video.mediaKey,
+                    autoPlayAnime = video.mediaKey.startsWith("bangumi:"),
+                ),
+            )
+        }
+        binding.relatedVideosRecycler.apply {
+            layoutManager = GridLayoutManager(this@VideoPlayerActivity, 3)
+            itemAnimator = null
+            adapter = relatedVideosAdapter
+        }
         binding.episodeAllButton.setOnClickListener { showEpisodePicker() }
         binding.root.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
             applyDetailContentWidth()
@@ -541,6 +693,13 @@ class VideoPlayerActivity : AppCompatActivity() {
 
     private fun selectEpisode(detail: VideoDetail, episode: Episode) {
         if (!ownsPlaybackSelection() || this.detail?.mediaKey != detail.mediaKey) return
+        if (!playbackController.isOffline && isNetworkLost) {
+            val cachedKeys = completedEpisodeKeys(detail.mediaKey)
+            if (episode.episodeKey !in cachedKeys) {
+                showOfflineBlockedEpisodeDialog(detail, episode, cachedKeys)
+                return
+            }
+        }
         if (episode.episodeKey == playingEpisode?.episodeKey && !playbackController.hasPlaybackError &&
             playbackController.animePlaybackFailure == null && !playbackController.isPlaybackEnded
         ) {
@@ -560,7 +719,7 @@ class VideoPlayerActivity : AppCompatActivity() {
         val canResumeActiveSession = !playbackController.isPlaybackEnded &&
             !playbackController.hasPlaybackError && playbackController.animePlaybackFailure == null
         val active = playbackController.activeSession
-        if (active?.detail?.mediaKey == mediaKey &&
+        if (pendingEpisodeNumber == null && active?.detail?.mediaKey == mediaKey &&
             (!autoPlayAnimeRequested || canResumeActiveSession)
         ) {
             syncFromActivePlaybackSession()
@@ -577,17 +736,31 @@ class VideoPlayerActivity : AppCompatActivity() {
         renderDetailState(DetailState.Loading)
         renderAnimePlaybackRetry()
         detailJob = lifecycleScope.launch {
+            AppGraph.downloadRepository.awaitLoaded()
+            val localCompleted = AppGraph.downloadRepository.completed(mediaKey)
             val loadedDetail = try {
-                AppGraph.catalogRepository.getVideoDetail(mediaKey)
+                AppGraph.catalogRepository.getVideoDetail(mediaKey).also {
+                    detailFromLocalFallback = false
+                    isNetworkLost = !PlayerOfflineRelatedHelper.isNetworkConnected(this@VideoPlayerActivity)
+                }
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
                 ensureActive()
                 if (!ownsPlaybackSelection()) return@launch
-                Log.w(TAG, "Detail request failed: ${error.javaClass.simpleName}")
-                val state = if (error is AnimeConfigMissing) DetailState.MissingAnimeConfig else DetailState.Failed
-                renderDetailState(state)
-                return@launch
+                val fallback = localCompleted.firstOrNull()?.let { first ->
+                    AppGraph.downloadRepository.filmSnapshot(mediaKey) ?: first.metadata?.detail
+                }
+                if (fallback != null) {
+                    isNetworkLost = !PlayerOfflineRelatedHelper.isNetworkConnected(this@VideoPlayerActivity)
+                    detailFromLocalFallback = true
+                    fallback
+                } else {
+                    Log.w(TAG, "Detail request failed: ${error.javaClass.simpleName}")
+                    val state = if (error is AnimeConfigMissing) DetailState.MissingAnimeConfig else DetailState.Failed
+                    renderDetailState(state)
+                    return@launch
+                }
             }
             if (playbackTraceOn()) playbackTraceMark("detailLoaded")
             val history = try {
@@ -608,18 +781,51 @@ class VideoPlayerActivity : AppCompatActivity() {
             AppGraph.catalogRepository.markFavoriteEpisodesKnown(loadedDetail)
             val autoPlay = autoPlayAnimeRequested
             autoPlayAnimeRequested = false
-            val target = if (autoPlay || !mediaKey.isAnimeKey() || history != null) {
+            val requestedEpisodeNumber = pendingEpisodeNumber
+            pendingEpisodeNumber = null
+            intent.removeExtra(EXTRA_EPISODE_NUMBER)
+            val cachedKeys = localCompleted.mapNotNullTo(mutableSetOf()) { it.metadata?.episode?.episodeKey }
+            val fallbackCachedEpisode = loadedDetail.episodes.firstOrNull { it.episodeKey in cachedKeys }
+            val explicitEpisode = PlaybackResumePolicy.episodeForNumber(loadedDetail, requestedEpisodeNumber)
+            val explicitHistory = if (explicitEpisode != null) {
+                history?.takeIf { it.episodeKey == explicitEpisode.episodeKey }
+                    ?: try {
+                        AppGraph.catalogRepository.getEpisodeHistory(mediaKey, explicitEpisode.episodeKey)
+                    } catch (error: CancellationException) {
+                        throw error
+                    } catch (_: Exception) {
+                        null
+                    }
+            } else null
+            ensureActive()
+            if (!ownsPlaybackSelection()) return@launch
+            val explicitTarget = if (requestedEpisodeNumber != null && explicitEpisode != null) {
+                PlaybackResumePolicy.explicitTarget(loadedDetail, requestedEpisodeNumber, explicitHistory)
+            } else null
+            val target = explicitTarget ?: if (autoPlay || !mediaKey.isAnimeKey() || history != null) {
                 PlaybackResumePolicy.target(loadedDetail, history)
+            } else if (fallbackCachedEpisode != null) {
+                PlaybackResumeTarget(fallbackCachedEpisode, 0L)
             } else null
             if (target != null) {
+                val targetIsCached = target.episode.episodeKey in cachedKeys
+                val savedDuration = if (explicitTarget != null) {
+                    explicitHistory?.durationMs ?: 0L
+                } else {
+                    history?.takeIf { it.episodeKey == target.episode.episodeKey }?.durationMs ?: 0L
+                }
                 loadEpisodePlayback(
-                    loadedDetail, target.episode, resumePositionMs = target.positionMs, startPlaying = autoPlay,
-                    savedDurationMs = history?.durationMs ?: 0L,
+                    loadedDetail,
+                    target.episode,
+                    resumePositionMs = target.positionMs,
+                    replacePending = explicitTarget != null,
+                    startPlaying = explicitTarget != null || autoPlay || targetIsCached,
+                    savedDurationMs = savedDuration,
                 )
                 // 详情已渲染，用户接下来最可能点的就是这一集：提前把地址取好。
                 // 地址复用窗口只有 60 秒且强刷会绕过它，因此不会拿到过期直链；
                 // 预取与真正的点集会合并成同一个请求。
-                if (target.episode.mediaUrl.isNullOrBlank()) {
+                if (!targetIsCached && target.episode.mediaUrl.isNullOrBlank()) {
                     prefetchEpisodes(loadedDetail, listOf(target.episode))
                 }
             } else if (mediaKey.isAnimeKey() && binding.playerView.player == null) {
@@ -657,21 +863,12 @@ class VideoPlayerActivity : AppCompatActivity() {
     }
 
     private fun renderDetail(detail: VideoDetail) {
+        val kind = PlayerDetailPresentation.classify(detail)
         binding.title.text = detail.title
         binding.fullScreenVideoTitle.text = detail.title
-        // 概览行只写会变的信息：更新进度。类型、地区与集数交给标签行和资料表，避免三处重复。
-        binding.meta.text = detail.updateMsg
-            ?.takeIf(String::isNotBlank)
-            ?: getString(R.string.video_play_count, detail.playCount)
-        if (detail.mediaKey.isAnimeKey() && detail.episodes.isEmpty()) {
-            binding.meta.setText(R.string.anime_empty_episodes)
-        } else if (detail.mediaKey.isAnimeKey()) {
-            binding.meta.text = detail.publishTime.orEmpty()
-        }
-        renderDetailTags(detail)
-        renderDetailFacts(detail)
-        binding.credits.isVisible = false
-        binding.intro.setSynopsis(detail.introduce.orEmpty())
+        renderDetailSummary(detail, kind)
+        renderMovieLanguages(detail, kind)
+        binding.episodeSection.isVisible = kind != PlayerMediaKind.MOVIE
         renderFavorite(AppGraph.catalogRepository.isFavorite(detail.mediaKey))
         binding.favoriteButton.setOnClickListener {
             val isFavorite = AppGraph.catalogRepository.toggleFavorite(detail)
@@ -689,11 +886,13 @@ class VideoPlayerActivity : AppCompatActivity() {
             }, getString(R.string.video_share_chooser)))
         }
 
-        val anime = detail.mediaKey.isAnimeKey()
-
-        binding.downloadButton.isVisible = !playbackController.isOffline
-        binding.favoriteButton.isVisible = !playbackController.isOffline
+        val offline = playbackController.isOffline
+        binding.onlineActionRow.isVisible = !offline
+        binding.offlineActionRow.isVisible = offline
+        binding.downloadButton.isVisible = !offline
+        binding.favoriteButton.isVisible = !offline
         renderDetailState(DetailState.Content)
+        renderNetworkAndBottomSection(detail, kind)
         updateEpisodeButtons()
         renderEpisodeSelection()
     }
@@ -703,50 +902,265 @@ class VideoPlayerActivity : AppCompatActivity() {
         binding.favoriteButton.setIconResource(if (isFavorite) R.drawable.ic_favorite else R.drawable.ic_heart)
     }
 
-    /** 题材标签：类型 + cidMapper 解析出的题材，横向排布，超出宽度由父布局裁切。 */
-    private fun renderDetailTags(detail: VideoDetail) {
-        val container = binding.detailTags
-        container.removeAllViews()
-        val labels = buildList {
-            detail.typeName?.takeIf(String::isNotBlank)?.let(::add)
-            addAll(detail.genres.filterNot { it == detail.typeName })
+    @androidx.annotation.OptIn(UnstableApi::class)
+    private fun renderDetailSummary(detail: VideoDetail, kind: PlayerMediaKind) {
+        val pureOffline = playbackController.isOffline
+        val playingLocalCache = playbackController.activeSession?.takeIf { it.detail.mediaKey == detail.mediaKey }
+            ?.offlineDownloadId != null
+        binding.detailOfflineBadge.isVisible = pureOffline || playingLocalCache
+
+        if (pureOffline) {
+            binding.detailScore.isVisible = false
+            val completed = AppGraph.downloadRepository.completed(detail.mediaKey)
+            val totalBytes = completed.sumOf { task ->
+                task.download.bytesDownloaded.takeIf { it > 0L }
+                    ?: task.download.contentLength.takeIf { it > 0L }
+                    ?: 0L
+            }
+            val sizeText = getString(R.string.player_offline_local_size, PlayerOfflineRelatedHelper.formatByteSize(totalBytes))
+            val parts = buildList {
+                if (kind != PlayerMediaKind.MOVIE) {
+                    add(getString(R.string.player_offline_cached_count, completed.size.coerceAtLeast(1)))
+                }
+                if (totalBytes > 0L) add(sizeText)
+            }
+            binding.meta.text = parts.joinToString(" · ")
+            binding.meta.isVisible = binding.meta.text.isNotEmpty()
+        } else {
+            val score = PlayerDetailPresentation.formatScore(detail.score)
+            val playCount = PlayerDetailPresentation.formatPlayCount(detail.playCount)
+            val status = if (kind == PlayerMediaKind.ANIME && detail.episodes.isEmpty()) {
+                getString(R.string.anime_empty_episodes)
+            } else {
+                PlayerDetailPresentation.statusText(detail, kind)
+            }
+            binding.detailScore.isVisible = score != null
+            binding.detailScore.text = score?.let { "★ $it" }.orEmpty()
+            val trailingParts = listOfNotNull(playCount, status)
+            val metaText = trailingParts.joinToString(" · ")
+            binding.meta.text = if (score != null && metaText.isNotEmpty()) " · $metaText" else metaText
+            binding.meta.isVisible = binding.meta.text.isNotEmpty()
         }
-        labels.forEach { label ->
-            val chip = layoutInflater.inflate(R.layout.item_detail_tag, container, false) as android.widget.TextView
-            chip.text = label
-            container.addView(chip)
+        binding.detailIntroLabel.setText(
+            if (kind == PlayerMediaKind.ANIME) R.string.video_detail_anime_action else R.string.video_detail_intro_action,
+        )
+    }
+
+    private fun renderNetworkAndBottomSection(detail: VideoDetail, kind: PlayerMediaKind) {
+        val pureOffline = playbackController.isOffline
+        val lost = !pureOffline && isNetworkLost
+        binding.networkLostBanner.isVisible = lost
+        binding.animeSourceSummary.alpha = if (lost) 0.56f else 1f
+
+        if (pureOffline) {
+            binding.relatedOfflineEmptySection.isVisible = false
+            binding.relatedVideosSection.isVisible = false
+            renderOtherDownloadedVideos(detail.mediaKey)
+            return
         }
-        container.isVisible = labels.isNotEmpty()
+        binding.offlineOtherVideosSection.isVisible = false
+        if (lost) {
+            binding.relatedVideosSection.isVisible = false
+            binding.relatedOfflineEmptySection.isVisible = true
+            return
+        }
+        binding.relatedOfflineEmptySection.isVisible = false
+        loadRelatedVideosIfNeeded(detail, kind)
+    }
+
+    private fun renderOtherDownloadedVideos(currentMediaKey: String) {
+        val others = PlayerOfflineRelatedHelper.otherDownloadedVideos(AppGraph.downloadRepository, currentMediaKey)
+        binding.offlineOtherVideosList.removeAllViews()
+        binding.offlineOtherVideosSection.isVisible = others.isNotEmpty()
+        if (others.isEmpty()) return
+        val radiusPx = resources.getDimension(R.dimen.dp_8)
+        others.forEach { item ->
+            val row = layoutInflater.inflate(R.layout.item_offline_library_row, binding.offlineOtherVideosList, false)
+            val cover = row.findViewById<android.widget.ImageView>(R.id.offlineLibCover)
+            cover.clipToRoundedOutline(radiusPx)
+            val posterSource: Any? = item.posterFile ?: item.coverUrl.takeIf(String::isNotBlank)
+            Glide.with(this).load(posterSource)
+                .placeholder(R.drawable.bg_poster)
+                .error(R.drawable.bg_poster)
+                .centerCrop()
+                .into(cover)
+            row.findViewById<android.widget.TextView>(R.id.offlineLibTitle).text = item.title
+            val countText = getString(R.string.player_offline_cached_count, item.episodeCount)
+            val metaText = if (item.totalBytes > 0L) {
+                "$countText · ${PlayerOfflineRelatedHelper.formatByteSize(item.totalBytes)}"
+            } else {
+                countText
+            }
+            row.findViewById<android.widget.TextView>(R.id.offlineLibMeta).text = metaText
+            row.attachPressFeedback(PressFeedbackTier.CARD)
+            row.setOnClickListener {
+                startActivity(offlineIntent(this, item.firstDownloadId, item.mediaKey))
+            }
+            binding.offlineOtherVideosList.addView(row)
+        }
+    }
+
+    private fun loadRelatedVideosIfNeeded(detail: VideoDetail, kind: PlayerMediaKind) {
+        if (relatedLoadedForMediaKey == detail.mediaKey && relatedVideosAdapter.itemCount > 0) {
+            binding.relatedVideosSection.isVisible = true
+            return
+        }
+        relatedJob?.cancel()
+        relatedJob = lifecycleScope.launch {
+            val items = try {
+                PlayerOfflineRelatedHelper.loadRelatedVideos(detail, kind)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                emptyList()
+            }
+            ensureActive()
+            if (this@VideoPlayerActivity.detail?.mediaKey != detail.mediaKey || playbackController.isOffline || isNetworkLost) {
+                return@launch
+            }
+            relatedLoadedForMediaKey = detail.mediaKey
+            relatedVideosAdapter.submitList(items)
+            binding.relatedVideosSection.isVisible = items.isNotEmpty()
+        }
+    }
+
+    private fun completedEpisodeKeys(mediaKey: String): Set<String> =
+        AppGraph.downloadRepository.completed(mediaKey)
+            .mapNotNullTo(mutableSetOf()) { it.metadata?.episode?.episodeKey }
+
+    private fun showOfflineBlockedEpisodeDialog(
+        detail: VideoDetail,
+        episode: Episode,
+        cachedKeys: Set<String>,
+    ) {
+        val index = detail.episodes.indexOfFirst { it.episodeKey == episode.episodeKey }.coerceAtLeast(0)
+        val label = EpisodeAdapter.cardNumberLabel(episode, index)
+        val cachedEpisode = detail.episodes.firstOrNull { it.episodeKey in cachedKeys }
+        val builder = appAlertDialog()
+            .setTitle(R.string.player_offline_blocked_title)
+            .setMessage(getString(R.string.player_offline_blocked_message, label))
+            .setPositiveButton(R.string.player_network_lost_retry) { _, _ -> retryNetworkConnection() }
+        if (cachedEpisode != null) {
+            builder.setNegativeButton(R.string.player_offline_blocked_watch_cached) { _, _ ->
+                loadEpisodePlayback(detail, cachedEpisode, startPlaying = true)
+            }
+        } else {
+            builder.setNegativeButton(R.string.confirmation_cancel, null)
+        }
+        offlineBlockedDialog?.dismiss()
+        offlineBlockedDialog = builder.create().also(::presentPlayerDialog)
+    }
+
+    private fun retryNetworkConnection() {
+        val connected = PlayerOfflineRelatedHelper.isNetworkConnected(this)
+        isNetworkLost = !connected
+        val currentDetail = detail
+        if (currentDetail != null) {
+            val kind = PlayerDetailPresentation.classify(currentDetail)
+            renderDetailSummary(currentDetail, kind)
+            renderNetworkAndBottomSection(currentDetail, kind)
+            renderEpisodeSelection()
+            if (connected && (playbackController.isOffline || detailFromLocalFallback)) {
+                upgradeToOnlineDetailIfAvailable(currentDetail.mediaKey)
+            }
+        }
+        if (!connected) {
+            Toast.makeText(this, R.string.player_network_lost_title, Toast.LENGTH_SHORT).show()
+        }
     }
 
     /**
-     * 资料表：逐行渲染「字段—取值」，值为空的行不创建。
-     *
-     * 字段会随上游变化增长，因此这里按数据驱动，而不是在布局里写死一组 TextView。
+     * 联网时后台拉取完整在线详情，将纯离线入口或断网回退的本地快照无感升级为完整选集视图，
+     * 同时不中断当前正在播放的本地离线缓存。
      */
-    private fun renderDetailFacts(detail: VideoDetail) {
-        val container = binding.detailFacts
-        container.removeAllViews()
-        val facts = buildList {
-            detail.score?.takeIf(String::isNotBlank)?.let { add(getString(R.string.video_fact_score) to it) }
-            detail.region?.takeIf(String::isNotBlank)?.let { add(getString(R.string.video_fact_region) to it) }
-            detail.language?.takeIf(String::isNotBlank)?.let { add(getString(R.string.video_fact_language) to it) }
-            val total = detail.totalEpisodes.takeIf { it > 0 } ?: detail.episodes.size
-            if (total > 0) add(getString(R.string.video_fact_episodes) to getString(R.string.video_episode_total, total))
-            if (detail.playCount > 0) add(getString(R.string.video_fact_plays) to "%,d".format(detail.playCount))
-            detail.publishTime?.takeIf(String::isNotBlank)?.let {
-                add(getString(R.string.video_fact_published) to it.take(10))
+    private fun upgradeToOnlineDetailIfAvailable(mediaKey: String) {
+        if (mediaKey.isBlank() || isNetworkLost) return
+        onlineUpgradeJob?.cancel()
+        val token = playbackSelectionToken
+        onlineUpgradeJob = lifecycleScope.launch {
+            val onlineDetail = try {
+                AppGraph.catalogRepository.getVideoDetail(mediaKey)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                return@launch
             }
-            detail.director?.takeIf(String::isNotBlank)?.let { add(getString(R.string.video_fact_director) to it) }
-            detail.actor?.takeIf(String::isNotBlank)?.let { add(getString(R.string.video_fact_cast) to it) }
+            ensureActive()
+            if (token != playbackController.selectionToken ||
+                intent.getStringExtra(EXTRA_MEDIA_KEY) != mediaKey ||
+                isNetworkLost
+            ) return@launch
+            if (playbackController.isOffline) {
+                if (!playbackController.promoteOfflineToOnline(onlineDetail)) return@launch
+                intent.removeExtra(EXTRA_DOWNLOAD_ID)
+            }
+            detailFromLocalFallback = false
+            detail = onlineDetail
+            AppGraph.downloadRepository.rememberFilm(onlineDetail)
+            AppGraph.catalogRepository.markFavoriteEpisodesKnown(onlineDetail)
+            renderDetail(onlineDetail)
+            renderAnimePlaybackRetry()
         }
-        facts.forEach { (label, value) ->
-            val row = layoutInflater.inflate(R.layout.item_detail_fact, container, false)
-            row.findViewById<android.widget.TextView>(R.id.factLabel).text = label
-            row.findViewById<android.widget.TextView>(R.id.factValue).text = value
-            container.addView(row)
+    }
+
+    private fun registerNetworkMonitor() {
+        val manager = getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return
+        val callback = object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) {
+                runOnUiThread { onNetworkConnectivityChanged(connected = true) }
+            }
+
+            override fun onLost(network: Network) {
+                runOnUiThread {
+                    val stillConnected = PlayerOfflineRelatedHelper.isNetworkConnected(this@VideoPlayerActivity)
+                    onNetworkConnectivityChanged(connected = stillConnected)
+                }
+            }
         }
-        container.isVisible = facts.isNotEmpty()
+        networkCallback = callback
+        runCatching { manager.registerDefaultNetworkCallback(callback) }
+    }
+
+    private fun onNetworkConnectivityChanged(connected: Boolean) {
+        if (isFinishing || isDestroyed) return
+        val lost = !connected
+        if (isNetworkLost == lost) return
+        isNetworkLost = lost
+        val currentDetail = detail ?: return
+        val kind = PlayerDetailPresentation.classify(currentDetail)
+        renderNetworkAndBottomSection(currentDetail, kind)
+        renderEpisodeSelection()
+        if (connected && (playbackController.isOffline || detailFromLocalFallback)) {
+            upgradeToOnlineDetailIfAvailable(currentDetail.mediaKey)
+        }
+    }
+
+    private fun renderMovieLanguages(detail: VideoDetail, kind: PlayerMediaKind) {
+        val show = kind == PlayerMediaKind.MOVIE && !playbackController.isOffline && detail.languages.size > 1
+        binding.movieLanguageSection.isVisible = show
+        binding.movieLanguageGroup.removeAllViews()
+        if (!show) return
+        val hPad = dpToPx(14)
+        val heightPx = dpToPx(36)
+        detail.languages.forEach { lang ->
+            val selected = lang.mediaKey == detail.mediaKey
+            val pill = android.widget.TextView(this).apply {
+                text = lang.name
+                textSize = 12.5f
+                setTypeface(typeface, if (selected) android.graphics.Typeface.BOLD else android.graphics.Typeface.NORMAL)
+                gravity = android.view.Gravity.CENTER
+                setPadding(hPad, 0, hPad, 0)
+                layoutParams = android.view.ViewGroup.LayoutParams(android.view.ViewGroup.LayoutParams.WRAP_CONTENT, heightPx)
+                setBackgroundResource(if (selected) R.drawable.bg_chip_selected else R.drawable.bg_chip)
+                setTextColor(getColor(if (selected) R.color.accent_text else R.color.text_primary))
+                attachPressFeedback(PressFeedbackTier.BUTTON)
+                setOnClickListener {
+                    if (lang.mediaKey == this@VideoPlayerActivity.detail?.mediaKey) return@setOnClickListener
+                    onNewIntent(intent(this@VideoPlayerActivity, lang.mediaKey))
+                }
+            }
+            binding.movieLanguageGroup.addView(pill)
+        }
     }
 
     private fun renderDetailState(state: DetailState) {
@@ -762,7 +1176,7 @@ class VideoPlayerActivity : AppCompatActivity() {
         )
         binding.detailError.isVisible = configMissing || state == DetailState.Failed
         binding.animeSourceSummary.isVisible =
-            state == DetailState.Content && offlineDownloadId == null && detail?.mediaKey?.isAnimeKey() == true
+            state == DetailState.Content && !playbackController.isOffline && detail?.mediaKey?.isAnimeKey() == true
         if (state == DetailState.Loading) {
             binding.contentScroll.scrollTo(0, 0)
             binding.fullScreenVideoTitle.text = null
@@ -783,13 +1197,6 @@ class VideoPlayerActivity : AppCompatActivity() {
         if (playbackController.isLoading && !replacePending) return
         val previousJob = playbackJob
         val previousAdvance = automaticAdvanceJob
-        binding.meta.text = listOfNotNull(
-            detail.typeName,
-            detail.publishTime,
-            detail.updateMsg,
-            if (!detail.mediaKey.isAnimeKey()) getString(R.string.video_play_count, detail.playCount) else null,
-            getString(R.string.video_stream_loading),
-        ).joinToString(" / ")
         playbackJob = lifecycleScope.launch {
             if (replacePending) {
                 previousJob?.cancelAndJoin()
@@ -818,10 +1225,6 @@ class VideoPlayerActivity : AppCompatActivity() {
                 Toast.makeText(this@VideoPlayerActivity, R.string.anime_source_line_failed, Toast.LENGTH_SHORT).show()
             }
             handleEpisodeResult(result)
-            binding.meta.text = listOfNotNull(
-                detail.typeName, detail.publishTime, detail.updateMsg,
-                if (!detail.mediaKey.isAnimeKey()) getString(R.string.video_play_count, detail.playCount) else null,
-            ).joinToString(" / ")
         }
     }
 
@@ -858,7 +1261,7 @@ class VideoPlayerActivity : AppCompatActivity() {
             isDetailLoading = detailState == DetailState.Loading,
             isContentLoaded = detailState == DetailState.Content,
             autoPlayAnimeRequested = autoPlayAnimeRequested,
-            isOffline = offlineDownloadId != null,
+            isOffline = playbackController.isOffline,
             ownsSelection = owns,
             inPipOrMiniPlayer = restorePipLayout != null || isInAppMiniPlayerVisible,
             controller = playbackController,
@@ -896,7 +1299,11 @@ class VideoPlayerActivity : AppCompatActivity() {
     private fun selectAnimeSource() {
         if (!ownsPlaybackSelection() || sourceSheet != null) return
         val mediaKey = intent.getStringExtra(EXTRA_MEDIA_KEY).orEmpty()
-        if (!mediaKey.isAnimeKey() || offlineDownloadId != null) return
+        if (!mediaKey.isAnimeKey() || playbackController.isOffline) return
+        if (isNetworkLost) {
+            Toast.makeText(this, R.string.player_network_lost_source_hint, Toast.LENGTH_SHORT).show()
+            return
+        }
         val episode = sourceSelectionEpisode()
         sourceSheetEpisodeKey = episode?.episodeKey
         sourceSheet = AnimePlaybackSourceSheet(
@@ -976,7 +1383,7 @@ class VideoPlayerActivity : AppCompatActivity() {
         if (hadBrowseMemory) {
             sources.clearBrowseMemory(currentDetail.mediaKey)
             sources.playedLine(currentDetail.mediaKey, episode.episodeKey)?.let { played ->
-                sources.forgetPlayedLine(currentDetail.mediaKey, episode.episodeKey, played)
+                sources.clearPlayedLine(currentDetail.mediaKey, episode.episodeKey, played)
             }
         }
         val healthy = playbackController.activeSession?.episode?.episodeKey == episode.episodeKey &&
@@ -991,6 +1398,13 @@ class VideoPlayerActivity : AppCompatActivity() {
         val index = session?.detail?.episodes?.indexOfFirst { it.episodeKey == session.episode.episodeKey } ?: -1
         val count = session?.detail?.episodes?.size ?: 0
         val multiple = (detail?.episodes?.size ?: count) > 1
+        binding.playerView.findViewById<View>(R.id.portraitPlayPauseButton).isVisible = !isFullScreen
+        binding.playerView.findViewById<View>(R.id.portraitFullScreenButton).isVisible = !isFullScreen
+        binding.playerView.findViewById<View>(R.id.playerToolbarRow).isVisible = isFullScreen
+        binding.playerView.findViewById<View>(MediaR.id.exo_time)?.let { timeRow ->
+            val hPad = if (isFullScreen) dpToPx(14) else 0
+            timeRow.setPadding(hPad, 0, hPad, 0)
+        }
         binding.playerView.findViewById<View>(R.id.playerSleepTimerButton).isVisible = isFullScreen
         binding.playerView.findViewById<View>(R.id.playerNextEpisodeButton).apply {
             isVisible = isFullScreen && multiple
@@ -1013,10 +1427,12 @@ class VideoPlayerActivity : AppCompatActivity() {
     private fun updateCompactPlayPause() {
         val player = binding.playerView.player
         val showPlay = Util.shouldShowPlayButton(player)
-        binding.playerView.findViewById<ImageButton>(R.id.playerCompactPlayPause).apply {
-            setImageResource(if (showPlay) R.drawable.ic_play else R.drawable.ic_pause)
-            contentDescription = getString(if (showPlay) R.string.player_play else R.string.player_pause)
-            isEnabled = player?.isCommandAvailable(Player.COMMAND_PLAY_PAUSE) == true
+        for (id in listOf(R.id.portraitPlayPauseButton, R.id.playerCompactPlayPause)) {
+            binding.playerView.findViewById<ImageButton>(id).apply {
+                setImageResource(if (showPlay) R.drawable.ic_play else R.drawable.ic_pause)
+                contentDescription = getString(if (showPlay) R.string.player_play else R.string.player_pause)
+                isEnabled = player?.isCommandAvailable(Player.COMMAND_PLAY_PAUSE) == true
+            }
         }
     }
 
@@ -1032,6 +1448,7 @@ class VideoPlayerActivity : AppCompatActivity() {
         }
         val controller = binding.playerView.findViewById<PlayerControlView>(MediaR.id.exo_controller)
         val title = binding.fullScreenTitleBar
+        val lockButton = binding.fullScreenLockButton
         val previous = activeSidePanel
         activeSidePanel = dialog
         if (previous == null) restorePlayerController = controllerVisibility == View.VISIBLE
@@ -1045,8 +1462,10 @@ class VideoPlayerActivity : AppCompatActivity() {
                 activeSidePanel = null
                 controller.animate().cancel()
                 title.animate().cancel()
+                lockButton.animate().cancel()
                 controller.alpha = 1f
                 title.alpha = 1f
+                lockButton.alpha = 1f
                 renderFullscreenLock()
                 if (restorePlayerController && binding.playerView.useController) binding.playerView.showController()
                 restorePlayerController = false
@@ -1057,12 +1476,14 @@ class VideoPlayerActivity : AppCompatActivity() {
                 binding.playerView.useController = false
                 controller.alpha = 1f
                 title.alpha = 1f
+                lockButton.alpha = 1f
                 dialog.show()
             }
         }
         if (previous != null || controllerVisibility != View.VISIBLE || !panelMotionEnabled()) open()
         else {
             title.animate().alpha(0f).setDuration(125L).setInterpolator(panelEasing).start()
+            lockButton.animate().alpha(0f).setDuration(125L).setInterpolator(panelEasing).start()
             controller.animate().alpha(0f).setDuration(125L).setInterpolator(panelEasing).withEndAction(open).start()
         }
     }
@@ -1210,6 +1631,7 @@ class VideoPlayerActivity : AppCompatActivity() {
             if (enabled) hide(WindowInsetsCompat.Type.systemBars()) else show(WindowInsetsCompat.Type.systemBars())
         }
         ViewCompat.requestApplyInsets(binding.pageContent)
+        ViewCompat.requestApplyInsets(binding.playerContainer)
         updatePlayerTopBars()
         binding.detailBody.isVisible = !enabled && !isInAppMiniPlayerVisible
         binding.animeSwitchSourceButton.isVisible = enabled
@@ -1266,20 +1688,55 @@ class VideoPlayerActivity : AppCompatActivity() {
         updatePlayerTopBars()
     }
 
+    private fun applyFullscreenHudInsets(insets: WindowInsetsCompat) {
+        val bottomBar = binding.playerView.findViewById<View>(MediaR.id.exo_bottom_bar)
+        if (!isFullScreen || restorePipLayout != null) {
+            val hPad = dpToPx(8)
+            bottomBar?.setPadding(hPad, 0, hPad, dpToPx(4))
+            binding.fullScreenTitleBar.setPadding(dpToPx(16), 0, dpToPx(16), 0)
+            updateEndMargin(binding.fullScreenLockButton, dpToPx(16))
+            updateEndMargin(binding.fullScreenUnlockButton, dpToPx(16))
+            return
+        }
+        val safe = insets.getInsets(WindowInsetsCompat.Type.displayCutout() or WindowInsetsCompat.Type.systemBars())
+        val safeLeft = maxOf(safe.left, dpToPx(24))
+        val safeRight = maxOf(safe.right, dpToPx(24))
+        val safeTop = maxOf(safe.top, dpToPx(10))
+        val safeBottom = maxOf(safe.bottom, dpToPx(10))
+        binding.fullScreenTitleBar.setPadding(safeLeft, safeTop, safeRight, 0)
+        bottomBar?.setPadding(safeLeft, 0, safeRight, safeBottom)
+        updateEndMargin(binding.fullScreenLockButton, safeRight)
+        updateEndMargin(binding.fullScreenUnlockButton, safeRight)
+    }
+
+    private fun updateEndMargin(view: View, marginEndPx: Int) {
+        val lp = view.layoutParams as? android.view.ViewGroup.MarginLayoutParams ?: return
+        if (lp.marginEnd != marginEndPx) {
+            lp.marginEnd = marginEndPx
+            view.layoutParams = lp
+        }
+    }
+
     private fun updatePlayerTopBars() {
         val visible = controllerVisibility == View.VISIBLE &&
             restorePipLayout == null && fullscreenLockState.value == FullscreenLockState.Value.UNLOCKED
-        binding.playerTopBar.isVisible = visible && !isFullScreen
-        binding.fullScreenTitleBar.isVisible = visible &&
+        val showFullScreenControls = visible &&
             FullScreenControlVisibility.shouldShowTitleBar(isFullScreen, controllerVisibility)
+        binding.playerTopBar.isVisible = visible && !isFullScreen
+        binding.fullScreenTitleBar.isVisible = showFullScreenControls
+        binding.fullScreenLockButton.isVisible = showFullScreenControls
     }
 
     private fun updateListenVideoButtons() {
         val enabled = ownsPlaybackSelection() && playbackController.canStartListening &&
             pendingListeningId == null && !overlayHandoffPending && !openingOverlaySettings
         binding.listenVideoButton.isEnabled = enabled
+        binding.detailListenButton.isEnabled = enabled
+        binding.offlineListenButton.isEnabled = enabled
         binding.fullScreenListenVideoButton.isEnabled = enabled
         binding.listenVideoButton.alpha = if (enabled) 1f else .38f
+        binding.detailListenButton.alpha = binding.listenVideoButton.alpha
+        binding.offlineListenButton.alpha = binding.listenVideoButton.alpha
         binding.fullScreenListenVideoButton.alpha = binding.listenVideoButton.alpha
     }
 
@@ -1539,12 +1996,16 @@ class VideoPlayerActivity : AppCompatActivity() {
         }
         if (session != null) {
             val sessionDetail = session.detail
-            if (session.offlineDownloadId != null) intent.putExtra(EXTRA_DOWNLOAD_ID, session.offlineDownloadId)
+            if (playbackController.isOffline && session.offlineDownloadId != null) {
+                intent.putExtra(EXTRA_DOWNLOAD_ID, session.offlineDownloadId)
+            }
             if (detail != sessionDetail && (offlineDownloadId != null || detailJob?.isActive != true)) {
                 detail = sessionDetail
                 renderDetail(sessionDetail)
             }
             playingEpisode = session.episode
+        } else {
+            playingEpisode = null
         }
         renderEpisodeSelection()
     }
@@ -1558,17 +2019,41 @@ class VideoPlayerActivity : AppCompatActivity() {
             ?.takeIf { ownsEpisodeSelection }
             ?: session?.episode
             ?: playbackController.animePlaybackFailure?.episode?.takeIf { ownsEpisodeSelection }
-        val downloadedEpisodeKeys = if (playbackController.isOffline) {
-            AppGraph.downloadRepository.completed(currentDetail.mediaKey).mapTo(mutableSetOf()) { it.metadata!!.episode.episodeKey }
-        } else null
+        val downloadedEpisodeKeys = completedEpisodeKeys(currentDetail.mediaKey)
+        val pureOffline = playbackController.isOffline
+        val visibleEpisodes = if (pureOffline) {
+            currentDetail.episodes.filter { it.episodeKey in downloadedEpisodeKeys }.ifEmpty { currentDetail.episodes }
+        } else {
+            currentDetail.episodes
+        }
+        val originalIndices = if (pureOffline && visibleEpisodes.size != currentDetail.episodes.size) {
+            currentDetail.episodes.withIndex().associate { it.value.episodeKey to it.index }
+        } else {
+            null
+        }
+        val lost = !pureOffline && isNetworkLost
         episodeAdapter.setTitled(currentDetail.hasTitledEpisodes)
+        episodeAdapter.setNetworkLost(lost)
+        val railHeight = if (currentDetail.hasTitledEpisodes) {
+            resources.getDimensionPixelSize(R.dimen.episode_card_height)
+        } else {
+            dpToPx(if (lost) 48 else 44)
+        }
+        binding.episodeRailContainer.layoutParams?.let { params ->
+            if (params.height != railHeight) {
+                params.height = railHeight
+                binding.episodeRailContainer.layoutParams = params
+            }
+        }
         episodeAdapter.setSelectionEnabled(!playbackController.isLoading)
         episodeAdapter.submitList(
-            currentDetail.episodes,
+            visibleEpisodes,
             selectedEpisode,
-            downloadedEpisodeKeys = downloadedEpisodeKeys,
+            downloadedEpisodeKeys = downloadedEpisodeKeys.takeIf { it.isNotEmpty() || pureOffline || lost },
+            originalIndices = originalIndices,
         )
-        renderEpisodeStatus(currentDetail, downloadedEpisodeKeys)
+        renderDetailSummary(currentDetail, PlayerDetailPresentation.classify(currentDetail))
+        renderEpisodeStatus(currentDetail, visibleEpisodes.size, pureOffline)
         if (selectedEpisode?.episodeKey != previousEpisodeKey) centerEpisodeRail()
         val title = PlayerEpisodePresentation.title(currentDetail, selectedEpisode, getString(R.string.player_episode_title))
         binding.fullScreenVideoTitle.text = title
@@ -1577,41 +2062,45 @@ class VideoPlayerActivity : AppCompatActivity() {
     /**
      * 选集标题行右侧的状态。
      *
-     * 只放选集自己的信息（已下载几集）：更新进度已经在标题下的概览行写过，
-     * 这里再写一遍就是同一事实说两次。
+     * 离线态显示「已下载剧集」与「共 N 集」；在线态显示「选集」与「全部 N 集」。
      */
-    private fun renderEpisodeStatus(currentDetail: VideoDetail, downloadedKeys: Set<String>?) {
+    private fun renderEpisodeStatus(currentDetail: VideoDetail, visibleCount: Int, pureOffline: Boolean) {
         val loading = playbackController.isLoading
+        binding.episodeSectionTitle.setText(
+            if (pureOffline) R.string.player_offline_episodes_title else R.string.hardcoded_text_027,
+        )
         binding.episodeAllButton.isEnabled = !loading
         if (loading) {
             binding.episodeDownloadSummary.setText(R.string.video_stream_loading)
             binding.episodeAllButton.contentDescription = getString(R.string.video_stream_loading)
             return
         }
-        val downloaded = downloadedKeys?.count { key -> currentDetail.episodes.any { it.episodeKey == key } } ?: 0
-        binding.episodeDownloadSummary.text = getString(
-            R.string.episode_download_summary,
-            downloaded,
-            currentDetail.episodes.size,
-        )
-        binding.episodeAllButton.contentDescription = getString(
-            R.string.episode_all_episodes,
-            currentDetail.episodes.size,
-        )
+        if (pureOffline) {
+            binding.episodeDownloadSummary.text = getString(R.string.player_offline_episodes_count, visibleCount)
+            binding.episodeAllButton.contentDescription = getString(R.string.player_offline_episodes_picker_title, visibleCount)
+        } else {
+            val total = currentDetail.totalEpisodes.takeIf { it > 0 } ?: currentDetail.episodes.size
+            binding.episodeDownloadSummary.text = getString(R.string.episode_all_episodes, total)
+            binding.episodeAllButton.contentDescription = getString(R.string.episode_all_episodes, total)
+        }
     }
 
     private fun showEpisodePicker() {
         val currentDetail = detail ?: return
         if (currentDetail.episodes.isEmpty() || playbackController.isLoading) return
-        val downloaded = if (playbackController.isOffline) {
-            AppGraph.downloadRepository.completed(currentDetail.mediaKey)
-                .mapNotNullTo(mutableSetOf()) { it.metadata?.episode?.episodeKey }
-        } else {
-            emptySet()
-        }
+        val downloaded = completedEpisodeKeys(currentDetail.mediaKey)
+        val pureOffline = playbackController.isOffline
+        val lost = !pureOffline && isNetworkLost
         episodePicker?.dismiss()
         episodePicker = EpisodePickerSheet.show(
-            this, currentDetail, selectedEpisode, downloaded, newSidePanel(), ::presentPlayerDialog,
+            context = this,
+            detail = currentDetail,
+            currentEpisode = selectedEpisode,
+            downloadedKeys = downloaded,
+            sidePanel = newSidePanel(),
+            offlineOnly = pureOffline,
+            networkLost = lost,
+            present = ::presentPlayerDialog,
         ) { episode ->
             if (playbackController.isLoading) {
                 Toast.makeText(this, R.string.video_stream_loading, Toast.LENGTH_SHORT).show()
@@ -1625,7 +2114,8 @@ class VideoPlayerActivity : AppCompatActivity() {
 
     private fun currentDestination(): PlaybackDestination = PlaybackPresentationPolicy.destinationWhenLeaving(
         PlaybackCapabilities(
-            hasPlayableMedia = playingEpisode?.mediaUrl?.isNotBlank() == true,
+            hasPlayableMedia = playingEpisode?.mediaUrl?.isNotBlank() == true ||
+                playbackController.activeSession?.offlineDownloadId != null,
             isPrepared = playbackController.isPrepared,
             isPlaying = playbackController.isPlaying,
             supportsPictureInPicture = supportsSystemPictureInPicture(),
@@ -1654,6 +2144,10 @@ class VideoPlayerActivity : AppCompatActivity() {
         sourceSheet?.dismiss()
         seriesSkipSheet?.dismiss()
         seriesSkipSheet = null
+        introSheet?.dismiss()
+        introSheet = null
+        offlineBlockedDialog?.dismiss()
+        offlineBlockedDialog = null
         unregisterPositionListener()
         removeStateListener?.invoke()
         removeStateListener = null
@@ -1681,9 +2175,20 @@ class VideoPlayerActivity : AppCompatActivity() {
         playbackJob?.cancel()
         automaticAdvanceJob?.cancel()
         detailJob?.cancel()
+        onlineUpgradeJob?.cancel()
         prefetchJob?.cancel()
+        relatedJob?.cancel()
+        networkCallback?.let { callback ->
+            val manager = getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+            runCatching { manager?.unregisterNetworkCallback(callback) }
+        }
+        networkCallback = null
         sourceSheet?.dismiss()
         seriesSkipSheet?.dismiss()
+        introSheet?.dismiss()
+        introSheet = null
+        offlineBlockedDialog?.dismiss()
+        offlineBlockedDialog = null
         resetFullscreenLock()
         unregisterPositionListener()
         removeStateListener?.invoke()
@@ -2008,6 +2513,7 @@ class VideoPlayerActivity : AppCompatActivity() {
         private const val EXTRA_DOWNLOAD_ID = "offlineDownloadId"
         private const val EXTRA_AUTO_PLAY_ANIME = "autoPlayAnime"
         private const val EXTRA_ANIME_SOURCE = "preferredAnimeSource"
+        private const val EXTRA_EPISODE_NUMBER = "episodeNumber"
         private const val STATE_PICTURE_MODE = "pictureMode"
         private const val STATE_LISTENING_SELECTION = "listeningSelection"
         private const val NORMAL_PLAYER_HEIGHT_DP = 211
@@ -2020,13 +2526,18 @@ class VideoPlayerActivity : AppCompatActivity() {
             intent(context, mediaKey).putExtra(EXTRA_DOWNLOAD_ID, taskId)
 
         fun intent(
-            context: Context, mediaKey: String, autoPlayAnime: Boolean = false, preferredAnimeSource: String? = null,
+            context: Context,
+            mediaKey: String,
+            autoPlayAnime: Boolean = false,
+            preferredAnimeSource: String? = null,
+            episodeNumber: Int? = null,
         ): Intent =
             Intent(context, VideoPlayerActivity::class.java)
                 .putExtra(EXTRA_MEDIA_KEY, mediaKey)
                 .apply {
                     if (autoPlayAnime) putExtra(EXTRA_AUTO_PLAY_ANIME, true)
                     if (preferredAnimeSource != null) putExtra(EXTRA_ANIME_SOURCE, preferredAnimeSource)
+                    if (episodeNumber != null && episodeNumber > 0) putExtra(EXTRA_EPISODE_NUMBER, episodeNumber)
                 }
     }
 }

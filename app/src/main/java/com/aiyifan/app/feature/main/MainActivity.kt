@@ -4,14 +4,21 @@ import com.aiyifan.app.core.startup.AppMode
 import com.aiyifan.app.core.startup.StartupSession
 import com.aiyifan.app.feature.startup.StartupActivity
 
+import android.content.Intent
+import android.graphics.Typeface
 import android.os.Bundle
+import android.util.TypedValue
 import android.view.LayoutInflater
+import android.view.View
+import android.view.ViewGroup
+import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
-import androidx.fragment.app.Fragment
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.updateLayoutParams
 import androidx.core.view.updatePadding
+import androidx.fragment.app.Fragment
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Job
@@ -21,12 +28,16 @@ import com.aiyifan.app.BuildConfig
 import com.aiyifan.app.core.data.AppGraph
 import com.aiyifan.app.R
 import com.aiyifan.app.core.ui.applySystemBarsPadding
+import com.aiyifan.app.core.ui.PressFeedbackTier
+import com.aiyifan.app.core.ui.attachPressFeedback
+import com.aiyifan.app.core.ui.isMotionEnabled
 import com.aiyifan.app.core.ui.setupEdgeToEdge
 import com.aiyifan.app.databinding.ActivityMainBinding
 import com.aiyifan.app.databinding.ItemBottomDestinationBinding
 import com.aiyifan.app.feature.anime.AnimeExploreFragment
 import com.aiyifan.app.feature.download.DownloadLibraryFragment
 import com.aiyifan.app.feature.home.HomeFragment
+import com.aiyifan.app.feature.search.SearchActivity
 import com.aiyifan.app.feature.shortdrama.ShortDramaFragment
 import com.aiyifan.app.feature.mine.MineFragment
 
@@ -60,25 +71,30 @@ class MainActivity : AppCompatActivity() {
             return
         }
         super.onCreate(savedInstanceState)
-        setupEdgeToEdge(navigationBackdropColor = getColor(R.color.surface)
-            .takeIf { resources.configuration.screenWidthDp < 600 }) {
-            ::binding.isInitialized && currentDestination == Destination.MINE &&
-                (supportFragmentManager.findFragmentByTag(MineFragment::class.java.name) as? MineFragment)
-                    ?.headerCoversStatusBar() != false
-        }
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
-        // Mine's header handles its own top inset.
+        setupEdgeToEdge(
+            statusBarOverContent = {
+                ::binding.isInitialized && currentDestination == Destination.MINE &&
+                    (supportFragmentManager.findFragmentByTag(MineFragment::class.java.name) as? MineFragment)
+                        ?.headerCoversStatusBar() != false
+            },
+        )
         ViewCompat.setOnApplyWindowInsetsListener(binding.fragmentContainer) { view, insets ->
             val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
             val compact = isCompactLayout()
+            val immersiveMine = currentDestination == Destination.MINE
             view.updatePadding(
                 left = if (compact) bars.left else 0,
-                top = if (compact && currentDestination == Destination.MINE) 0 else bars.top,
-                right = if (compact) bars.right else 0,
-                bottom = if (!compact && currentDestination == Destination.DOWNLOADS) bars.bottom else 0,
+                top = if (immersiveMine) 0 else bars.top,
+                right = bars.right,
+                bottom = 0,
             )
             insets
+        }
+        binding.floatingSearchButton.attachPressFeedback(PressFeedbackTier.ICON)
+        binding.floatingSearchButton.setOnClickListener {
+            startActivity(Intent(this, SearchActivity::class.java))
         }
 
         val initialDestination = restoreDestination(savedInstanceState)
@@ -96,15 +112,34 @@ class MainActivity : AppCompatActivity() {
     private fun isCompactLayout(): Boolean =
         resources.configuration.screenWidthDp < 600 || binding.navigationRail == null
 
+    /**
+     * 手机横屏等矮屏宽视口（screenHeightDp < 480，对应预览 792×370）切换为紧凑侧边栏：
+     * 隐藏顶部品牌头、缩紧导航项与搜索按钮，保证 5 个主 Tab 与搜索钮零溢出完整排布。
+     */
+    private fun isCompactRailHeight(): Boolean =
+        resources.configuration.screenHeightDp < 480
+
+    private fun dp(value: Int): Int =
+        (value * resources.displayMetrics.density).toInt()
+
     private fun setupBottomTabs(initialDestination: Destination) {
-        binding.bottomTabs.applySystemBarsPadding(left = true, right = true, bottom = true, growHeight = true)
-        for (destination in destinations) {
+        binding.floatingDockWrap?.applySystemBarsPadding(left = true, right = true, bottom = true)
+        val edgeInset = resources.getDimensionPixelSize(R.dimen.dp_5)
+        val innerInset = resources.getDimensionPixelSize(R.dimen.dp_2)
+        destinations.forEachIndexed { index, destination ->
             val tab = binding.bottomTabs.newTab().setText(destination.label)
             tab.customView = ItemBottomDestinationBinding.inflate(layoutInflater).apply {
+                root.setPaddingRelative(
+                    if (index == 0) edgeInset else innerInset,
+                    edgeInset,
+                    if (index == destinations.lastIndex) edgeInset else innerInset,
+                    edgeInset,
+                )
                 destinationLabel.text = tab.text
                 destinationIcon.setImageResource(iconFor(destination))
             }.root
             binding.bottomTabs.addTab(tab, false)
+            tab.view.attachPressFeedback(PressFeedbackTier.BUTTON)
         }
         binding.bottomTabs.getTabAt(destinations.indexOf(initialDestination))?.select()
         renderBottomSelection(destinations.indexOf(initialDestination))
@@ -123,20 +158,59 @@ class MainActivity : AppCompatActivity() {
 
     private fun setupNavigationRail(initialDestination: Destination) {
         val rail = requireNotNull(binding.navigationRail) { "navigationRail 仅存在于宽屏布局" }
+        val compactHeight = isCompactRailHeight()
+        binding.navigationRailBrand?.visibility = if (compactHeight) View.GONE else View.VISIBLE
+        binding.navigationRailContent?.updateLayoutParams<ViewGroup.LayoutParams> {
+            width = if (compactHeight) dp(66) else resources.getDimensionPixelSize(R.dimen.navigation_rail_width)
+        }
+        binding.navigationRailScrollContent?.apply {
+            val horizontalPad = dp(if (compactHeight) 5 else 8)
+            val topPad = dp(if (compactHeight) 6 else 16)
+            val bottomPad = dp(if (compactHeight) 4 else 12)
+            setPadding(horizontalPad, topPad, horizontalPad, bottomPad)
+        }
+        binding.floatingSearchButton.apply {
+            val buttonSize = dp(if (compactHeight) 36 else 46)
+            val iconPadding = dp(if (compactHeight) 9 else 12)
+            updateLayoutParams<LinearLayout.LayoutParams> {
+                width = buttonSize
+                height = buttonSize
+                topMargin = dp(4)
+                bottomMargin = dp(if (compactHeight) 8 else 16)
+            }
+            setPadding(iconPadding, iconPadding, iconPadding, iconPadding)
+        }
         rail.removeAllViews()
         navRailViews.clear()
+        val iconSize = dp(if (compactHeight) 16 else 20)
+        val itemWidth = dp(if (compactHeight) 54 else 64)
+        val itemMarginV = dp(if (compactHeight) 2 else 4)
+        val itemPadH = dp(if (compactHeight) 2 else 4)
+        val itemPadV = dp(if (compactHeight) 5 else 8)
+        val itemMinHeight = if (compactHeight) 0 else dp(52)
+        val itemDrawablePad = dp(if (compactHeight) 2 else 4)
+        val itemTextSizeSp = if (compactHeight) 10f else 11f
         for (destination in destinations) {
             val item = LayoutInflater.from(this).inflate(R.layout.item_navigation_rail, rail, false) as TextView
-            val size = resources.getDimensionPixelSize(R.dimen.dp_24)
             val icon = androidx.appcompat.content.res.AppCompatResources.getDrawable(this, iconFor(destination))?.mutate()
-            icon?.setBounds(0, 0, size, size)
+            icon?.setBounds(0, 0, iconSize, iconSize)
             item.setCompoundDrawablesRelative(null, icon, null, null)
+            item.compoundDrawablePadding = itemDrawablePad
+            item.minHeight = itemMinHeight
+            item.setPadding(itemPadH, itemPadV, itemPadH, itemPadV)
+            item.setTextSize(TypedValue.COMPLEX_UNIT_SP, itemTextSizeSp)
+            item.updateLayoutParams<LinearLayout.LayoutParams> {
+                width = itemWidth
+                topMargin = itemMarginV
+                bottomMargin = itemMarginV
+            }
             item.setText(destination.label)
+            item.attachPressFeedback(PressFeedbackTier.BUTTON)
             item.setOnClickListener { selectDestination(destination) }
             rail.addView(item)
             navRailViews[destination] = item
         }
-        binding.navigationRailScroll?.applySystemBarsPadding(top = true, bottom = true)
+        binding.navigationRailPanel?.applySystemBarsPadding(left = true, top = true, bottom = true)
         renderRailSelection(initialDestination)
     }
 
@@ -144,9 +218,10 @@ class MainActivity : AppCompatActivity() {
         selectedDestination = selected
         navRailViews.forEach { (destination, item) ->
             val active = destination == selected
-            val color = getColor(if (active) R.color.accent else R.color.text_secondary)
+            val color = getColor(if (active) R.color.dock_active_ink else R.color.dock_ink)
             item.compoundDrawablesRelative[1]?.setTint(color)
             item.setTextColor(color)
+            item.setTypeface(null, if (active) Typeface.BOLD else Typeface.NORMAL)
             item.isSelected = active
         }
     }
@@ -192,11 +267,12 @@ class MainActivity : AppCompatActivity() {
         for (index in 0 until binding.bottomTabs.tabCount) {
             val item = binding.bottomTabs.getTabAt(index)?.customView ?: continue
             val active = index == selectedPosition
-            val color = getColor(if (active) R.color.accent_text else R.color.text_secondary)
+            val color = getColor(if (active) R.color.dock_active_ink else R.color.dock_ink)
             ItemBottomDestinationBinding.bind(item).apply {
-                root.isSelected = active
+                destinationPill.isSelected = active
                 destinationIcon.setColorFilter(color)
                 destinationLabel.setTextColor(color)
+                destinationLabel.setTypeface(null, if (active) Typeface.BOLD else Typeface.NORMAL)
             }
         }
     }
@@ -240,10 +316,53 @@ class MainActivity : AppCompatActivity() {
         transaction.setMaxLifecycle(fragment, Lifecycle.State.RESUMED)
             .setPrimaryNavigationFragment(fragment)
             .commitNow()
+        if (isMotionEnabled(this)) {
+            fragment.view?.let { view ->
+                view.animate().cancel()
+                view.alpha = 0.88f
+                view.animate().alpha(1f).setDuration(180L).start()
+            }
+        }
+        ViewCompat.requestApplyInsets(window.decorView)
     }
 
     fun selectHome() {
         selectDestination(Destination.HOME)
+    }
+
+    /**
+     * 供根页面进入全屏/批量编辑态时隐藏底部悬浮导航舱，避免遮挡底部编辑工具栏。
+     */
+    internal fun setFloatingDockVisible(visible: Boolean) {
+        if (!::binding.isInitialized) return
+        val dock = binding.floatingDockWrap ?: return
+        dock.animate().cancel()
+        if (!isMotionEnabled(this)) {
+            dock.visibility = if (visible) android.view.View.VISIBLE else android.view.View.GONE
+            dock.alpha = 1f
+            dock.translationY = 0f
+            return
+        }
+        if (visible) {
+            if (dock.visibility == android.view.View.VISIBLE && dock.alpha >= 0.99f) return
+            dock.visibility = android.view.View.VISIBLE
+            dock.animate()
+                .alpha(1f)
+                .translationY(0f)
+                .setDuration(180L)
+                .start()
+        } else {
+            if (dock.visibility == android.view.View.GONE) return
+            val shift = (dock.height.takeIf { it > 0 } ?: resources.getDimensionPixelSize(R.dimen.floating_dock_height)).toFloat()
+            dock.animate()
+                .alpha(0f)
+                .translationY(shift)
+                .setDuration(160L)
+                .withEndAction {
+                    dock.visibility = android.view.View.GONE
+                }
+                .start()
+        }
     }
 
     /**

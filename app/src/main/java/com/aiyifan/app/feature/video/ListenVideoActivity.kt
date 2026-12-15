@@ -11,7 +11,9 @@ import androidx.core.view.updateLayoutParams
 import androidx.lifecycle.lifecycleScope
 import com.aiyifan.app.R
 import com.aiyifan.app.core.data.AppGraph
+import com.aiyifan.app.core.ui.PressFeedbackTier
 import com.aiyifan.app.core.ui.applySystemBarsPadding
+import com.aiyifan.app.core.ui.attachPressFeedback
 import com.aiyifan.app.core.ui.setupEdgeToEdge
 import com.aiyifan.app.databinding.ActivityListenVideoBinding
 import com.bumptech.glide.Glide
@@ -40,6 +42,9 @@ class ListenVideoActivity : AppCompatActivity() {
         binding.root.applySystemBarsPadding(left = true, top = true, right = true, bottom = true)
         binding.controls.doOnLayout { resizeCover() }
         binding.root.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> resizeCover() }
+        binding.previousEpisode.attachPressFeedback(PressFeedbackTier.ICON)
+        binding.nextEpisode.attachPressFeedback(PressFeedbackTier.ICON)
+        binding.playPause.attachPressFeedback(PressFeedbackTier.ICON)
         binding.previousEpisode.setOnClickListener { switchEpisode(-1) }
         binding.nextEpisode.setOnClickListener { switchEpisode(1) }
         binding.playPause.setOnClickListener { togglePlayback() }
@@ -68,23 +73,25 @@ class ListenVideoActivity : AppCompatActivity() {
             finish()
             return
         }
-        val detail = controller.activeSession?.detail ?: return
+        val failure = controller.animePlaybackFailure?.takeIf { it.detail?.mediaKey == controller.requestedMediaKey }
+        val detail = controller.activeSession?.detail ?: failure?.detail ?: return
         if (coverUrl != detail.coverUrl) {
             coverUrl = detail.coverUrl
             binding.cover.contentDescription = detail.title
             Glide.with(this).load(detail.coverUrl).placeholder(R.drawable.bg_poster)
                 .error(R.drawable.bg_poster).into(binding.cover)
         }
-        val playing = controller.playWhenReady && !controller.isPlaybackEnded
+        val hasError = controller.hasPlaybackError || failure != null
+        val playing = !hasError && controller.playWhenReady && !controller.isPlaybackEnded
         binding.playPause.setImageResource(if (playing) R.drawable.ic_pause else R.drawable.ic_play)
         binding.playPause.contentDescription = getString(if (playing) R.string.listen_video_pause else R.string.listen_video_play)
-        binding.playPause.isEnabled = controller.isPrepared && !(controller.hasPlaybackError && controller.isLoading)
+        binding.playPause.isEnabled = (controller.isPrepared || failure != null) && !controller.isLoading
         binding.previousEpisode.isEnabled = controller.canSwitchListeningEpisode(-1)
         binding.nextEpisode.isEnabled = controller.canSwitchListeningEpisode(1)
         binding.previousEpisode.alpha = if (binding.previousEpisode.isEnabled) 1f else 0.38f
         binding.nextEpisode.alpha = if (binding.nextEpisode.isEnabled) 1f else 0.38f
-        if (!switchFailed && controller.hasPlaybackError) showPlaybackFailure()
-        switchFailed = controller.hasPlaybackError
+        if (!switchFailed && hasError) showPlaybackFailure()
+        switchFailed = hasError
     }
 
     private fun switchEpisode(offset: Int) {
@@ -98,15 +105,36 @@ class ListenVideoActivity : AppCompatActivity() {
 
     private fun togglePlayback() {
         if (!ownsListeningSession()) return
-        if (!controller.hasPlaybackError) {
+        val failure = controller.animePlaybackFailure?.takeIf { it.detail?.mediaKey == controller.requestedMediaKey }
+        if (!controller.hasPlaybackError && failure == null) {
             if (!controller.replayCurrentEpisode()) controller.togglePlayPause()
+            return
+        }
+        if (failure != null) {
+            val failedDetail = failure.detail ?: controller.activeSession?.detail ?: return
+            lifecycleScope.launch {
+                val result = controller.loadEpisode(
+                    failedDetail,
+                    failure.episode,
+                    failure.resumePositionMs,
+                    startPlaying = true,
+                    savedDurationMs = failure.savedDurationMs,
+                )
+                if (!ownsListeningSession()) return@launch
+                if (result is EpisodeSwitchResult.Failed) showPlaybackFailure()
+                if (result is EpisodeSwitchResult.Switched && !controller.playWhenReady) controller.togglePlayPause()
+            }
             return
         }
         val current = controller.activeSession ?: return
         lifecycleScope.launch {
             val position = controller.currentPositionMs
-            val result = current.offlineDownloadId?.let { controller.loadOfflineDownload(it, position) }
-                ?: controller.loadEpisode(current.detail, current.episode, position, startPlaying = true)
+            val offlineId = current.offlineDownloadId?.takeIf { controller.isOffline }
+            val result = if (offlineId != null) {
+                controller.loadOfflineDownload(offlineId, position)
+            } else {
+                controller.loadEpisode(current.detail, current.episode, position, startPlaying = true)
+            }
             if (!ownsListeningSession()) return@launch
             if (result is EpisodeSwitchResult.Failed) showPlaybackFailure()
             if (result is EpisodeSwitchResult.Switched && !controller.playWhenReady) controller.togglePlayPause()

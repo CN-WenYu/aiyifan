@@ -52,12 +52,13 @@ internal class HeaderSlideshow(
 
     fun previewOrder(): List<Int> {
         val available = pool.filterNot(failures::contains).toSet()
-        val forward = (history.drop(cursor + 1) + remaining)
-            .filter { it != index && it in available }
-            .distinct()
         val previous = history.take(cursor.coerceAtLeast(0)).asReversed()
             .filter { it != index && it in available }
             .distinct().asReversed()
+        val previousSet = previous.toSet()
+        val forward = (history.drop(cursor + 1) + remaining)
+            .filter { it != index && it in available && it !in previousSet }
+            .distinct()
         val playbackOrder = previous + index + forward
         val listed = playbackOrder.toSet()
         return playbackOrder + available.filterNot(listed::contains)

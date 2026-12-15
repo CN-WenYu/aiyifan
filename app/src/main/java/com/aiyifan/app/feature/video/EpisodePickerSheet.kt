@@ -17,6 +17,8 @@ import com.aiyifan.app.core.data.anime.isAnimeKey
 import com.aiyifan.app.core.model.Episode
 import com.aiyifan.app.core.model.VideoDetail
 import com.aiyifan.app.core.ui.EpisodeAdapter
+import com.aiyifan.app.core.ui.PressFeedbackTier
+import com.aiyifan.app.core.ui.attachPressFeedback
 import com.aiyifan.app.core.ui.setEpisodeStatusDrawable
 import com.aiyifan.app.core.ui.AppBottomSheetDialog
 import com.aiyifan.app.databinding.SheetEpisodePickerBinding
@@ -38,39 +40,54 @@ internal object EpisodePickerSheet {
         currentEpisode: Episode?,
         downloadedKeys: Set<String>,
         sidePanel: PlayerSidePanel? = null,
+        offlineOnly: Boolean = false,
+        networkLost: Boolean = false,
         present: (Dialog) -> Unit = Dialog::show,
         onSelect: (Episode) -> Boolean,
     ): Dialog {
         val sheet = if (sidePanel == null) AppBottomSheetDialog(context) else null
         val dialog = sidePanel ?: requireNotNull(sheet)
         val sideways = sidePanel != null
-        val binding = SheetEpisodePickerBinding.inflate(LayoutInflater.from(dialog.context))
-        val episodes = detail.episodes
+        val binding = SheetEpisodePickerBinding.inflate(LayoutInflater.from(sidePanel?.contentContext ?: dialog.context))
+        val episodes = if (offlineOnly) {
+            detail.episodes.filter { it.episodeKey in downloadedKeys }.ifEmpty { detail.episodes }
+        } else {
+            detail.episodes
+        }
+        val originalIndices = detail.episodes.withIndex().associate { it.value.episodeKey to it.index }
         val titled = detail.hasTitledEpisodes
         fun maxColumns() = EpisodePickerLayout.maxColumns(
             binding.root.resources.configuration.smallestScreenWidthDp, titled, detail.mediaKey.isAnimeKey(),
         )
 
-        binding.title.text = context.getString(R.string.episode_picker_title, episodes.size)
-        binding.subtitle.text = listOfNotNull(detail.title, detail.updateMsg).filter { it.isNotBlank() }.joinToString(" · ")
-        binding.meta.text = context.getString(
-            R.string.episode_picker_meta,
+        binding.title.text = context.getString(
+            if (offlineOnly) R.string.player_offline_episodes_picker_title else R.string.episode_picker_title,
             episodes.size,
-            episodes.count { it.episodeKey in downloadedKeys },
         )
+        binding.subtitle.text = listOfNotNull(detail.title, detail.updateMsg).filter { it.isNotBlank() }.joinToString(" · ")
+        binding.meta.text = if (offlineOnly) {
+            context.getString(R.string.player_offline_episodes_picker_meta, episodes.size)
+        } else {
+            context.getString(
+                R.string.episode_picker_meta,
+                episodes.size,
+                episodes.count { it.episodeKey in downloadedKeys },
+            )
+        }
         if (sideways) {
             binding.handle.isVisible = false
             binding.meta.isVisible = false
             binding.closeButton.isVisible = false
             binding.subtitle.text = currentEpisode?.let { episode ->
-                val index = episodes.indexOfFirst { it.episodeKey == episode.episodeKey }
-                context.getString(R.string.player_current_episode, EpisodeAdapter.episodeNumberLabel(episode, index.coerceAtLeast(0)))
+                val index = originalIndices[episode.episodeKey]
+                    ?: episodes.indexOfFirst { it.episodeKey == episode.episodeKey }.coerceAtLeast(0)
+                context.getString(R.string.player_current_episode, EpisodeAdapter.episodeNumberLabel(episode, index))
             }.orEmpty()
         }
         binding.closeButton.contentDescription = context.getString(R.string.episode_picker_close)
         binding.closeButton.setOnClickListener { dialog.dismiss() }
 
-        val adapter = PickerAdapter(episodes, currentEpisode, downloadedKeys, titled, sideways) { episode ->
+        val adapter = PickerAdapter(episodes, originalIndices, currentEpisode, downloadedKeys, titled, sideways, networkLost) { episode ->
             if (onSelect(episode)) dialog.dismiss()
         }
         val recycler = binding.episodeGrid
@@ -85,7 +102,7 @@ internal object EpisodePickerSheet {
                 recycler.paddingEnd - (4 * recycler.resources.displayMetrics.density).toInt(),
                 recycler.paddingBottom,
             )
-            val minimumCellWidth = minimumNumberedCellWidth(dialog.context, episodes)
+            val minimumCellWidth = minimumNumberedCellWidth(dialog.context, episodes, originalIndices)
             recycler.addOnLayoutChangeListener { _, left, _, right, _, _, _, _, _ ->
                 val measuredColumns = EpisodePickerLayout.sideColumns(
                     right - left - recycler.paddingLeft - recycler.paddingRight,
@@ -128,7 +145,11 @@ internal object EpisodePickerSheet {
         return dialog
     }
 
-    private fun minimumNumberedCellWidth(context: Context, episodes: List<Episode>): Int {
+    private fun minimumNumberedCellWidth(
+        context: Context,
+        episodes: List<Episode>,
+        originalIndices: Map<String, Int>,
+    ): Int {
         val density = context.resources.displayMetrics.density
         val numberPaint = android.text.TextPaint().apply {
             textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 13f, context.resources.displayMetrics)
@@ -136,7 +157,8 @@ internal object EpisodePickerSheet {
             fontFeatureSettings = "tnum"
         }
         val numberWidth = episodes.withIndex().maxOfOrNull { (index, episode) ->
-            numberPaint.measureText(EpisodeAdapter.episodeNumberLabel(episode, index))
+            val labelIndex = originalIndices[episode.episodeKey] ?: index
+            numberPaint.measureText(EpisodeAdapter.episodeNumberLabel(episode, labelIndex))
         } ?: 0f
         // Leave room for the current/downloaded glyph, cell margins, and rounding across grid spans.
         val horizontalInsets = with(context.resources) {
@@ -148,16 +170,22 @@ internal object EpisodePickerSheet {
 
     private class PickerAdapter(
         private val episodes: List<Episode>,
+        private val originalIndices: Map<String, Int>,
         private val current: Episode?,
         private val downloadedKeys: Set<String>,
         private val titled: Boolean,
         private val sideways: Boolean,
+        private val networkLost: Boolean,
         private val onSelect: (Episode) -> Unit,
     ) : RecyclerView.Adapter<PickerAdapter.Holder>() {
 
         class Holder(view: View) : RecyclerView.ViewHolder(view) {
             val number: TextView = view.findViewById(R.id.pickNumber)
             val title: TextView = view.findViewById(R.id.pickTitle)
+
+            init {
+                view.attachPressFeedback(PressFeedbackTier.BUTTON)
+            }
         }
 
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): Holder =
@@ -166,14 +194,16 @@ internal object EpisodePickerSheet {
         override fun onBindViewHolder(holder: Holder, position: Int) {
             val episode = episodes[position]
             val ctx = holder.itemView.context
-            val ordinal = EpisodeAdapter.episodeNumberLabel(episode, position)
+            val labelIndex = originalIndices[episode.episodeKey] ?: position
+            val ordinal = EpisodeAdapter.episodeNumberLabel(episode, labelIndex)
             val isCurrent = episode.episodeKey == current?.episodeKey
             val isDownloaded = episode.episodeKey in downloadedKeys
+            val isBlocked = networkLost && !isDownloaded
             val title = EpisodeAdapter.episodeTitleLabel(episode)
 
             holder.number.text = if (sideways && !titled) ordinal else ctx.getString(R.string.episode_card_number, ordinal)
-            holder.title.isVisible = titled && title.isNotEmpty()
-            holder.title.text = title
+            holder.title.isVisible = isBlocked || (titled && title.isNotEmpty())
+            holder.title.text = if (isBlocked) ctx.getString(R.string.player_episode_offline_label) else title
             if (sideways && !titled) {
                 val padding = ctx.resources.getDimensionPixelSize(R.dimen.dp_8)
                 holder.itemView.setPaddingRelative(padding, holder.itemView.paddingTop, padding, holder.itemView.paddingBottom)
@@ -183,23 +213,28 @@ internal object EpisodePickerSheet {
                 holder.title.gravity = Gravity.START
             }
 
-            holder.itemView.isSelected = isCurrent
+            holder.itemView.isSelected = isCurrent && !isBlocked
+            holder.itemView.alpha = if (isBlocked) 0.46f else 1f
             // 当前集的播放三角优先；已下载且非当前集才显示对勾。
             val showCheck = isDownloaded && !isCurrent
-            holder.number.setEpisodeStatusDrawable(isCurrent, showCheck)
+            holder.number.setEpisodeStatusDrawable(isCurrent && !isBlocked, showCheck)
             holder.number.setTextColor(
                 ContextCompat.getColor(
                     ctx,
                     when {
-                        isCurrent -> R.color.accent_text
+                        isCurrent && !isBlocked -> R.color.accent_text
                         isDownloaded -> R.color.text_secondary
                         else -> R.color.text_primary
                     },
                 ),
             )
-            holder.number.setTypeface(null, if (isCurrent) android.graphics.Typeface.BOLD else android.graphics.Typeface.NORMAL)
+            holder.number.setTypeface(null, if (isCurrent && !isBlocked) android.graphics.Typeface.BOLD else android.graphics.Typeface.NORMAL)
             holder.itemView.setBackgroundResource(
-                if (isCurrent) R.drawable.bg_episode_card else R.drawable.bg_episode_pick,
+                when {
+                    isBlocked -> R.drawable.bg_episode_card_uncached_offline
+                    isCurrent -> R.drawable.bg_episode_card
+                    else -> R.drawable.bg_episode_pick
+                },
             )
             holder.itemView.contentDescription = buildString {
                 append(ctx.getString(R.string.episode_card_number, ordinal))

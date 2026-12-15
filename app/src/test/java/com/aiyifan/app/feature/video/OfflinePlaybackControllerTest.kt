@@ -163,6 +163,69 @@ class OfflinePlaybackControllerTest {
         assertFalse(engine.isPlaying)
     }
 
+    @Test fun `online session prefers completed local offline download without resolving network`() = runBlocking {
+        val repository = object : CatalogRepository by FakeCatalogRepository() {
+            override suspend fun resolvePlayback(detail: VideoDetail, episode: Episode, forceRefresh: Boolean): Episode =
+                error("network must not be used for downloaded episode")
+        }
+        val engine = Engine()
+        val controller = controller(engine, repository, fullDetail = detail)
+        controller.openVideo("video")
+        assertFalse(controller.isOffline)
+        assertNull(controller.requestedOfflineDownloadId)
+
+        assertTrue(controller.loadEpisode(detail, first) is EpisodeSwitchResult.Switched)
+        assertFalse(controller.isOffline)
+        assertNull(controller.requestedOfflineDownloadId)
+        assertEquals("one", controller.activeSession!!.offlineDownloadId)
+        assertEquals(listOf("one"), engine.offlineRequests)
+        assertEquals(0, engine.onlineRequests)
+    }
+
+    @Test fun `online session falls back without crashing when local offline source throws`() = runBlocking {
+        val onlineFirst = first.copy(mediaUrl = "https://valid/first.m3u8")
+        val repository = object : CatalogRepository by FakeCatalogRepository() {
+            override suspend fun resolvePlayback(detail: VideoDetail, episode: Episode, forceRefresh: Boolean): Episode =
+                onlineFirst
+        }
+        val engine = Engine().apply { rejectOffline = true }
+        val controller = controller(engine, repository, fullDetail = detail)
+        controller.openVideo("video")
+
+        val result = controller.loadEpisode(detail, first)
+        assertTrue(result is EpisodeSwitchResult.Switched)
+        assertNull(controller.activeSession!!.offlineDownloadId)
+        assertEquals(listOf(onlineFirst.mediaUrl), engine.onlineUrls)
+    }
+
+    @Test fun `promoteOfflineToOnline keeps active local cache playing and unlocks uncached episodes`() = runBlocking {
+        val onlineSecond = second.copy(mediaUrl = "https://valid/second.m3u8")
+        val repository = object : CatalogRepository by FakeCatalogRepository() {
+            override suspend fun resolvePlayback(detail: VideoDetail, episode: Episode, forceRefresh: Boolean): Episode =
+                onlineSecond
+        }
+        val engine = Engine()
+        val partialSnapshot = detail.copy(episodes = listOf(first))
+        val controller = controller(engine, repository, fullDetail = partialSnapshot)
+
+        controller.openVideo("video", "one")
+        assertTrue(controller.loadOfflineDownload("one") is EpisodeSwitchResult.Switched)
+        assertTrue(controller.isOffline)
+        assertEquals(listOf(first), controller.activeSession!!.detail.episodes)
+
+        assertTrue(controller.promoteOfflineToOnline(detail))
+        assertFalse(controller.isOffline)
+        assertNull(controller.requestedOfflineDownloadId)
+        assertEquals("one", controller.activeSession!!.offlineDownloadId)
+        assertEquals(listOf(first, second, third), controller.activeSession!!.detail.episodes)
+        assertEquals(listOf("one"), engine.offlineRequests)
+
+        assertTrue(controller.loadEpisode(detail, second) is EpisodeSwitchResult.Switched)
+        assertEquals("second", controller.activeSession!!.episode.episodeKey)
+        assertNull(controller.activeSession!!.offlineDownloadId)
+        assertEquals(listOf(onlineSecond.mediaUrl), engine.onlineUrls)
+    }
+
     @Test fun `removal releases only matching active download without instantiating provider`() {
         var creates = 0
         val engine = Engine()
@@ -177,6 +240,62 @@ class OfflinePlaybackControllerTest {
         provider.stopOfflineDownload("one")
         assertTrue(controller.isReleased)
         assertEquals(1, engine.releases)
+    }
+
+    @Test fun `online session retries online source after local cache fails asynchronously`() = runBlocking {
+        val onlineFirst = first.copy(mediaUrl = "https://valid/first-online.m3u8")
+        var forcedRefresh = false
+        val repository = object : CatalogRepository by FakeCatalogRepository() {
+            override suspend fun resolvePlayback(detail: VideoDetail, episode: Episode, forceRefresh: Boolean): Episode {
+                forcedRefresh = forceRefresh
+                return onlineFirst
+            }
+        }
+        val engine = Engine()
+        val controller = controller(engine, repository, fullDetail = detail)
+        controller.openVideo("video")
+
+        assertTrue(controller.loadEpisode(detail, first) is EpisodeSwitchResult.Switched)
+        assertEquals("one", controller.activeSession!!.offlineDownloadId)
+
+        engine.hasPlaybackError = true
+        assertTrue(controller.loadEpisode(detail, first) is EpisodeSwitchResult.Switched)
+        assertTrue(forcedRefresh)
+        assertNull(controller.activeSession!!.offlineDownloadId)
+        assertEquals(listOf(onlineFirst.mediaUrl), engine.onlineUrls)
+    }
+
+    @Test fun `stopOfflineDownload keeps controller alive during online session and openVideo resets removal flag`() = runBlocking {
+        val engine = Engine()
+        val controller = controller(engine, fullDetail = detail)
+        controller.openVideo("video")
+        assertTrue(controller.loadEpisode(detail, first) is EpisodeSwitchResult.Switched)
+        assertEquals("one", controller.activeSession!!.offlineDownloadId)
+
+        controller.stopOfflineDownload("one")
+        assertFalse(controller.isReleased)
+        assertEquals(0, engine.releases)
+        assertFalse(controller.wasOfflineDownloadRemoved)
+        assertNull(controller.activeSession)
+
+        val pureOfflineController = controller(engine, fullDetail = detail)
+        pureOfflineController.openVideo("video", "one")
+        assertTrue(pureOfflineController.loadOfflineDownload("one") is EpisodeSwitchResult.Switched)
+        pureOfflineController.stopOfflineDownload("one")
+        assertTrue(pureOfflineController.wasOfflineDownloadRemoved)
+        assertTrue(pureOfflineController.isReleased)
+    }
+
+    @Test fun `promoteOfflineToOnline rejects incomplete online detail missing active episode`() {
+        val engine = Engine()
+        val controller = controller(engine, fullDetail = detail)
+        controller.openVideo("video", "three")
+        assertTrue(controller.loadOfflineDownload("three") is EpisodeSwitchResult.Switched)
+        assertTrue(controller.isOffline)
+
+        assertFalse(controller.promoteOfflineToOnline(detail.copy(episodes = listOf(first, second))))
+        assertTrue(controller.isOffline)
+        assertEquals("third", controller.activeSession!!.episode.episodeKey)
     }
 
     private fun controller(

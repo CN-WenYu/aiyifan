@@ -4,7 +4,7 @@
     <TextView android:layout_width="match_parent" android:layout_height="@dimen/dp_56" android:background="@color/page_bg" android:gravity="center_vertical" android:paddingEnd="0dp" android:paddingStart="@dimen/dp_16" android:text="@string/hardcoded_text_036" android:textColor="@color/text_primary" android:textSize="@dimen/sp_20" android:textStyle="bold" />
 
     <FrameLayout android:layout_width="match_parent" android:layout_height="match_parent">
-        <androidx.recyclerview.widget.RecyclerView android:id="@+id/hotRecycler" android:layout_width="match_parent" android:layout_height="match_parent" android:clipToPadding="false" android:paddingStart="@dimen/dp_16" android:paddingTop="@dimen/dp_12" android:paddingEnd="@dimen/dp_16" android:paddingBottom="@dimen/dp_16" />
+        <com.aiyifan.app.core.ui.FadingVerticalRecyclerView android:id="@+id/hotRecycler" android:layout_width="match_parent" android:layout_height="match_parent" android:clipToPadding="false" android:paddingStart="@dimen/dp_16" android:paddingTop="@dimen/dp_12" android:paddingEnd="@dimen/dp_16" android:paddingBottom="@dimen/dp_16" />
         <com.aiyifan.app.core.ui.SkeletonLayout android:id="@+id/hotSkeleton"
             android:layout_width="match_parent" android:layout_height="match_parent"
             android:orientation="vertical" android:paddingHorizontal="@dimen/dp_16" android:paddingTop="@dimen/dp_12"

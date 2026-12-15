@@ -11,6 +11,7 @@ import android.widget.TextView
 import androidx.core.view.ViewCompat
 import androidx.core.view.isNotEmpty
 import com.aiyifan.app.R
+import com.aiyifan.app.core.data.anime.ANIME_GENRE_CATEGORIES
 import com.aiyifan.app.core.data.anime.AnimeBrowseQuery
 import com.aiyifan.app.core.ui.AppBottomSheetDialog
 import com.aiyifan.app.core.ui.FadingHorizontalScrollView
@@ -117,8 +118,7 @@ internal fun Context.showAnimeBrowseFilters(query: AnimeBrowseQuery, onApply: (A
         AnimeBrowseQuery::season, { state, season -> state.copy(season = season) }, { it.year != null })
     sheet.row(R.string.catalog_minimum_score, numberChoices(7..9, R.string.catalog_minimum_score_value),
         AnimeBrowseQuery::minimumScore, { state, score -> state.copy(minimumScore = score) })
-    val genres = listOf("奇幻", "冒险", "日常", "校园", "科幻", "悬疑", "运动")
-    sheet.row(R.string.catalog_genre, listOf(null to all) + genres.map { it to it },
+    sheet.row(R.string.catalog_genre, listOf(null to all) + ANIME_GENRE_CATEGORIES.map { it to it },
         AnimeBrowseQuery::genre, { state, genre -> state.copy(genre = genre) })
     sheet.show()
 }

@@ -1,6 +1,7 @@
 package com.aiyifan.app.feature.video
 
 import android.content.Context
+import android.content.res.Configuration
 import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
@@ -25,6 +26,8 @@ internal class PlayerSidePanel(
     private val playerWidth: Int,
     private val wide: Boolean = false,
 ) : ComponentDialog(context, R.style.ThemeOverlay_Aiyifan_PlayerSidePanel) {
+    /** 供全屏右侧抽屉内部视图使用，保留夜间影院配色而不破坏 Dialog 自身的 Activity Window Token。 */
+    val contentContext: Context = darkCinemaContext(context)
     private lateinit var panel: FrameLayout
     private lateinit var motion: PanelMotion
     private var closing = false
@@ -47,18 +50,18 @@ internal class PlayerSidePanel(
     }
 
     override fun setContentView(view: View) {
-        val scrim = View(context).apply {
+        val scrim = View(contentContext).apply {
             setBackgroundColor(Color.BLACK)
             alpha = 0f
-            contentDescription = context.getString(R.string.player_panel_close)
+            contentDescription = contentContext.getString(R.string.player_panel_close)
             setOnClickListener { dismiss() }
         }
-        panel = FrameLayout(context).apply {
-            setBackgroundResource(R.color.surface)
+        panel = FrameLayout(contentContext).apply {
+            setBackgroundResource(R.drawable.bg_player_side_panel)
             isClickable = true
             addView(view, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         }
-        val root = FrameLayout(context).apply {
+        val root = FrameLayout(contentContext).apply {
             addView(scrim, FrameLayout.LayoutParams(-1, -1))
             // The drawer travels toward the physical right edge, including in RTL.
             val rightEdge = if (resources.configuration.layoutDirection == View.LAYOUT_DIRECTION_RTL) Gravity.START else Gravity.END
@@ -132,5 +135,21 @@ internal class PlayerSidePanel(
         onAfterExit = null
         afterExit?.invoke()
         closed?.invoke()
+    }
+
+    private companion object {
+        /**
+         * 全屏右侧抽屉固定走深色影院毛玻璃态（对齐预览 .sp-fs-drawer），
+         * 通过夜间配置上下文让内部复用的 sheet 布局自动解析深色语义色。
+         */
+        fun darkCinemaContext(base: Context): Context {
+            val config = Configuration(base.resources.configuration).apply {
+                uiMode = (uiMode and Configuration.UI_MODE_NIGHT_MASK.inv()) or Configuration.UI_MODE_NIGHT_YES
+            }
+            return android.view.ContextThemeWrapper(
+                base.createConfigurationContext(config),
+                R.style.ThemeOverlay_Aiyifan_PlayerSidePanel,
+            )
+        }
     }
 }

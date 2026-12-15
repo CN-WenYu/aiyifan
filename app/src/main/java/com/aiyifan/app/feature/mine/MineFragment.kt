@@ -4,7 +4,10 @@ import android.content.Intent
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import android.os.Bundle
 import android.view.LayoutInflater
@@ -14,16 +17,21 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.doOnLayout
 import androidx.fragment.app.Fragment
+import androidx.media3.exoplayer.offline.Download
 import com.aiyifan.app.R
 import com.aiyifan.app.core.data.AppGraph
 import com.aiyifan.app.core.ui.ThemeMode
 import com.aiyifan.app.core.ui.ThemePreferenceStore
+import com.aiyifan.app.core.ui.applySystemBarsPadding
+import com.aiyifan.app.core.ui.PressFeedbackTier
+import com.aiyifan.app.core.ui.attachPressFeedback
 import com.aiyifan.app.core.ui.createOptionsSheet
 import com.aiyifan.app.databinding.FragmentMineBinding
 import com.aiyifan.app.feature.download.showDownloadCountDialog
 import com.aiyifan.app.feature.collection.CollectionActivity
 import com.aiyifan.app.feature.history.HistoryActivity
 import com.aiyifan.app.feature.hot.HotActivity
+import com.aiyifan.app.feature.main.MainActivity
 import com.bumptech.glide.Glide
 
 class MineFragment : Fragment() {
@@ -87,14 +95,21 @@ class MineFragment : Fragment() {
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         windowRoot = requireActivity().window.decorView
-        binding.root.setOnScrollChangeListener { _, _, _, _, _ -> updateHeaderStatusBar() }
+        binding.mineScroll.setTopFadeEnabled(false)
+        binding.mineScroll.setRootDockBottomFade(true)
+        binding.mineSheet.applySystemBarsPadding(bottom = true)
+        binding.mineFloatBar.applySystemBarsPadding(top = true)
+        binding.headerPlayback.attachPressFeedback(PressFeedbackTier.ICON)
+        binding.headerExpand.attachPressFeedback(PressFeedbackTier.ICON)
+        binding.themeSettingsButton.attachPressFeedback(PressFeedbackTier.BUTTON)
+        binding.mineScroll.setOnScrollChangeListener { _, _, _, _, _ -> updateHeaderStatusBar() }
         binding.mineHeader.addOnLayoutChangeListener(headerLayoutListener)
         configureExpansion(reload = false)
         binding.mineHeader.restoreExpanded(headerExpanded)
         headerExpanded = binding.mineHeader.expanded
-        binding.mineHeader.isPageAtTop = { _binding?.root?.scrollY == 0 }
+        binding.mineHeader.isPageAtTop = { _binding?.mineScroll?.scrollY == 0 }
         binding.mineHeader.scrollPageTowardTop = { distance ->
-            val page = _binding?.root
+            val page = _binding?.mineScroll
             val before = page?.scrollY ?: 0
             page?.scrollTo(0, (before - distance).coerceAtLeast(0))
             before - (page?.scrollY ?: 0)
@@ -131,9 +146,17 @@ class MineFragment : Fragment() {
         updatePlayback()
         val themePreferenceStore = ThemePreferenceStore(requireContext())
         refreshPresentation(themePreferenceStore)
+        binding.historyButton.attachPressFeedback(PressFeedbackTier.CARD)
+        binding.collectionButton.attachPressFeedback(PressFeedbackTier.CARD)
+        binding.hotButton.attachPressFeedback(PressFeedbackTier.CARD)
+        binding.offlineTileButton.attachPressFeedback(PressFeedbackTier.CARD)
+        binding.downloadCountRow.attachPressFeedback(PressFeedbackTier.CARD)
         binding.historyButton.setOnClickListener { startActivity(Intent(requireContext(), HistoryActivity::class.java)) }
         binding.collectionButton.setOnClickListener { startActivity(Intent(requireContext(), CollectionActivity::class.java)) }
         binding.hotButton.setOnClickListener { startActivity(Intent(requireContext(), HotActivity::class.java)) }
+        binding.offlineTileButton.setOnClickListener {
+            (activity as? MainActivity)?.selectDestination(MainActivity.Destination.DOWNLOADS)
+        }
         binding.downloadCountRow.setOnClickListener {
             requireContext().showDownloadCountDialog { refreshDownloadSettings() }
         }
@@ -141,13 +164,27 @@ class MineFragment : Fragment() {
             val repository = AppGraph.downloadRepository
             if (repository.mobileDataAllowed != allowed) repository.setMobileDataAllowed(allowed)
         }
-        binding.themeSettingsButton.setOnClickListener {
+        val openThemeSheet = View.OnClickListener {
             val modes = ThemeMode.entries
             requireContext().createOptionsSheet(
                 getString(R.string.theme_settings_title),
                 modes.map { getString(it.labelRes) },
                 selectedIndex = modes.indexOf(themePreferenceStore.currentMode()),
             ) { index -> themePreferenceStore.select(modes[index]) }.show()
+        }
+        binding.themeSettingsButton.setOnClickListener(openThemeSheet)
+        viewLifecycleOwner.lifecycleScope.launch {
+            viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                val repository = AppGraph.downloadRepository
+                try {
+                    repository.awaitLoaded()
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (_: Exception) {
+                    // 保留当前已加载快照展示
+                }
+                repository.tasks.collect { refreshDownloadSettings() }
+            }
         }
     }
 
@@ -168,13 +205,23 @@ class MineFragment : Fragment() {
     internal fun headerCoversStatusBar(): Boolean {
         val views = _binding ?: return true
         if (!views.mineHeader.isLaidOut) return true
-        return views.mineHeader.bottom - views.root.scrollY >= topInset.coerceAtLeast(1)
+        return views.mineHeader.bottom - views.mineScroll.scrollY >= topInset.coerceAtLeast(1)
     }
 
     private fun updateHeaderStatusBar() {
         val covers = headerCoversStatusBar()
         if (covers == headerWasBehindStatusBar) return
         headerWasBehindStatusBar = covers
+        _binding?.mineFloatBar?.let { bar ->
+            bar.animate().cancel()
+            val offset = if (covers) 0f else -6f * resources.displayMetrics.density
+            bar.animate()
+                .alpha(if (covers) 1f else 0f)
+                .translationY(offset)
+                .setDuration(200L)
+                .start()
+        }
+        _binding?.themeSettingsButton?.isClickable = covers
         windowRoot?.let(ViewCompat::requestApplyInsets)
     }
 
@@ -221,18 +268,24 @@ class MineFragment : Fragment() {
     private fun refreshPresentation(themePreferenceStore: ThemePreferenceStore) {
         viewLifecycleOwner.lifecycleScope.launch {
             val count = AppGraph.catalogRepository.getHistory().size
-            binding.historyCount.text = count.toString()
+            _binding?.historyCount?.text = getString(R.string.mine_history_count_summary, count)
         }
-        binding.favoriteCount.text = AppGraph.catalogRepository.getFavorites().size.toString()
+        binding.favoriteCount.text = getString(
+            R.string.mine_favorite_count_summary,
+            AppGraph.catalogRepository.getFavorites().size,
+        )
         binding.themeSettingsSummary.setText(themePreferenceStore.currentMode().labelRes)
         refreshDownloadSettings()
     }
 
+    @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
     private fun refreshDownloadSettings() {
         val views = _binding ?: return
         val repository = AppGraph.downloadRepository
-        views.downloadCountValue.text = getString(R.string.download_parallel_option, repository.parallelDownloads)
+        views.downloadCountValue.text = getString(R.string.mine_parallel_value, repository.parallelDownloads)
         views.mobileDownloadSwitch.isChecked = repository.mobileDataAllowed
+        val completedCount = repository.tasks.value.count { it.download.state == Download.STATE_COMPLETED }
+        views.offlineCount.text = getString(R.string.mine_offline_count_summary, completedCount)
     }
 
     private fun configureExpansion(reload: Boolean = true, forceReload: Boolean = false) {
@@ -270,7 +323,7 @@ class MineFragment : Fragment() {
     override fun onDestroyView() {
         windowRoot?.removeOnLayoutChangeListener(windowLayoutListener)
         windowRoot = null
-        _binding?.root?.setOnScrollChangeListener(null as View.OnScrollChangeListener?)
+        _binding?.mineScroll?.setOnScrollChangeListener(null as View.OnScrollChangeListener?)
         _binding?.mineHeader?.removeOnLayoutChangeListener(headerLayoutListener)
         _binding?.mineHeader?.cancelInteraction()
         _binding?.mineHeader?.listener = null

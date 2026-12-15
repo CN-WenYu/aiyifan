@@ -5,9 +5,9 @@
     android:layout_height="wrap_content"
     android:orientation="vertical">
 
-    <View android:layout_width="32dp" android:layout_height="4dp"
+    <View android:layout_width="38dp" android:layout_height="@dimen/dp_4"
         android:layout_gravity="center_horizontal" android:layout_marginTop="10dp"
-        android:background="@drawable/bg_download_sheet_handle" android:importantForAccessibility="no" />
+        android:background="@drawable/bg_sheet_handle" android:importantForAccessibility="no" />
 
     <LinearLayout android:id="@+id/sheetHeader" android:layout_width="match_parent" android:layout_height="wrap_content"
         android:paddingStart="20dp" android:paddingEnd="8dp" android:paddingTop="12dp"
@@ -25,6 +25,13 @@
             android:background="?attr/selectableItemBackgroundBorderless" android:src="@drawable/ic_close"
             android:padding="14dp" android:contentDescription="@string/download_sheet_close" app:tint="@color/text_secondary" />
     </LinearLayout>
+
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="@dimen/dp_1"
+        android:layout_marginTop="@dimen/dp_6"
+        android:background="@color/outline"
+        android:importantForAccessibility="no" />
 
     <LinearLayout
         android:id="@+id/animeDownloadSourceBar"
@@ -101,11 +108,11 @@
 
     <FrameLayout android:id="@+id/sheetBody" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1">
 
-        <androidx.recyclerview.widget.RecyclerView android:id="@+id/episodes" android:layout_width="match_parent"
+        <com.aiyifan.app.core.ui.FadingVerticalRecyclerView android:id="@+id/episodes" android:layout_width="match_parent"
             android:layout_height="match_parent" android:paddingHorizontal="16dp"
             android:paddingBottom="12dp" android:clipToPadding="false" />
 
-        <androidx.core.widget.NestedScrollView
+        <com.aiyifan.app.core.ui.FadingNestedScrollView
             android:id="@+id/animeSourcePickerScroll"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
@@ -119,16 +126,16 @@
                 android:orientation="vertical"
                 android:paddingHorizontal="16dp"
                 android:paddingBottom="12dp" />
-        </androidx.core.widget.NestedScrollView>
+        </com.aiyifan.app.core.ui.FadingNestedScrollView>
 
-        <androidx.core.widget.NestedScrollView android:id="@+id/statusScroll" android:layout_width="match_parent"
+        <com.aiyifan.app.core.ui.FadingNestedScrollView android:id="@+id/statusScroll" android:layout_width="match_parent"
             android:layout_height="match_parent" android:visibility="gone" android:fillViewport="true">
             <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:orientation="vertical" android:paddingHorizontal="20dp" android:paddingVertical="12dp">
 
                 <com.google.android.material.progressindicator.LinearProgressIndicator android:id="@+id/preparationProgress"
-                    android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginBottom="16dp" android:indeterminate="true"
-                    app:indicatorColor="@color/accent" app:trackColor="@color/chip_bg" app:trackThickness="4dp" app:trackCornerRadius="2dp" />
+                    style="@style/Widget.Aiyifan.LinearProgress"
+                    android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginBottom="16dp" android:indeterminate="true" />
 
                 <TextView android:id="@+id/statusTitle" android:layout_width="match_parent" android:layout_height="wrap_content"
                     android:textColor="@color/text_primary" android:textSize="@dimen/sp_16"
@@ -155,7 +162,7 @@
                 <LinearLayout android:id="@+id/resultList" android:layout_width="match_parent" android:layout_height="wrap_content"
                     android:layout_marginTop="8dp" android:orientation="vertical" android:visibility="gone" />
             </LinearLayout>
-        </androidx.core.widget.NestedScrollView>
+        </com.aiyifan.app.core.ui.FadingNestedScrollView>
     </FrameLayout>
 
     <View android:id="@+id/footerDivider" android:layout_width="match_parent" android:layout_height="1dp" android:background="@color/outline" />
