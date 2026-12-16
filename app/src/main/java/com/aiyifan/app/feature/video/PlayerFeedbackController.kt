@@ -90,7 +90,7 @@ internal class PlayerFeedbackState(
  */
 internal class PlayerFeedbackController(
     private val feedbackView: TextView,
-    defaultAutoHideDelayMs: Long = PlayerFeedbackState.DEFAULT_AUTO_HIDE_DELAY_MS,
+    private val defaultAutoHideDelayMs: Long = PlayerFeedbackState.DEFAULT_AUTO_HIDE_DELAY_MS,
 ) {
     private var pendingAutoHide: Runnable? = null
 
@@ -150,7 +150,7 @@ internal class PlayerFeedbackController(
 
     fun showTransient(
         text: CharSequence,
-        autoHideDelayMs: Long? = PlayerFeedbackState.DEFAULT_AUTO_HIDE_DELAY_MS,
+        autoHideDelayMs: Long? = defaultAutoHideDelayMs,
         announcePolite: Boolean = true,
     ) = state.showTransient(text, autoHideDelayMs, announcePolite)
 

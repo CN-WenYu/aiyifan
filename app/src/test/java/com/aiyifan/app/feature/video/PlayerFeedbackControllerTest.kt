@@ -122,4 +122,11 @@ class PlayerFeedbackControllerTest {
         assertFalse(harness.visible)
         assertNull(harness.scheduledDelayMs)
     }
+
+    @Test
+    fun `custom default auto hide delay applies when showTransient uses default delay`() {
+        val harness = Harness(defaultDelayMs = 2_800L)
+        harness.state.showTransient("自定义默认延时")
+        assertEquals(2_800L, harness.scheduledDelayMs)
+    }
 }
