@@ -18,6 +18,25 @@ class DownloadLayoutContractTest {
         assertEquals("72dp", view(completed, "poster").getAttribute("android:layout_width"))
         assertEquals("94dp", view(completed, "poster").getAttribute("android:layout_height"))
         assertEquals("48dp", view(completed, "playButton").getAttribute("android:layout_height"))
+
+        val library = root(layout("fragment_download_library"))
+        assertEquals("68dp", view(library, "queueEntry").getAttribute("android:minHeight"))
+        val badgeFlow = view(library, "queueBadgeFlow")
+        assertEquals("chain", badgeFlow.getAttribute("app:flow_wrapMode"))
+        assertEquals("packed", badgeFlow.getAttribute("app:flow_horizontalStyle"))
+        assertEquals("0", badgeFlow.getAttribute("app:flow_horizontalBias"))
+        assertEquals("queueTitleText,queueStatusBadge,queueFailedBadge", badgeFlow.getAttribute("app:constraint_referenced_ids"))
+        assertEquals("true", view(library, "queueTitleText").getAttribute("app:layout_constrainedWidth"))
+        assertEquals("true", view(library, "queueStatusBadge").getAttribute("app:layout_constrainedWidth"))
+        assertEquals("true", view(library, "queueFailedBadge").getAttribute("app:layout_constrainedWidth"))
+        assertEquals("true", view(library, "queueSlotViewport").getAttribute("android:clipChildren"))
+        assertEquals("@layout/view_download_queue_slot", view(library, "queueSlotPrimary").getAttribute("layout"))
+        assertEquals("@layout/view_download_queue_slot", view(library, "queueSlotSecondary").getAttribute("layout"))
+
+        val slot = root(layout("view_download_queue_slot"))
+        assertEquals("1", view(slot, "slotTitle").getAttribute("android:maxLines"))
+        assertEquals("tnum", view(slot, "slotStatus").getAttribute("android:fontFeatureSettings"))
+        assertEquals("@style/Widget.Aiyifan.LinearProgress.Thin", view(slot, "slotProgress").getAttribute("style"))
     }
 
     private fun layout(name: String): File = sequenceOf(

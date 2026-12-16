@@ -245,3 +245,41 @@ export struct FullscreenDrawer {
     .height('100%');
   }
 }
+
+@Component
+export struct VideoPanelOverlay {
+  @Prop darkMode: boolean = true;
+  @Prop fullscreen: boolean = false;
+  @Prop title: string = '';
+  @Prop subtitle: string = '';
+  @Prop actionLabel: string = '';
+  @Prop options: SheetOption[] = [];
+  onClose: () => void = () => {};
+  onSelectOption: (id: string) => void = () => {};
+  onAction: () => void = () => {};
+
+  build() {
+    if (this.fullscreen) {
+      FullscreenDrawer({
+        title: this.title,
+        subtitle: this.subtitle,
+        options: this.options,
+        footerActionLabel: this.actionLabel,
+        onClose: () => this.onClose(),
+        onSelectOption: (id: string) => this.onSelectOption(id),
+        onFooterAction: () => this.onAction()
+      });
+    } else {
+      CapsuleBottomSheet({
+        darkMode: this.darkMode,
+        title: this.title,
+        subtitle: this.subtitle,
+        primaryActionLabel: this.actionLabel,
+        options: this.options,
+        onClose: () => this.onClose(),
+        onSelectOption: (id: string) => this.onSelectOption(id),
+        onPrimaryAction: () => this.onAction()
+      });
+    }
+  }
+}

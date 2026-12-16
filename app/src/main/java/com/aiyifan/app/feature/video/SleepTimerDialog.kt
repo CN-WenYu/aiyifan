@@ -47,6 +47,7 @@ object SleepTimerDialog {
         windowType: Int? = null,
         panel: PlayerSidePanel? = null,
         inPlayer: Boolean = false,
+        onSelectedOption: ((SleepTimerOption) -> Unit)? = null,
         present: (Dialog) -> Unit,
     ): Dialog {
         val themedContext = if (windowType == null) context else ContextThemeWrapper(context, R.style.AppTheme)
@@ -57,7 +58,11 @@ object SleepTimerDialog {
         val title = label(context, controller.sleepTimerState)
         val subtitle = context.getString(R.string.sleep_timer_subtitle)
         val selected = DISPLAY_ORDER.indexOf(controller.sleepTimerState.option).coerceAtLeast(0)
-        val select: (Int) -> Unit = { controller.setSleepTimer(DISPLAY_ORDER[it]) }
+        val select: (Int) -> Unit = {
+            val option = DISPLAY_ORDER[it]
+            controller.setSleepTimer(option)
+            onSelectedOption?.invoke(option)
+        }
         val dialog = when {
             panel != null -> panel.apply {
                 setRichOptionsContent(

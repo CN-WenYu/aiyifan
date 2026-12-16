@@ -184,8 +184,23 @@ class VideoPlayerLayoutTest {
         assertNotNull(viewWithId(document, "offlineOtherVideosSection"))
         assertNotNull(viewWithId(document, "offlineOtherVideosList"))
         assertNotNull(viewWithId(document, "relatedOfflineEmptySection"))
+        assertNotNull(viewWithId(document, "relatedSeriesSection"))
+        assertNotNull(viewWithId(document, "relatedSeriesTitle"))
+        assertNotNull(viewWithId(document, "relatedSeriesCount"))
+        val seriesRail = viewWithId(document, "relatedSeriesRecycler")!!
+        assertEquals("com.aiyifan.app.core.ui.FadingHorizontalRecyclerView", seriesRail.tagName)
+        assertEquals("false", seriesRail.getAttribute("android:clipToPadding"))
+        assertEquals("@dimen/episode_rail_padding", seriesRail.getAttribute("android:paddingHorizontal"))
+        val seriesRailWrapper = seriesRail.parentNode as Element
+        assertEquals("@dimen/episode_rail_negative_margin", seriesRailWrapper.getAttribute("android:layout_marginHorizontal"))
         assertNotNull(viewWithId(document, "relatedVideosSection"))
         assertNotNull(viewWithId(document, "relatedVideosRecycler"))
+
+        val seriesCard = parseLayout("item_related_series_video.xml")
+        assertNotNull(viewWithId(seriesCard, "seriesCardPoster"))
+        assertNotNull(viewWithId(seriesCard, "seriesCardRelationBadge"))
+        assertNotNull(viewWithId(seriesCard, "seriesCardScoreBadge"))
+        assertNotNull(viewWithId(seriesCard, "seriesCardTitle"))
 
         val offlineRow = parseLayout("item_offline_library_row.xml")
         assertNotNull(viewWithId(offlineRow, "offlineLibCover"))

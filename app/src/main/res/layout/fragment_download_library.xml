@@ -121,53 +121,106 @@
                     android:layout_weight="1"
                     android:orientation="vertical">
 
-                    <LinearLayout
+                    <androidx.constraintlayout.widget.ConstraintLayout
+                        android:id="@+id/queueHeaderRow"
                         android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:gravity="center_vertical"
-                        android:orientation="horizontal">
+                        android:layout_height="wrap_content">
+
+                        <androidx.constraintlayout.helper.widget.Flow
+                            android:id="@+id/queueBadgeFlow"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginEnd="@dimen/dp_6"
+                            app:constraint_referenced_ids="queueTitleText,queueStatusBadge,queueFailedBadge"
+                            app:flow_horizontalAlign="start"
+                            app:flow_horizontalBias="0"
+                            app:flow_horizontalGap="@dimen/dp_6"
+                            app:flow_horizontalStyle="packed"
+                            app:flow_verticalAlign="center"
+                            app:flow_verticalGap="@dimen/dp_4"
+                            app:flow_wrapMode="chain"
+                            app:layout_constraintBottom_toBottomOf="parent"
+                            app:layout_constraintEnd_toStartOf="@id/queueMeta"
+                            app:layout_constraintStart_toStartOf="parent"
+                            app:layout_constraintTop_toTopOf="parent"
+                            app:layout_goneMarginEnd="@dimen/dp_0" />
 
                         <TextView
+                            android:id="@+id/queueTitleText"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
+                            android:ellipsize="end"
+                            android:importantForAccessibility="no"
+                            android:maxLines="1"
                             android:text="@string/download_queue_title"
                             android:textColor="@color/text_primary"
                             android:textSize="@dimen/sp_14"
-                            android:textStyle="bold" />
+                            android:textStyle="bold"
+                            app:layout_constrainedWidth="true" />
 
                         <TextView
                             android:id="@+id/queueStatusBadge"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:layout_marginStart="@dimen/dp_6"
                             android:background="@drawable/bg_mine_icon"
                             android:ellipsize="end"
+                            android:importantForAccessibility="no"
                             android:maxLines="1"
                             android:paddingHorizontal="@dimen/dp_7"
                             android:paddingVertical="@dimen/dp_2"
                             android:textColor="@color/accent_text"
                             android:textSize="@dimen/sp_10"
-                            android:textStyle="bold" />
-                    </LinearLayout>
+                            android:textStyle="bold"
+                            app:layout_constrainedWidth="true" />
 
-                    <TextView
-                        android:id="@+id/queueSummary"
+                        <TextView
+                            android:id="@+id/queueFailedBadge"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:background="@drawable/bg_queue_badge_failed"
+                            android:ellipsize="end"
+                            android:importantForAccessibility="no"
+                            android:maxLines="1"
+                            android:paddingHorizontal="@dimen/dp_7"
+                            android:paddingVertical="@dimen/dp_2"
+                            android:textColor="@color/destructive_text"
+                            android:textSize="@dimen/sp_10"
+                            android:textStyle="bold"
+                            android:visibility="gone"
+                            app:layout_constrainedWidth="true" />
+
+                        <TextView
+                            android:id="@+id/queueMeta"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:fontFeatureSettings="tnum"
+                            android:importantForAccessibility="no"
+                            android:includeFontPadding="false"
+                            android:maxLines="1"
+                            android:textColor="@color/text_secondary"
+                            android:textSize="@dimen/sp_11"
+                            android:visibility="gone"
+                            app:layout_constraintBottom_toBottomOf="@id/queueBadgeFlow"
+                            app:layout_constraintEnd_toEndOf="parent"
+                            app:layout_constraintTop_toTopOf="@id/queueBadgeFlow" />
+                    </androidx.constraintlayout.widget.ConstraintLayout>
+
+                    <FrameLayout
+                        android:id="@+id/queueSlotViewport"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="@dimen/dp_3"
-                        android:ellipsize="end"
-                        android:maxLines="1"
-                        android:textColor="@color/text_secondary"
-                        android:textSize="@dimen/sp_12" />
+                        android:layout_marginTop="@dimen/dp_4"
+                        android:clipChildren="true"
+                        android:clipToPadding="true">
 
-                    <com.google.android.material.progressindicator.LinearProgressIndicator
-                        android:id="@+id/queueProgress"
-                        style="@style/Widget.Aiyifan.LinearProgress.Thin"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="@dimen/dp_7"
-                        android:max="100"
-                        android:visibility="gone" />
+                        <include
+                            android:id="@+id/queueSlotPrimary"
+                            layout="@layout/view_download_queue_slot" />
+
+                        <include
+                            android:id="@+id/queueSlotSecondary"
+                            layout="@layout/view_download_queue_slot" />
+                    </FrameLayout>
                 </LinearLayout>
 
                 <ImageView

@@ -7,11 +7,10 @@ import androidx.annotation.OptIn
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.offline.Download
 import com.aiyifan.app.core.data.AppGraph
-import com.aiyifan.app.core.data.ShortDramaDiscovery
+import com.aiyifan.app.core.data.RelatedContentFeed
+import com.aiyifan.app.core.data.RelatedVideosRepository
 import com.aiyifan.app.core.download.OfflineDownloadRepository
 import com.aiyifan.app.core.model.VideoDetail
-import com.aiyifan.app.core.model.VideoSummary
-import kotlinx.coroutines.CancellationException
 import java.io.File
 import java.util.Locale
 
@@ -75,70 +74,9 @@ internal object PlayerOfflineRelatedHelper {
             .sortedByDescending { it.totalBytes }
     }
 
-    suspend fun loadRelatedVideos(detail: VideoDetail, kind: PlayerMediaKind): List<VideoSummary> {
-        return when (kind) {
-            PlayerMediaKind.ANIME -> {
-                val rankingItems = try {
-                    AppGraph.animeExplore.ranking(0).items
-                } catch (error: CancellationException) {
-                    throw error
-                } catch (_: Exception) {
-                    emptyList()
-                }
-                val sourceItems = rankingItems.ifEmpty {
-                    try {
-                        AppGraph.animeExplore.recommendations(0).items
-                    } catch (error: CancellationException) {
-                        throw error
-                    } catch (_: Exception) {
-                        emptyList()
-                    }
-                }
-                sourceItems
-                    .filter { it.mediaKey != detail.mediaKey }
-                    .distinctBy { it.mediaKey }
-                    .take(6)
-                    .map { subject ->
-                        VideoSummary(
-                            mediaKey = subject.mediaKey,
-                            title = subject.title,
-                            coverUrl = subject.coverUrl.orEmpty(),
-                            videoType = 2,
-                            score = subject.score,
-                            contentType = subject.genre,
-                            mediaType = "番剧",
-                            releaseDate = subject.releaseDate,
-                            updateStatus = subject.episodeCount?.takeIf { it > 0 }?.let { "共 ${it} 集" },
-                        )
-                    }
-            }
-            PlayerMediaKind.SHORT_DRAMA -> {
-                val page = try {
-                    AppGraph.catalogRepository.getShortDramaPage(1, 12)
-                } catch (error: CancellationException) {
-                    throw error
-                } catch (_: Exception) {
-                    null
-                }
-                val candidates = page?.videos.orEmpty()
-                    .filter { it.mediaKey != detail.mediaKey && it.mediaKey.isNotBlank() }
-                    .distinctBy { it.mediaKey }
-                candidates.take(6)
-            }
-            else -> {
-                val candidates = AppGraph.catalogRepository.getHotVideos(refresh = false)
-                    .filter { it.mediaKey != detail.mediaKey && it.mediaKey.isNotBlank() }
-                    .distinctBy { it.mediaKey }
-                val preferred = when (kind) {
-                    PlayerMediaKind.MOVIE -> candidates.filter {
-                        it.mediaType?.contains("电影") == true || it.videoType == 1
-                    }
-                    else -> candidates.filter {
-                        it.videoType != 3 && !ShortDramaDiscovery.isShortDramaType(it.mediaType)
-                    }
-                }
-                (preferred + candidates).distinctBy { it.mediaKey }.take(6)
-            }
-        }
-    }
+    suspend fun loadRelatedFeed(
+        detail: VideoDetail,
+        kind: PlayerMediaKind,
+        maxRecommendations: Int = RelatedVideosRepository.DEFAULT_RECOMMENDATION_LIMIT,
+    ): RelatedContentFeed = AppGraph.relatedVideosRepository.load(detail, kind, maxRecommendations)
 }

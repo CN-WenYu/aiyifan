@@ -1,5 +1,7 @@
+import { RelatedVideoItem } from '../common/network/AnimeRelatedCatalog';
 import { CatalogDetail, CatalogEpisode } from '../common/network/VideoCatalog';
 import { isAnimeVideo, paletteFor, RADIUS, SPACE, ThemePalette } from '../common/theme/CapsuleTheme';
+import { RelatedVideoSections } from './RelatedVideoSections';
 
 @Component
 export struct VideoDetailBody {
@@ -14,7 +16,10 @@ export struct VideoDetailBody {
   @Prop savingFavorite: boolean = false;
   @Prop audioOnlyMode: boolean = false;
   @Prop activeResolution: string = '1080P';
+  @Prop seriesItems: RelatedVideoItem[] = [];
+  @Prop recommendations: RelatedVideoItem[] = [];
   @State descExpanded: boolean = false;
+  bodyScroller: Scroller = new Scroller();
   private episodeScroller: Scroller = new Scroller();
   onRetryDetail: () => void = () => {};
   onToggleFavorite: () => void = () => {};
@@ -24,13 +29,14 @@ export struct VideoDetailBody {
   onOpenResolution: () => void = () => {};
   onOpenAllEpisodes: () => void = () => {};
   onSelectEpisode: (episode: CatalogEpisode) => void = () => {};
+  onSelectRelatedVideo: (mediaKey: string) => void = () => {};
 
   private theme(): ThemePalette {
     return paletteFor(this.darkMode);
   }
 
   build() {
-    Scroll() {
+    Scroll(this.bodyScroller) {
       Column({ space: SPACE.section }) {
         Column({ space: SPACE.xs }) {
           Text(this.detail.title || '视频详情')
@@ -271,6 +277,15 @@ export struct VideoDetailBody {
         .onClick(() => {
           this.descExpanded = !this.descExpanded;
         });
+
+        if (this.seriesItems.length > 0 || this.recommendations.length > 0) {
+          RelatedVideoSections({
+            darkMode: this.darkMode,
+            seriesItems: this.seriesItems,
+            recommendations: this.recommendations,
+            onSelectVideo: (mediaKey: string) => this.onSelectRelatedVideo(mediaKey)
+          });
+        }
       }
       .width('100%')
       .padding({ left: SPACE.pageX, right: SPACE.pageX, top: SPACE.section, bottom: 32 });

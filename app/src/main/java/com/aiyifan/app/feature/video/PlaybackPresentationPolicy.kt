@@ -28,13 +28,19 @@ object PlaybackPresentationPolicy {
 
 enum class VideoPlayerBackAction {
     EXIT_FULL_SCREEN,
+    POP_PREVIOUS_VIDEO,
     MINIMIZE_TO_IN_APP_PLAYER,
     NAVIGATE_UP,
 }
 
 object VideoPlayerBackBehavior {
-    fun action(isFullScreen: Boolean, canMinimizeInApp: Boolean): VideoPlayerBackAction = when {
+    fun action(
+        isFullScreen: Boolean,
+        canMinimizeInApp: Boolean,
+        hasPreviousVideo: Boolean = false,
+    ): VideoPlayerBackAction = when {
         isFullScreen -> VideoPlayerBackAction.EXIT_FULL_SCREEN
+        hasPreviousVideo -> VideoPlayerBackAction.POP_PREVIOUS_VIDEO
         canMinimizeInApp -> VideoPlayerBackAction.MINIMIZE_TO_IN_APP_PLAYER
         else -> VideoPlayerBackAction.NAVIGATE_UP
     }
