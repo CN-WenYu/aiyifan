@@ -41,7 +41,7 @@ class VideoListAdapter(
     }
 
     override fun onViewRecycled(holder: VideoViewHolder) {
-        holder.itemView.animate().cancel()
+        holder.itemView.cancelStaggeredEntrance()
         super.onViewRecycled(holder)
     }
 

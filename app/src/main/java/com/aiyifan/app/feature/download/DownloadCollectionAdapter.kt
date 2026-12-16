@@ -15,6 +15,7 @@ import com.aiyifan.app.R
 import com.aiyifan.app.core.model.EpisodeTitles
 import com.aiyifan.app.core.ui.StaggeredEntranceAnimator
 import com.aiyifan.app.core.ui.SwipeRevealCoordinator
+import com.aiyifan.app.core.ui.cancelStaggeredEntrance
 import com.aiyifan.app.core.ui.clipToRoundedOutline
 import com.aiyifan.app.databinding.ItemDownloadCollectionEpisodeBinding
 import com.bumptech.glide.Glide
@@ -126,7 +127,7 @@ internal class DownloadCollectionAdapter(
 
     override fun onViewRecycled(holder: Holder) {
         swipeCoordinator.recycle(holder.binding.swipeLayout)
-        holder.binding.root.animate().cancel()
+        holder.binding.root.cancelStaggeredEntrance()
         super.onViewRecycled(holder)
     }
 }

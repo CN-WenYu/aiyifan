@@ -25,6 +25,7 @@ import com.aiyifan.app.core.ui.StaggeredEntranceAnimator
 import com.aiyifan.app.core.ui.applySystemBarsPadding
 import com.aiyifan.app.core.ui.attachPressFeedback
 import com.aiyifan.app.core.ui.calculateListDiff
+import com.aiyifan.app.core.ui.cancelStaggeredEntrance
 import com.aiyifan.app.core.ui.catalogChip
 import com.aiyifan.app.core.ui.clipToRoundedOutline
 import com.aiyifan.app.core.ui.setRichOptionsContent
@@ -416,7 +417,7 @@ class CollectionActivity : AppCompatActivity() {
         }
 
         override fun onViewRecycled(holder: Holder) {
-            holder.itemView.animate().cancel()
+            holder.itemView.cancelStaggeredEntrance()
             super.onViewRecycled(holder)
         }
 

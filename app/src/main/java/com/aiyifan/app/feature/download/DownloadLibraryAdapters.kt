@@ -19,6 +19,7 @@ import com.aiyifan.app.core.ui.StaggeredEntranceAnimator
 import com.aiyifan.app.core.ui.SwipeRevealCoordinator
 import com.aiyifan.app.core.ui.SwipeRevealLayout
 import com.aiyifan.app.core.ui.attachPressFeedback
+import com.aiyifan.app.core.ui.cancelStaggeredEntrance
 import com.aiyifan.app.core.ui.clipToRoundedOutline
 import com.bumptech.glide.Glide
 import java.io.File
@@ -150,7 +151,7 @@ internal class DownloadAdapter(
 
     override fun onViewRecycled(holder: Holder) {
         swipeCoordinator.recycle(holder.binding.swipeLayout)
-        holder.binding.root.animate().cancel()
+        holder.binding.root.cancelStaggeredEntrance()
         super.onViewRecycled(holder)
     }
 }
@@ -232,7 +233,7 @@ internal class DownloadFilmAdapter(
 
     override fun onViewRecycled(holder: Holder) {
         swipeCoordinator.recycle(holder.binding.swipeLayout)
-        holder.binding.root.animate().cancel()
+        holder.binding.root.cancelStaggeredEntrance()
         super.onViewRecycled(holder)
     }
 }

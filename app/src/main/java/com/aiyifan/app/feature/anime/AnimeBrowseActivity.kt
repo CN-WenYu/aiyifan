@@ -33,6 +33,7 @@ import com.aiyifan.app.feature.video.VideoPlayerActivity
 import com.aiyifan.app.core.ui.StaggeredEntranceAnimator
 import com.aiyifan.app.core.ui.PressFeedbackTier
 import com.aiyifan.app.core.ui.attachPressFeedback
+import com.aiyifan.app.core.ui.cancelStaggeredEntrance
 import com.aiyifan.app.core.ui.clipToRoundedOutline
 import com.google.android.material.tabs.TabLayout
 import kotlinx.coroutines.launch
@@ -269,7 +270,7 @@ private class AnimeBrowseAdapter(
     }
 
     override fun onViewRecycled(holder: Holder) {
-        holder.binding.root.animate().cancel()
+        holder.binding.root.cancelStaggeredEntrance()
         super.onViewRecycled(holder)
     }
 }

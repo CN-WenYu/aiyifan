@@ -14,6 +14,7 @@ import com.aiyifan.app.core.ui.StaggeredEntranceAnimator
 import com.aiyifan.app.core.ui.attachPressFeedback
 import com.aiyifan.app.core.ui.bindPosterCaption
 import com.aiyifan.app.core.ui.calculateListDiff
+import com.aiyifan.app.core.ui.cancelStaggeredEntrance
 import com.aiyifan.app.core.ui.clipToRoundedOutline
 import com.bumptech.glide.RequestManager
 import com.bumptech.glide.Priority
@@ -126,7 +127,7 @@ class HomeVideoAdapter(
     override fun getItemCount(): Int = items.size
 
     override fun onViewRecycled(holder: RecyclerView.ViewHolder) {
-        holder.itemView.animate().cancel()
+        holder.itemView.cancelStaggeredEntrance()
         if (holder is CardViewHolder) holder.recycle()
         super.onViewRecycled(holder)
     }

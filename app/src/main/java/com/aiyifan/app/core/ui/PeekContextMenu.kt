@@ -53,6 +53,13 @@ internal fun showPeekContextMenu(
 
     // 同一窗口仅允许展示一个浮起预览，忽略多指同时长按的二次触发，避免前一张锚点卡片遗留在 INVISIBLE 状态
     if (peekCapturing || decor.findViewWithTag<View>(PEEK_OVERLAY_TAG) != null) return
+    if (anchorCard.getTag(R.id.tag_stagger_animating) == true) {
+        anchorCard.cancelStaggeredEntrance()
+    } else {
+        anchorCard.animate().cancel()
+        anchorCard.scaleX = 1f
+        anchorCard.scaleY = 1f
+    }
     anchorCard.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
 
     captureAnchorSnapshot(activity, decor, anchorCard) { snapshot ->
