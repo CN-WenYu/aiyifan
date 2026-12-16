@@ -2,8 +2,6 @@ package com.aiyifan.app.feature.home
 
 import android.content.Intent
 import android.net.ConnectivityManager
-import android.net.Network
-import android.net.NetworkCapabilities
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -14,31 +12,24 @@ import android.view.ViewGroup
 import android.widget.Toast
 import androidx.annotation.VisibleForTesting
 import androidx.core.view.children
-import androidx.core.view.isNotEmpty
-import androidx.core.view.setMargins
+import androidx.core.view.isVisible
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
-import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.ConcatAdapter
+import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
-import androidx.core.view.isVisible
 import com.aiyifan.app.R
 import com.aiyifan.app.core.data.AppGraph
-import com.aiyifan.app.core.data.anime.isAnimeKey
 import com.aiyifan.app.core.data.HomeVideoPage
-import com.aiyifan.app.core.data.withReleaseDate
+import com.aiyifan.app.core.data.anime.isAnimeKey
 import com.aiyifan.app.core.model.Category
 import com.aiyifan.app.core.model.VideoSummary
-import com.aiyifan.app.core.ui.ContentStatusKind
 import com.aiyifan.app.core.ui.PressFeedbackTier
 import com.aiyifan.app.core.ui.applySystemBarsPadding
 import com.aiyifan.app.core.ui.attachPressFeedback
-import com.aiyifan.app.core.ui.catalogChip
 import com.aiyifan.app.core.ui.hasValidatedInternet
-import com.aiyifan.app.core.ui.renderContentStatus
 import com.aiyifan.app.core.ui.replayStaggeredEntrance
 import com.aiyifan.app.core.ui.resumedImageRequests
-import com.aiyifan.app.core.ui.setCollapsingEnabled
 import com.aiyifan.app.core.ui.syncStatusViewportPadding
 import com.aiyifan.app.databinding.FragmentHomeBinding
 import com.aiyifan.app.feature.history.HistoryActivity
@@ -49,8 +40,6 @@ import com.aiyifan.app.feature.video.VideoPlayerActivity
 import com.bumptech.glide.RequestManager
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.cancelChildren
-import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 
 class HomeFragment : Fragment() {
@@ -78,7 +67,7 @@ class HomeFragment : Fragment() {
     private var navigationJob: Job? = null
     private var navigationRefreshPending = false
     private var pageJob: Job? = null
-    private lateinit var releaseDateJobs: Job
+    private val releaseDateJobs = mutableListOf<Job>()
     private var connectivityCallback: ConnectivityManager.NetworkCallback? = null
     private val mainHandler = Handler(Looper.getMainLooper())
     private var networkAvailable: Boolean? = null
@@ -94,7 +83,6 @@ class HomeFragment : Fragment() {
     }
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
-        releaseDateJobs = Job(viewLifecycleOwner.lifecycleScope.coroutineContext[Job])
         images = resumedImageRequests()
         bannerAdapter = HomeBannerAdapter(images) { video ->
             startActivity(VideoPlayerActivity.intent(requireContext(), video.mediaKey, autoPlayAnime = video.mediaKey.isAnimeKey()))
@@ -106,26 +94,28 @@ class HomeFragment : Fragment() {
         continueAdapter = ContinueWatchingAdapter(
             images = images,
             onOpen = { startActivity(VideoPlayerActivity.intent(requireContext(), it.mediaKey, autoPlayAnime = it.mediaKey.isAnimeKey())) },
-            onHide = { continueStore.hide(it); refreshContinueWatching() },
+            onRemove = { record ->
+                continueStore.hide(record)
+                repository.removeHistory(setOf(record.mediaKey))
+                refreshContinueWatching()
+            },
             onAll = { startActivity(Intent(requireContext(), HistoryActivity::class.java)) },
         )
         statusAdapter = HomeStatusAdapter { loadHome(forceRefresh = true) }
-        val grid = GridLayoutManager(requireContext(), 3)
+        val grid = object : GridLayoutManager(requireContext(), 3) {
+            override fun canScrollVertically(): Boolean =
+                currentFeedStatus != HomeStatus.LOADING && super.canScrollVertically()
+        }
         grid.spanSizeLookup = object : GridLayoutManager.SpanSizeLookup() {
-            override fun getSpanSize(position: Int): Int =
-                when {
-                    position < bannerAdapter.itemCount -> grid.spanCount
-                    position < bannerAdapter.itemCount + continueAdapter.itemCount -> grid.spanCount
-                    position < bannerAdapter.itemCount + continueAdapter.itemCount + statusAdapter.itemCount -> grid.spanCount
-                    else -> adapter.spanSizeAt(
-                        position - bannerAdapter.itemCount - continueAdapter.itemCount - statusAdapter.itemCount,
-                        grid.spanCount,
-                    )
-                }
+            override fun getSpanSize(position: Int): Int {
+                val cardsStart = bannerAdapter.itemCount + continueAdapter.itemCount + statusAdapter.itemCount
+                return if (position < cardsStart) grid.spanCount else adapter.spanSizeAt(position - cardsStart, grid.spanCount)
+            }
         }
         binding.videoRecycler.applySystemBarsPadding(bottom = true)
         binding.videoRecycler.setRootDockBottomFade(true)
         binding.videoRecycler.layoutManager = grid
+        binding.videoRecycler.itemAnimator = null
         binding.videoRecycler.adapter = ConcatAdapter(bannerAdapter, continueAdapter, statusAdapter, adapter)
         refreshContinueWatching()
         binding.homeRefresh.setColorSchemeResources(R.color.accent)
@@ -159,8 +149,7 @@ class HomeFragment : Fragment() {
                 else NavigationResultsActivity.forChannels(requireContext(), channels, selectedCategory?.id))
         }
         binding.homeRefresh.setOnRefreshListener { loadHome(forceRefresh = true) }
-        // 顶部栏可随列表滚出屏幕：只有列表真正到顶时才允许下拉刷新，
-        // 否则下拽手势会先被 SwipeRefreshLayout 吃掉，AppBarLayout 收不回去
+        // 仅列表到顶时才允许下拉刷新，避免下拽手势提前被 SwipeRefreshLayout 拦截导致顶栏无法展开
         binding.homeRefresh.setOnChildScrollUpCallback { _, _ ->
             binding.videoRecycler.canScrollVertically(-1)
         }
@@ -171,18 +160,11 @@ class HomeFragment : Fragment() {
     }
 
     private fun observeConnectivity() {
-        val callback = object : ConnectivityManager.NetworkCallback() {
-            private fun refreshConnectivity() {
-                mainHandler.post {
-                    if (connectivityCallback === this && _binding != null) updateConnectivity()
-                }
-            }
-            override fun onAvailable(network: Network) = refreshConnectivity()
-            override fun onLost(network: Network) = refreshConnectivity()
-            override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) = refreshConnectivity()
-        }
-        connectivityCallback = callback
-        connectivityManager.registerDefaultNetworkCallback(callback)
+        connectivityCallback = connectivityManager.registerHomeNetworkObserver(
+            handler = mainHandler,
+            isActiveCallback = { connectivityCallback === it && _binding != null },
+            onChanged = ::updateConnectivity,
+        )
         updateConnectivity()
     }
 
@@ -215,10 +197,15 @@ class HomeFragment : Fragment() {
         _binding?.homeRefresh?.isRefreshing = false
     }
 
+    private fun clearReleaseDateJobs() {
+        releaseDateJobs.forEach { it.cancel() }
+        releaseDateJobs.clear()
+    }
+
     private fun showOffline() {
         networkAvailable = false
         cancelRequests()
-        releaseDateJobs.cancelChildren()
+        clearReleaseDateJobs()
         showStatus(HomeStatus.OFFLINE)
         refreshContinueWatching()
     }
@@ -267,7 +254,7 @@ class HomeFragment : Fragment() {
         networkAvailable = true
         homeJob?.cancel()
         pageJob?.cancel()
-        releaseDateJobs.cancelChildren()
+        clearReleaseDateJobs()
         snapshotJob?.cancel()
         val requestVersion = ++homeRequestVersion
         isInitialPageLoading = true
@@ -275,8 +262,7 @@ class HomeFragment : Fragment() {
         adapter.setLoadMoreLoading(false)
         if (!pagination.hasContent) {
             binding.homeRefresh.isRefreshing = false
-            // 先展示上次的首屏快照，网络结果回来后静默替换；
-            // 快照只用于冷启动，下拉刷新与换分类不走这条路径。
+            // 冷启动先尝试渲染上次快照；下拉刷新与切分类不走快照路径。
             if (!forceRefresh) showSnapshotBeforeNetwork(requestVersion)
             if (!pagination.hasContent) renderFeedStatus(HomeStatus.LOADING)
         }
@@ -331,14 +317,7 @@ class HomeFragment : Fragment() {
         navigationJob = viewLifecycleOwner.lifecycleScope.launch {
             do {
                 navigationRefreshPending = false
-                button.isVisible = try {
-                    navigationRepository.loadChannels().isNotEmpty()
-                } catch (error: CancellationException) {
-                    throw error
-                } catch (error: Exception) {
-                    Log.w("HomeFragment", "Navigation categories failed to load: ${error.javaClass.simpleName}")
-                    false
-                }
+                button.isVisible = hasNavigationChannelsSafely(navigationRepository)
             } while (!button.isVisible && navigationRefreshPending)
         }
     }
@@ -373,60 +352,15 @@ class HomeFragment : Fragment() {
     }
 
     private fun renderFeedStatus(status: HomeStatus) {
+        val wasLoading = currentFeedStatus == HomeStatus.LOADING
         currentFeedStatus = status
-        val showSkeleton = status == HomeStatus.LOADING
-        val isFullNotice = status == HomeStatus.OFFLINE || status == HomeStatus.ERROR || status == HomeStatus.EMPTY
-        val useCenteredOverlay = isFullNotice && continueAdapter.itemCount == 0
-        binding.homeRefresh.isEnabled = !showSkeleton && !useCenteredOverlay
-        binding.homeRefresh.isVisible = !useCenteredOverlay
-        binding.homeFullStatusContainer.isVisible = useCenteredOverlay
-        binding.homeAppBar.setCollapsingEnabled(!isFullNotice)
-        bannerAdapter.showSkeleton(showSkeleton)
-        if (useCenteredOverlay) {
-            statusAdapter.submitStatus(HomeStatus.CONTENT)
-            val message = when (status) {
-                HomeStatus.OFFLINE -> R.string.home_status_offline
-                HomeStatus.EMPTY -> R.string.home_status_empty
-                HomeStatus.ERROR -> R.string.content_load_failed
-                HomeStatus.CONTENT, HomeStatus.LOADING -> null
-            }
-            binding.homeFullNotice.renderContentStatus(
-                message,
-                kind = when (status) {
-                    HomeStatus.OFFLINE -> ContentStatusKind.OFFLINE
-                    HomeStatus.ERROR -> ContentStatusKind.ERROR
-                    HomeStatus.EMPTY -> ContentStatusKind.EMPTY
-                    HomeStatus.CONTENT, HomeStatus.LOADING -> null
-                },
-                detectOffline = false,
-                onAction = { loadHome(forceRefresh = true) }.takeIf {
-                    status == HomeStatus.OFFLINE || status == HomeStatus.ERROR
-                },
-            )
-        } else {
-            statusAdapter.submitStatus(status)
+        binding.applyHomeFeedStatus(status, wasLoading, continueAdapter.itemCount > 0, bannerAdapter, statusAdapter) {
+            loadHome(forceRefresh = true)
         }
-        updateCategoryRow(showSkeleton)
-    }
-
-    private fun updateCategoryRow(loading: Boolean) {
-        val hasCategories = binding.categoryContainer.isNotEmpty()
-        binding.homeCategorySkeleton.root.isVisible = loading && !hasCategories
-        binding.homeCategoryRow.isVisible = loading || hasCategories
     }
 
     private fun renderCategories(categories: List<Category>) {
-        binding.categoryContainer.removeAllViews()
-        categories.forEach { category ->
-            val tab = requireContext().catalogChip(category.name) {
-                if (selectCategory(category)) binding.categoryScroll.smoothCenterChild(it)
-            }.apply {
-                tag = category.id
-                isSelected = category.id == selectedCategory?.id
-            }
-            binding.categoryContainer.addView(tab)
-        }
-        updateCategoryRow(loading = false)
+        binding.populateHomeCategoryChips(requireContext(), categories, selectedCategory?.id, ::selectCategory)
     }
 
     private fun selectCategory(category: Category): Boolean {
@@ -436,7 +370,7 @@ class HomeFragment : Fragment() {
         }
         homeJob?.cancel()
         pageJob?.cancel()
-        releaseDateJobs.cancelChildren()
+        clearReleaseDateJobs()
         val requestVersion = ++homeRequestVersion
         selectedCategory = category
         isInitialPageLoading = true
@@ -445,6 +379,7 @@ class HomeFragment : Fragment() {
         }
         pagination.clear()
         binding.homeRefresh.isRefreshing = false
+        binding.resetHomeScrollToTop()
         bannerAdapter.submitList(emptyList())
         adapter.submitList(emptyList())
         renderFeedStatus(HomeStatus.LOADING)
@@ -488,31 +423,18 @@ class HomeFragment : Fragment() {
         snapshotCategories: List<Category>? = null,
     ) {
         if (category.type != 1 || !isCurrentRequest(requestVersion)) return
-        viewLifecycleOwner.lifecycleScope.launch(releaseDateJobs) {
-            val dates = repository.loadCardReleaseDates(category.id, page, response.videos)
-            ensureActive()
-            if (dates.isEmpty()) return@launch
-            pagination.updateReleaseDates(dates)
-            adapter.updateReleaseDates(dates)
-            if (snapshotCategories != null) {
-                val updated = response.copy(videos = response.videos.map { it.withReleaseDate(dates) })
-                repository.rememberHomeFeedSnapshot(snapshotCategories, category.id, updated)
-            }
+        releaseDateJobs.removeAll { !it.isActive }
+        releaseDateJobs += viewLifecycleOwner.lifecycleScope.launch {
+            fetchAndApplyHomeReleaseDates(repository, category.id, page, response, pagination, adapter, snapshotCategories)
         }
     }
 
-    /**
-     * 冷启动时先把上次的首屏摆出来，缩短「白屏/骨架 → 有内容」的等待。
-     * 快照缺失、解析失败或分类不可用时静默退回原有加载流程。
-     */
     private fun showSnapshotBeforeNetwork(requestVersion: Long) {
         snapshotJob = viewLifecycleOwner.lifecycleScope.launch {
             val snapshot = runCatching { repository.peekHomeFeedSnapshot() }.getOrNull() ?: return@launch
             if (pagination.hasContent || !isResumed || !isCurrentRequest(requestVersion)) return@launch
-            // 用户已经手动切过分类时，不要用快照覆盖他的选择。
             if (selectedCategory != null && selectedCategory?.id != snapshot.categoryId) return@launch
-            // 必须按快照自己记录的分类复原：否则会把「上次浏览的分类」内容
-            // 显示在默认分类标签下，标签与内容对不上。
+            // 必须按快照记录的分类复原，避免标签与首屏内容错位。
             val categories = snapshot.categories.filterNot { it.type == 0 }
             val category = categories.firstOrNull { it.id == snapshot.categoryId } ?: return@launch
             selectedCategory = category
@@ -555,8 +477,7 @@ class HomeFragment : Fragment() {
 
     override fun onDestroyView() {
         cancelRequests()
-        snapshotJob?.cancel()
-        snapshotJob = null
+        clearReleaseDateJobs()
         navigationJob?.cancel()
         navigationJob = null
         navigationRefreshPending = false

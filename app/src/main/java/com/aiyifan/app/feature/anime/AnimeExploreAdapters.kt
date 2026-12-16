@@ -18,10 +18,13 @@ import com.aiyifan.app.core.model.WatchHistory
 import com.aiyifan.app.databinding.ItemAnimeExploreHeaderBinding
 import com.aiyifan.app.databinding.ViewContentStatusBinding
 import com.aiyifan.app.databinding.ItemHomeVideoBinding
+import com.aiyifan.app.core.ui.PeekMenuAction
 import com.aiyifan.app.core.ui.PressFeedbackTier
 import com.aiyifan.app.core.ui.StaggeredEntranceAnimator
 import com.aiyifan.app.core.ui.attachPressFeedback
 import com.aiyifan.app.core.ui.bindPosterCaption
+import com.aiyifan.app.core.ui.cancelStaggeredEntrance
+import com.aiyifan.app.core.ui.showPeekContextMenu
 import com.aiyifan.app.databinding.ItemAnimeTrendCardBinding
 import com.aiyifan.app.databinding.ItemContinueCardBinding
 import com.aiyifan.app.feature.history.WatchProgressPresentation
@@ -68,7 +71,7 @@ internal class AnimePosterAdapter(
     }
 
     override fun onViewRecycled(holder: Holder) {
-        holder.binding.root.animate().cancel()
+        holder.binding.root.cancelStaggeredEntrance()
         images.clear(holder.binding.cardPoster)
         super.onViewRecycled(holder)
     }
@@ -110,7 +113,7 @@ private class AnimeTrendAdapter(
     }
 
     override fun onViewRecycled(holder: Holder) {
-        holder.binding.root.animate().cancel()
+        holder.binding.root.cancelStaggeredEntrance()
         images.clear(holder.binding.trendPoster)
         super.onViewRecycled(holder)
     }
@@ -119,12 +122,13 @@ private class AnimeTrendAdapter(
 internal class AnimeExploreHeaderAdapter(
     images: RequestManager,
     onOpen: (String) -> Unit,
+    onRemoveHistory: (WatchHistory) -> Unit,
     private val onSchedule: () -> Unit,
     private val onRanking: () -> Unit,
     private val onRetry: () -> Unit,
 ) : RecyclerView.Adapter<AnimeExploreHeaderAdapter.Holder>() {
     private val trending = AnimeTrendAdapter(images, onOpen = onOpen)
-    private val history = AnimeHistoryAdapter(images, onOpen)
+    private val history = AnimeHistoryAdapter(images, onOpen, onRemoveHistory)
     private var trendingState = AnimePageState<AnimeExploreSubject>()
     private var hasHistory = false
 
@@ -186,6 +190,7 @@ internal class AnimeExploreHeaderAdapter(
 private class AnimeHistoryAdapter(
     private val images: RequestManager,
     private val onOpen: (String) -> Unit,
+    private val onRemove: (WatchHistory) -> Unit,
 ) : ListAdapter<WatchHistory, AnimeHistoryAdapter.Holder>(byKey(WatchHistory::mediaKey) { old, new -> old == new }) {
     private val entrance = StaggeredEntranceAnimator()
     class Holder(val binding: ItemContinueCardBinding) : RecyclerView.ViewHolder(binding.root)
@@ -206,7 +211,6 @@ private class AnimeHistoryAdapter(
     override fun onBindViewHolder(holder: Holder, position: Int) {
         val record = getItem(position)
         with(holder.binding) {
-            clearButton.isVisible = false
             title.text = record.title
             val playbackTime = if (WatchProgressPresentation.completed(record.progressMs, record.durationMs)) {
                 root.context.getString(R.string.episode_completed)
@@ -217,12 +221,31 @@ private class AnimeHistoryAdapter(
             progress.progress = WatchProgressPresentation.percent(record.progressMs, record.durationMs)
             poster.loadAnimePoster(record.coverUrl, images)
             root.setOnClickListener { onOpen(record.mediaKey) }
+            root.setOnLongClickListener {
+                showPeekContextMenu(
+                    anchorCard = root,
+                    actions = listOf(
+                        PeekMenuAction(
+                            label = root.context.getString(R.string.history_peek_continue),
+                            iconRes = R.drawable.ic_play,
+                            onClick = { onOpen(record.mediaKey) },
+                        ),
+                        PeekMenuAction(
+                            label = root.context.getString(R.string.history_peek_delete),
+                            iconRes = R.drawable.ic_trash,
+                            danger = true,
+                            onClick = { onRemove(record) },
+                        ),
+                    ),
+                )
+                true
+            }
             entrance.animateIfNeeded(root, position)
         }
     }
 
     override fun onViewRecycled(holder: Holder) {
-        holder.binding.root.animate().cancel()
+        holder.binding.root.cancelStaggeredEntrance()
         images.clear(holder.binding.poster)
         super.onViewRecycled(holder)
     }

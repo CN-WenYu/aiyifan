@@ -36,6 +36,7 @@ import com.aiyifan.app.feature.navigation.NavigationResultsActivity
 import com.aiyifan.app.feature.video.VideoPlayerActivity
 import com.bumptech.glide.RequestManager
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
@@ -54,9 +55,22 @@ internal class AnimeExploreFragment : Fragment(R.layout.fragment_anime_explore) 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         val binding = FragmentAnimeExploreBinding.bind(view)
         images = resumedImageRequests()
-        val sections = AnimeExploreHeaderAdapter(
+        lateinit var sections: AnimeExploreHeaderAdapter
+        suspend fun refreshAnimeHistory() {
+            val history = AppGraph.catalogRepository.getHistory()
+                .filter { it.mediaKey.isAnimeKey() }
+                .sortedByDescending { it.updatedAt }
+                .distinctBy { it.mediaKey }
+                .take(10)
+            sections.renderHistory(history)
+        }
+        sections = AnimeExploreHeaderAdapter(
             images = images,
             onOpen = ::openAnime,
+            onRemoveHistory = { record ->
+                AppGraph.catalogRepository.removeHistory(setOf(record.mediaKey))
+                viewLifecycleOwner.lifecycleScope.launch { refreshAnimeHistory() }
+            },
             onSchedule = { startActivity(AnimeBrowseActivity.intent(requireContext(), schedule = true)) },
             onRanking = { startActivity(AnimeBrowseActivity.intent(requireContext(), schedule = false)) },
             onRetry = model::loadTrending,
@@ -65,7 +79,10 @@ internal class AnimeExploreFragment : Fragment(R.layout.fragment_anime_explore) 
         val skeleton = AnimeRecommendationSkeletonAdapter()
         val footer = AnimeLoadAdapter(model::loadRecommendations)
         val adapter = ConcatAdapter(sections, posters, skeleton, footer)
-        val grid = GridLayoutManager(requireContext(), 1)
+        var isInitialSkeleton = true
+        val grid = object : GridLayoutManager(requireContext(), 1) {
+            override fun canScrollVertically(): Boolean = !isInitialSkeleton && super.canScrollVertically()
+        }
         grid.spanSizeLookup = object : GridLayoutManager.SpanSizeLookup() {
             override fun getSpanSize(position: Int): Int =
                 if (position in sections.itemCount until sections.itemCount + posters.itemCount) 1 else grid.spanCount
@@ -131,9 +148,17 @@ internal class AnimeExploreFragment : Fragment(R.layout.fragment_anime_explore) 
                     }.collect { (trending, recommended) ->
                         val allFailed = trending.items.isEmpty() && recommended.items.isEmpty() &&
                             trending.status == AnimeLoadStatus.FAILED && recommended.status == AnimeLoadStatus.FAILED
+                        val initialSkeleton = trending.showInitialSkeleton() && recommended.showInitialSkeleton()
+                        isInitialSkeleton = initialSkeleton
+                        if (initialSkeleton) {
+                            binding.animeExploreList.stopScroll()
+                            binding.animeExploreList.scrollToPosition(0)
+                            binding.animeAppBar.setExpanded(true, false)
+                        }
                         binding.animeFullStatusContainer.isVisible = allFailed
                         binding.animeExploreList.isVisible = !allFailed
-                        binding.animeAppBar.setCollapsingEnabled(!allFailed)
+                        binding.animeExploreList.isNestedScrollingEnabled = !initialSkeleton
+                        binding.animeAppBar.setCollapsingEnabled(!allFailed && !initialSkeleton)
                         if (allFailed) {
                             binding.animeFullNotice.renderContentStatus(
                                 R.string.content_load_failed,
@@ -159,12 +184,15 @@ internal class AnimeExploreFragment : Fragment(R.layout.fragment_anime_explore) 
                     }
                 }
                 launch {
-                    val history = AppGraph.catalogRepository.getHistory()
-                        .filter { it.mediaKey.isAnimeKey() }
-                        .sortedByDescending { it.updatedAt }
-                        .distinctBy { it.mediaKey }
-                        .take(10)
-                    sections.renderHistory(history)
+                    refreshAnimeHistory()
+                    val removeListener = AppGraph.catalogRepository.addHistoryListener {
+                        viewLifecycleOwner.lifecycleScope.launch { refreshAnimeHistory() }
+                    }
+                    try {
+                        awaitCancellation()
+                    } finally {
+                        removeListener()
+                    }
                 }
             }
         }

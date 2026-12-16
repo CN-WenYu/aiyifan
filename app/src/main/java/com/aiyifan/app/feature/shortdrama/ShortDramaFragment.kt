@@ -93,6 +93,7 @@ class ShortDramaFragment : Fragment() {
         ui.dramaSkeletonGrid.applySystemBarsPadding(bottom = true)
         ui.dramaRecycler.setRootDockBottomFade(true)
         ui.dramaRecycler.layoutManager = layout
+        ui.dramaRecycler.itemAnimator = null
         ui.dramaRecycler.adapter = adapter
         ui.dramaSkeletonGrid.showSkeletonGrid()
         ui.dramaRecycler.addOnScrollListener(object : RecyclerView.OnScrollListener() {
@@ -195,6 +196,11 @@ class ShortDramaFragment : Fragment() {
         requestJob?.cancel()
         pagination = ShortDramaPagination()
         adapter.submitList(null)
+        binding?.let { ui ->
+            ui.dramaRecycler.stopScroll()
+            ui.dramaRecycler.scrollToPosition(0)
+            ui.dramaAppBar.setExpanded(true, false)
+        }
         updateCategoryAppearance()
         load(refresh = true)
     }
@@ -294,7 +300,7 @@ class ShortDramaFragment : Fragment() {
         val showingFullStatus = bodyMessage != null
         ui.dramaStatusContainer.isVisible = showingFullStatus
         ui.dramaRefresh.isVisible = !showingFullStatus
-        ui.dramaAppBar.setCollapsingEnabled(!showingFullStatus)
+        ui.dramaAppBar.setCollapsingEnabled(!showingFullStatus && !showSkeleton)
         ui.dramaNotice.renderContentStatus(
             bodyMessage,
             actionLabel = if (failed) R.string.home_status_retry else R.string.content_refresh_action,

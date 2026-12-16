@@ -43,7 +43,14 @@
     <color name="fab_ink">#FFFFFF</color>
     <color name="fab_border">#1FFFFFFF</color>
 
-    <!-- 视频海报角标 -->
+    <!-- 视频海报角标与首页 3D 焦点轮播遮罩内聚信息层 -->
     <color name="poster_badge_bg">#C20C0D10</color>
     <color name="poster_score_ink">#FFA04D</color>
+    <color name="banner_hud_sub">#D1FFFFFF</color>
+    <color name="banner_hud_desc">#B3FFFFFF</color>
+    <color name="banner_score_bg">#8F0C0E14</color>
+    <color name="banner_score_border">#29FFFFFF</color>
+    <color name="banner_score_ink">#FBBF24</color>
+    <color name="banner_card_stroke">#29FFFFFF</color>
+    <color name="banner_title_shadow">#73000000</color>
 </resources>
