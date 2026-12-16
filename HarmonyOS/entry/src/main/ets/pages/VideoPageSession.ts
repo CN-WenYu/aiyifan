@@ -1,4 +1,5 @@
 export interface DetailLoadTokens {
+  mediaKey: string;
   detailSeq: number;
   relatedSeq: number;
 }
@@ -9,6 +10,7 @@ export interface DetailLoadTokens {
  */
 export class VideoPageSession {
   private active: boolean = true;
+  private requestedKey: string = '';
   private detailSeq: number = 0;
   private episodeSeq: number = 0;
   private relatedSeq: number = 0;
@@ -19,6 +21,7 @@ export class VideoPageSession {
 
   deactivate(): void {
     this.active = false;
+    this.requestedKey = '';
     this.detailSeq++;
     this.episodeSeq++;
     this.relatedSeq++;
@@ -28,11 +31,13 @@ export class VideoPageSession {
     return this.active;
   }
 
-  beginDetailLoad(): DetailLoadTokens {
+  // 详情成功前页面会清空旧内容，重试仍需沿用上次请求的目标。
+  beginDetailLoad(mediaKey?: string): DetailLoadTokens {
+    if (mediaKey !== undefined) this.requestedKey = mediaKey;
     const detailSeq = ++this.detailSeq;
     this.episodeSeq++;
     const relatedSeq = ++this.relatedSeq;
-    return { detailSeq: detailSeq, relatedSeq: relatedSeq };
+    return { mediaKey: this.requestedKey, detailSeq: detailSeq, relatedSeq: relatedSeq };
   }
 
   isCurrentDetail(seq: number): boolean {

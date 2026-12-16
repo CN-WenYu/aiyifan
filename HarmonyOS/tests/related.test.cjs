@@ -128,6 +128,26 @@ test('videoType 2 respects explicit catalog labels and episode evidence', () => 
   assert.equal(classifyCandidateKind(candidate), 'unknown');
 });
 
+test('retry keeps the latest requested video after switching and popping history', () => {
+  const session = new VideoPageSession();
+  const history = new RelatedNavigationHistory();
+  session.beginDetailLoad('A');
+  history.pushBeforeNavigating('A', 'B');
+  session.beginDetailLoad('B');
+  history.pushBeforeNavigating('B', 'C');
+  const failed = session.beginDetailLoad('C');
+  const retry = session.beginDetailLoad();
+  assert.equal(retry.mediaKey, 'C');
+  assert.equal(session.isCurrentDetail(failed.detailSeq), false);
+  assert.deepEqual(history.snapshot(), ['A', 'B']);
+  session.beginDetailLoad(history.popPrevious());
+  assert.equal(session.beginDetailLoad().mediaKey, 'B');
+  assert.deepEqual(history.snapshot(), ['A']);
+  session.deactivate();
+  session.activate();
+  assert.equal(session.beginDetailLoad().mediaKey, '');
+});
+
 test('catalog dual-section split, language deduplication and 12-item reranking', () => {
   const detail = parseDetail(JSON.stringify({
     data: {
@@ -213,7 +233,7 @@ test('animeko detail parser, cycle-free back stack and VideoPageSession concurre
   assert.equal(navHistory.canPop(), false);
 
   const session = new VideoPageSession();
-  const loadA = session.beginDetailLoad();
+  const loadA = session.beginDetailLoad('video-a');
   const epA1 = session.beginEpisodeLoad();
   // 选集切换只递增 episodeSeq，不会破坏当前详情代次（确保 loading 必然归零）
   assert.equal(session.isCurrentDetail(loadA.detailSeq), true);
@@ -226,7 +246,7 @@ test('animeko detail parser, cycle-free back stack and VideoPageSession concurre
   assert.equal(session.isCurrentDetail(loadA.detailSeq), true);
 
   // 页内切换到 video-b：立即使 video-a 的详情、选集、相关推荐令牌全部失效
-  const loadB = session.beginDetailLoad();
+  const loadB = session.beginDetailLoad('video-b');
   assert.equal(session.isCurrentDetail(loadA.detailSeq), false);
   assert.equal(session.isCurrentEpisode(epA2), false);
   assert.equal(session.isCurrentRelated(loadA.relatedSeq, 'video-a', 'video-a'), false);

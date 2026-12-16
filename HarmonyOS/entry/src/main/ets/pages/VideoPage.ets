@@ -66,7 +66,12 @@ struct VideoPage {
   private failedEpisodeKeys: Set<string> = new Set<string>();
   private hintTimerId: number = -1;
 
-  aboutToAppear() { this.session.activate(); this.savingFavorite = false; this.loadDetail(); }
+  aboutToAppear() {
+    this.session.activate();
+    this.savingFavorite = false;
+    const params = router.getParams() as VideoRoute;
+    this.loadDetail(params ? params.mediaKey : '');
+  }
 
   aboutToDisappear() {
     if (this.fullscreen) this.applyFullscreen(false);
@@ -160,20 +165,18 @@ struct VideoPage {
     }
   }
 
-  private async loadDetail(overrideKey?: string): Promise<void> {
-    const params = router.getParams() as VideoRoute;
-    const requestedKey = overrideKey || (params ? params.mediaKey : '');
-    if (!requestedKey) {
+  private async loadDetail(mediaKey?: string): Promise<void> {
+    const tokens = this.session.beginDetailLoad(mediaKey);
+    if (!tokens.mediaKey) {
       this.message = '缺少视频标识';
       return;
     }
-    const tokens = this.session.beginDetailLoad();
     this.loading = true;
     this.seriesItems = [];
     this.recommendations = [];
     this.message = '正在加载详情…';
     try {
-      const detail = await this.repository.detail(requestedKey);
+      const detail = await this.repository.detail(tokens.mediaKey);
       if (!this.session.isCurrentDetail(tokens.detailSeq)) return;
       this.detail = detail;
       this.loading = false;
@@ -446,7 +449,7 @@ struct VideoPage {
             seriesItems: this.seriesItems,
             recommendations: this.recommendations,
             bodyScroller: this.detailScroller,
-            onRetryDetail: () => this.loadDetail(this.detail.mediaKey || undefined),
+            onRetryDetail: () => this.loadDetail(),
             onToggleFavorite: () => this.toggleFavorite(),
             onToggleAudioOnly: () => this.toggleAudioOnly(),
             onShare: () => { this.showHint('已复制影片标题：' + this.detail.title); },
