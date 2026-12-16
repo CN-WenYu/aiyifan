@@ -90,6 +90,16 @@ export class PersonalStore {
     await PersonalStore.update('history', record);
   }
 
+  static removeHistory(mediaKey: string): Promise<void> {
+    const operation = PersonalStore.pending.then(async () => {
+      const previous = PersonalStore.readStored('history');
+      const next = previous.filter((item: PersonalRecord) => item.mediaKey !== mediaKey);
+      await PersonalStore.write('history', next);
+    });
+    PersonalStore.pending = operation.then(() => {}, () => {});
+    return operation;
+  }
+
   static favorite(record: PersonalRecord): Promise<boolean> {
     return PersonalStore.update('favorites', record);
   }

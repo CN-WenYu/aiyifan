@@ -110,6 +110,7 @@ export struct ContinueWatchCard {
     updatedAt: 0
   };
   onSelect: (mediaKey: string) => void = () => {};
+  onRemove: (mediaKey: string) => void = () => {};
 
   private theme(): ThemePalette {
     return paletteFor(this.darkMode);
@@ -118,6 +119,48 @@ export struct ContinueWatchCard {
   private percentText(): string {
     const minutes = Math.max(1, Math.floor(this.record.position / 60));
     return '已看 ' + String(minutes) + ' 分钟';
+  }
+
+  @Builder
+  private peekContextMenu() {
+    Column() {
+      Row() {
+        Text('继续播放')
+          .fontSize(13.5)
+          .fontWeight(FontWeight.Bold)
+          .fontColor(this.theme().textPrimary)
+          .layoutWeight(1);
+        Text('▶')
+          .fontSize(12)
+          .fontColor(this.theme().textPrimary);
+      }
+      .width(172)
+      .padding({ left: 12, right: 12, top: 11, bottom: 11 })
+      .onClick(() => this.onSelect(this.record.mediaKey));
+
+      Row()
+        .width(160)
+        .height(1)
+        .backgroundColor(this.theme().outline);
+
+      Row() {
+        Text('删除记录')
+          .fontSize(13.5)
+          .fontWeight(FontWeight.Bold)
+          .fontColor(this.theme().danger)
+          .layoutWeight(1);
+        Text('✕')
+          .fontSize(12)
+          .fontColor(this.theme().danger);
+      }
+      .width(172)
+      .padding({ left: 12, right: 12, top: 11, bottom: 11 })
+      .onClick(() => this.onRemove(this.record.mediaKey));
+    }
+    .padding(6)
+    .borderRadius(16)
+    .backgroundColor(this.theme().surface)
+    .border({ width: 1, color: this.theme().outline });
   }
 
   build() {
@@ -185,7 +228,8 @@ export struct ContinueWatchCard {
     .borderRadius(RADIUS.lg)
     .backgroundColor(this.theme().surface)
     .border({ width: 1, color: this.theme().outline })
-    .onClick(() => this.onSelect(this.record.mediaKey));
+    .onClick(() => this.onSelect(this.record.mediaKey))
+    .bindContextMenu(this.peekContextMenu, ResponseType.LongPress);
   }
 }
 
