@@ -112,16 +112,16 @@ export function isShortDramaLabel(raw: string | undefined): boolean {
 }
 
 export function classifyDetailMediaKind(detail: CatalogDetail): CandidateMediaKind {
-  if (detail.mediaKey.startsWith('bangumi:') || detail.videoType === 2) {
-    return 'anime';
-  }
-  if (detail.videoType === 3 || isShortDramaLabel(detail.typeName) ||
+  if (detail.mediaKey.startsWith('bangumi:')) return 'anime';
+  const typeName = strVal(detail.typeName);
+  if (detail.videoType === 3 || isShortDramaLabel(typeName) ||
       (Array.isArray(detail.genres) && detail.genres.some((g: string) => isShortDramaLabel(g)))) {
     return 'short';
   }
-  const typeName = strVal(detail.typeName);
+  if (typeName.includes('电影')) return 'movie';
+  if (/番剧|动漫|动画/.test(typeName)) return 'anime';
   const multiEpStatus = /(?:[2-9]|\d{2,})\s*集|更新/.test(strVal(detail.updateStatus));
-  if (typeName.includes('电影') || (!typeName.includes('剧') && !typeName.includes('综') && detail.episodes.length <= 1 && !multiEpStatus)) {
+  if (!typeName.includes('剧') && !typeName.includes('综') && detail.episodes.length <= 1 && !multiEpStatus) {
     return 'movie';
   }
   return 'tv';
@@ -130,8 +130,8 @@ export function classifyDetailMediaKind(detail: CatalogDetail): CandidateMediaKi
 export function classifyCandidateKind(cand: RelatedVideoItem): CandidateMediaKind {
   const media = strVal(cand.mediaType);
   const content = strVal(cand.contentType);
-  if (cand.mediaKey.startsWith('bangumi:') || cand.videoType === 2 ||
-      media.includes('番剧') || media.includes('动漫') || content.includes('番剧')) {
+  if (cand.mediaKey.startsWith('bangumi:') ||
+      media.includes('番剧') || media.includes('动漫') || media === '动画' || content.includes('番剧')) {
     return 'anime';
   }
   if (isShortDramaLabel(media) || isShortDramaLabel(content)) {
@@ -142,8 +142,7 @@ export function classifyCandidateKind(cand: RelatedVideoItem): CandidateMediaKin
   }
   const status = strVal(cand.updateStatus);
   const hasMultiEpisodeHint = status.includes('更新') || /(?:[2-9]|\d{2,})\s*集/.test(status);
-  if (media.includes('电视剧') || media.includes('连续剧') || media.includes('网剧') ||
-      media.includes('综艺') || hasMultiEpisodeHint) {
+  if (/电视剧|连续剧|网剧|综艺/.test(media || content) || hasMultiEpisodeHint) {
     return 'tv';
   }
   return 'unknown';
@@ -209,7 +208,7 @@ export function resolveCatalogChannelId(detail: CatalogDetail): string {
   const kind = classifyDetailMediaKind(detail);
   if (kind === 'short') return '8';
   if (typeName.includes('综艺')) return '5';
-  if (typeName.includes('动漫') || typeName.includes('动画') || kind === 'anime') return '6';
+  if (kind === 'anime') return '6';
   if (kind === 'movie') return '3';
   return '4';
 }

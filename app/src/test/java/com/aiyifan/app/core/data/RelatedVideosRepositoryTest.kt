@@ -205,6 +205,24 @@ class RelatedVideosRepositoryTest {
     }
 
     @Test
+    fun `videoType 2 alone does not identify anime or override catalog labels`() {
+        val tv = VideoSummary(
+            mediaKey = "tv_1", title = "庆余年 第二季", coverUrl = "", videoType = 2, mediaType = "电视剧",
+        )
+        fun classify(item: VideoSummary) = CatalogRelatedScorer.classifyCandidateMediaKind(item)
+
+        assertEquals(PlayerMediaKind.TV, classify(tv))
+        assertEquals(PlayerMediaKind.TV, classify(tv.copy(mediaType = null, contentType = "电视剧")))
+        assertEquals(PlayerMediaKind.TV, classify(tv.copy(mediaType = null, updateStatus = "共 36 集")))
+        assertEquals(PlayerMediaKind.MOVIE, classify(tv.copy(mediaType = "电影")))
+        assertEquals(PlayerMediaKind.SHORT_DRAMA, classify(tv.copy(mediaType = "短剧")))
+        assertNull(classify(tv.copy(mediaType = null)))
+        assertEquals(PlayerMediaKind.ANIME, classify(tv.copy(mediaKey = "bangumi:400602")))
+        assertEquals(PlayerMediaKind.ANIME, classify(tv.copy(mediaType = "动漫")))
+        assertEquals(PlayerMediaKind.ANIME, classify(tv.copy(mediaType = "动画")))
+    }
+
+    @Test
     fun `short drama and tv scoring handles videoType 0 unlabeled dramas and videoType 1 films accurately`() = runBlocking {
         val unlabeledShortDrama = VideoSummary(
             mediaKey = "sd-unlabeled",

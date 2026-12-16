@@ -111,6 +111,23 @@ test('short drama nested fallback parser and media kind classification without b
   assert.equal(resolveCatalogChannelId(movieDetailV1), '3');
 });
 
+test('videoType 2 respects explicit catalog labels and episode evidence', () => {
+  const tv = { mediaKey: 'tv_1', title: '庆余年 第二季', videoType: 2, typeName: '电视剧', episodes: [{}, {}] };
+  assert.equal(classifyDetailMediaKind(tv), 'tv');
+  assert.equal(resolveCatalogChannelId(tv), '4');
+  assert.equal(classifyDetailMediaKind({ ...tv, typeName: '电影' }), 'movie');
+  assert.equal(classifyDetailMediaKind({ ...tv, typeName: '短剧' }), 'short');
+  assert.equal(classifyDetailMediaKind({ ...tv, typeName: '动漫' }), 'anime');
+  assert.equal(classifyDetailMediaKind({ ...tv, mediaKey: 'bangumi:123' }), 'anime');
+  const candidate = { mediaKey: 'tv_1', videoType: 2 };
+  assert.equal(classifyCandidateKind({ ...candidate, mediaType: '电视剧' }), 'tv');
+  assert.equal(classifyCandidateKind({ ...candidate, contentType: '电视剧' }), 'tv');
+  assert.equal(classifyCandidateKind({ ...candidate, updateStatus: '共 36 集' }), 'tv');
+  assert.equal(classifyCandidateKind({ ...candidate, mediaType: '番剧' }), 'anime');
+  assert.equal(classifyCandidateKind({ ...candidate, mediaType: '动画' }), 'anime');
+  assert.equal(classifyCandidateKind(candidate), 'unknown');
+});
+
 test('catalog dual-section split, language deduplication and 12-item reranking', () => {
   const detail = parseDetail(JSON.stringify({
     data: {

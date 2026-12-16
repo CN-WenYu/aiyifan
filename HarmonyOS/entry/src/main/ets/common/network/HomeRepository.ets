@@ -13,7 +13,7 @@ import {
   resolveCatalogChannelId, SeriesRelationEvaluator, withDefaultChannelMediaType
 } from './RelatedCatalog';
 import {
-  extractPrimaryCreators, extractSeriesStem, matchSeriesRelation, relationPriority
+  animeTitleKey, extractPrimaryCreators, extractSeriesStem, matchSeriesRelation, relationPriority
 } from './SeriesRelationPolicy';
 import { CatalogDetail, CatalogEpisode, parseAnimekoDetail, parseDetail, parsePlayback } from './VideoCatalog';
 
@@ -195,7 +195,7 @@ export class HomeRepository {
     }
 
     const loadTask: Promise<RelatedContentFeed> = (
-      detail.mediaKey.startsWith('bangumi:') || classifyDetailMediaKind(detail) === 'anime'
+      classifyDetailMediaKind(detail) === 'anime'
         ? this.loadAnimeRelatedFeed(detail, maxRecommendations)
         : this.loadCatalogRelatedFeed(detail, maxRecommendations)
     );
@@ -268,14 +268,16 @@ export class HomeRepository {
 
   private async loadAnimeRelatedFeed(detail: CatalogDetail, maxRecommendations: number): Promise<RelatedContentFeed> {
     let subjectId = detail.mediaKey.startsWith('bangumi:') ? (Number(detail.mediaKey.slice('bangumi:'.length)) || 0) : 0;
+    const excluded: Set<string> = new Set<string>([detail.mediaKey]);
     const stem = extractSeriesStem(detail.title) || detail.title.trim();
     let stemCandidates: RelatedVideoItem[] = [];
     if (subjectId <= 0 && stem) {
       stemCandidates = await this.searchAnimeSubjects(stem, '', detail.mediaKey);
-      const cleanTitle = detail.title.trim();
-      const matched = stemCandidates.find((it: RelatedVideoItem) =>
-        it.title === cleanTitle || extractSeriesStem(it.title) === stem
-      ) || stemCandidates[0];
+      const titleKey = animeTitleKey(detail.title);
+      const seasonKey = animeTitleKey(detail.title, true);
+      const matches = stemCandidates.filter((it: RelatedVideoItem) => animeTitleKey(it.title, true) === seasonKey);
+      const matched = matches.find((it: RelatedVideoItem) => animeTitleKey(it.title) === titleKey) || matches[0];
+      matches.forEach((it: RelatedVideoItem) => excluded.add(it.mediaKey));
       if (matched && matched.mediaKey.startsWith('bangumi:')) {
         subjectId = Number(matched.mediaKey.slice('bangumi:'.length)) || 0;
       }
@@ -310,11 +312,6 @@ export class HomeRepository {
       : Promise.resolve([]);
 
     const tier1 = await Promise.all([seriesTask, recsTask]);
-    const excluded: Set<string> = new Set<string>([detail.mediaKey]);
-    if (subjectId > 0) {
-      excluded.add('bangumi:' + String(subjectId));
-    }
-
     let rawSeries = tier1[0];
     if (rawSeries.length === 0 && stemCandidates.length > 0) {
       const currentYear = Number((detail.publishTime || '').slice(0, 4)) || 0;

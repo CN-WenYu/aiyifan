@@ -1,6 +1,6 @@
 package com.aiyifan.app.core.data
 
-import com.aiyifan.app.core.data.anime.ANIME_KEY_PREFIX
+import com.aiyifan.app.core.data.anime.isAnimeKey
 import com.aiyifan.app.core.data.remote.SHORT_DRAMA_CHANNEL_ID
 import com.aiyifan.app.core.model.VideoDetail
 import com.aiyifan.app.core.model.VideoSummary
@@ -139,8 +139,9 @@ internal object CatalogRelatedScorer {
     fun classifyCandidateMediaKind(candidate: VideoSummary): PlayerMediaKind? {
         val media = candidate.mediaType.orEmpty()
         val content = candidate.contentType.orEmpty()
-        if (candidate.mediaKey.startsWith(ANIME_KEY_PREFIX) || candidate.videoType == 2 ||
-            media.contains("番剧") || media.contains("动漫") || content.contains("番剧")
+        // 目录电视剧也会返回 videoType=2，只有来源标识或明确的分类标签能确认番剧。
+        if (candidate.mediaKey.isAnimeKey() ||
+            media.contains("番剧") || media.contains("动漫") || media == "动画" || content.contains("番剧")
         ) {
             return PlayerMediaKind.ANIME
         }
@@ -156,8 +157,9 @@ internal object CatalogRelatedScorer {
         val hasMultiEpisodeHint = candidate.episodePreviews.size > 1 ||
             status.contains("更新") ||
             MULTI_EPISODE_STATUS.containsMatchIn(status)
-        if (media.contains("电视剧") || media.contains("连续剧") || media.contains("网剧") ||
-            media.contains("综艺") || hasMultiEpisodeHint
+        val type = media.ifBlank { content }
+        if (type.contains("电视剧") || type.contains("连续剧") || type.contains("网剧") ||
+            type.contains("综艺") || hasMultiEpisodeHint
         ) {
             return PlayerMediaKind.TV
         }

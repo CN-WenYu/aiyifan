@@ -147,6 +147,40 @@ test('HomeRepository skips fallback network call when primary catalog recall alr
   assert.ok(!requestedUrls.some((r) => r.url.endsWith('api/List/Index') || r.url.endsWith('api/Home/GetRelativeVideos')));
 });
 
+test('videoType 2 TV series uses catalog search instead of anime services', async () => {
+  const { repo, requestedUrls } = createRepoHarness(async (url) => ({
+    responseCode: 200,
+    result: JSON.stringify(url.includes('rawApp.json') ? { api: 'https://mock.tripdata.test/' } : { data: [] })
+  }));
+  await repo.relatedFeed({
+    mediaKey: 'tv_1', title: '庆余年 第二季', videoType: 2, typeName: '电视剧', episodes: [{}, {}]
+  });
+  assert.ok(requestedUrls.some(({ url }) => url.endsWith('api/List/GetTitleGetData')));
+  assert.ok(!requestedUrls.some(({ url }) => /animeko|bgm\.tv/.test(url)));
+});
+
+test('anime subject resolution prioritizes the exact season and never guesses a different season', async () => {
+  const first = { id: 100, nameCn: '虚构故事' };
+  const second = { id: 200, nameCn: '虚构故事 第二季' };
+  const alias = { id: 201, nameCn: '虚构故事 第2季' };
+  for (const [items, expectedId] of [[[first, alias, second], 200], [[first, alias], 201], [[first], null]]) {
+    const { repo, requestedUrls } = createRepoHarness(async (url) => ({
+      responseCode: 200,
+      result: JSON.stringify(url.includes('/subjects/search') ? { items } : [])
+    }));
+    const feed = await repo.relatedFeed({
+      mediaKey: 'catalog-anime', title: '虚构故事第二季', videoType: 2, typeName: '动漫', episodes: []
+    });
+    const requests = requestedUrls.map(({ url }) => url).filter(url => /\/subjects\/\d+\//.test(url));
+    assert.equal(requests.length, expectedId ? 2 : 0);
+    assert.ok(requests.every(url => url.includes('/subjects/' + expectedId + '/')));
+    assert.ok(![...feed.seriesItems, ...feed.recommendations].some(item =>
+      item.mediaKey === 'bangumi:200' || item.mediaKey === 'bangumi:201'
+    ));
+    assert.ok(feed.seriesItems.some(item => item.mediaKey === 'bangumi:100'));
+  }
+});
+
 test('HomeRepository fills anime recommendations up to 12 via 3-tier fallback (recommendations -> genre -> explore)', async () => {
   const { repo } = createRepoHarness(async (url) => {
     if (url.includes('/related-subjects')) {

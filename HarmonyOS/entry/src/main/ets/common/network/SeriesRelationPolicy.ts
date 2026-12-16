@@ -101,6 +101,19 @@ function extractYearNumber(raw: string | undefined): number {
   return m ? Number(m[0]) : 0;
 }
 
+// 仅归一化明确的季数后缀，保留剧场版、番外和副标题，避免同词干误认。
+export function animeTitleKey(title: string, normalizeSeason: boolean = false): string {
+  const clean = cleanSeriesTitle(title);
+  if (normalizeSeason) {
+    const suffix = clean.match(/(?:第\s*([一二三四五六七八九十两0-9]+)\s*季|(?:Season|S)\s*(\d+))$/i);
+    if (suffix) {
+      const season = parseNumberToken(suffix[1] || suffix[2]);
+      if (season > 0) return normalizeTitleKey(clean.slice(0, -suffix[0].length)) + '第' + String(season) + '季';
+    }
+  }
+  return normalizeTitleKey(clean);
+}
+
 export function matchSeriesRelation(
   currentTitle: string,
   currentYear: number,
