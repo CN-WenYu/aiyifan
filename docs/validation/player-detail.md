@@ -211,8 +211,26 @@ rtk proxy bash gradlew :app:connectedDebugAndroidTest \
 
 ## 系列作品与相关推荐双区块及页内回退栈（#77–#80）
 
+### 2026-12-16 推荐分类、番剧季数与重试回归
+
+- Android 的 `CatalogRelatedScorer` 与 HarmonyOS 的 `RelatedCatalog` 优先核对来源和分类标签。以 `videoType=2` 的《庆余年 第二季》为例，电视剧候选归入 TV，鸿蒙详情走影视目录搜索，不请求 Animeko 或 Bangumi。
+- 鸿蒙目录番剧先匹配完整标题，再匹配等价季数。当第一季排在第二季前面时，第二季仍使用自己的条目查询。仅找到第一季时保留前作，跳过其他季的条目级请求。当前季的等价标题从两个区块排除。
+- 鸿蒙 `VideoPageSession` 保存当前请求标识。用 Node 提取播放页方法并模拟详情请求超时，按 A → B → C → 重试 → 返回 B → 重试操作，C 和返回后的 B 各失败一次。实际请求顺序为 A、B、C、C、B、B，两次重试后回退栈分别为 [A, B] 和 [A]。
+- Android 新增 Robolectric 测试，从 `PlayerFeedbackController.showTransient` 入口核对 `TextView.postDelayed`。默认延时为注入的 2800 ms，显式指定 900 ms 时按该值调度，传入 `null` 时不调度。
+- Android 调试构建、Lint 和下列 6 个测试类共 37 项通过，未跳过用例。HarmonyOS 的 7 个测试文件共 18 项通过。本轮未做设备和视觉复验。当前环境无 DevEco Studio 与 Hvigor，鸿蒙原生构建和设备验收仍待完成。
+
+```bash
+rtk proxy bash gradlew :app:assembleDebug :app:lintDebug :app:testDebugUnitTest \
+  --tests '*RelatedVideosRepositoryTest' --tests '*VideoPlayerBackBehaviorTest' \
+  --tests '*PlayerFeedbackControllerTest' --tests '*VideoPlayerLayoutTest' \
+  --tests '*PlayerFeedbackDelayTest' --tests '*PlayerDetailPresentationTest'
+rtk proxy node --test "HarmonyOS/tests/*.test.cjs"
+```
+
+### 原始验收记录（70ae464）
+
 - **构建、单测与静态检查**：
-  - Android：`:app:assembleDebug`、`:app:lintDebug`、`RelatedVideosRepositoryTest`（6 项，覆盖系列词干防误伤、番剧关联与去广告推荐、影视双区块去重重排、无标签 `videoType=0` 短剧与 `videoType=1` 电影分类评分、缓存 TTL/并发合并/空结果不落缓存/取消传播）、`VideoPlayerLayoutTest`（13 项）、`VideoPlayerBackBehaviorTest`（6 项，含回退栈环路折叠与 `restoreFromEntries` 恢复校验）、`PlayerFeedbackControllerTest`（6 项，含构造注入默认延时校验）共 31 项单测及 `git diff --check` 全部通过。
+  - Android：`:app:assembleDebug`、`:app:lintDebug`、`RelatedVideosRepositoryTest`（6 项，覆盖系列词干防误伤、番剧关联与去广告推荐、影视双区块去重重排、无标签 `videoType=0` 短剧与 `videoType=1` 电影分类评分、缓存 TTL/并发合并/空结果不落缓存/取消传播）、`VideoPlayerLayoutTest`（13 项）、`VideoPlayerBackBehaviorTest`（5 项，含回退栈环路折叠与 `restoreFromEntries` 恢复校验）、`PlayerFeedbackControllerTest`（6 项，含状态机默认延时校验）共 30 项单测及 `git diff --check` 全部通过。
   - HarmonyOS：`node --test "HarmonyOS/tests/*.test.cjs"`（含 `related.test.cjs` 与 `home-repository-related.test.cjs` 共 7 个测试文件 / 14 项用例，覆盖短剧 `type=8` 嵌套 fallback 解析、番剧三级补齐链路、无标签候选类型判定、真 LRU 淘汰、同 key 并发请求合并、可恢复异常 `hilog.warn` 记录及 `VideoPageSession` 三通道异步代次守卫）全部通过；28 个 ArkTS/TS 模块相对导入及所有新增/修改源码文件 ≤ 500 行检查（`VideoPage.ets` 486 行、`HomeRepository.ets` 484 行、`RelatedCatalog.ts` 500 行；存量 `VideoPlayerActivity.kt` 未增长）通过。因当前 macOS 环境未安装 DevEco Studio 与 HarmonyOS 模拟器，`#80` 保持 `已修`，待在配置签名的 DevEco 环境做真机/模拟器运行复验。
 - **Android 模拟器实机路径与视觉验收（API 35，`emulator-5554`）**：
   - 由于当前会话未挂载 `mobile-mcp` 且未安装 `android` CLI，改用 `adb` + `uiautomator dump` 控件树定位与 `screencap` 原始截图完成全路径验收，结束后已将屏幕尺寸与密度重置为初始值。
