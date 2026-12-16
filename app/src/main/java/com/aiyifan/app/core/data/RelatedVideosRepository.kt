@@ -1,5 +1,6 @@
 package com.aiyifan.app.core.data
 
+import com.aiyifan.app.core.data.CatalogRelatedScorer.withDefaultMediaType
 import com.aiyifan.app.core.data.anime.ANIME_KEY_PREFIX
 import com.aiyifan.app.core.data.anime.AnimeBrowseQuery
 import com.aiyifan.app.core.data.anime.AnimeBrowseSort
@@ -17,7 +18,7 @@ import com.aiyifan.app.feature.video.PlayerMediaKind
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
-import kotlin.math.abs
+import java.util.logging.Logger
 
 internal data class RelatedContentFeed(
     val seriesItems: List<VideoSummary> = emptyList(),
@@ -87,21 +88,23 @@ internal class RelatedVideosRepository(
 
         val relatedDeferred = async {
             if (resolvedSubjectId != null) {
-                safeList { animeRelations.relatedSubjects(resolvedSubjectId) }
+                safeList("anime.relatedSubjects", detail.mediaKey) { animeRelations.relatedSubjects(resolvedSubjectId) }
             } else {
                 emptyList()
             }
         }
         val recsDeferred = async {
             if (resolvedSubjectId != null) {
-                safeList { animeRelations.subjectRecommendations(resolvedSubjectId, limit = maxOf(18, maxRecommendations + 6)) }
+                safeList("anime.recommendations", detail.mediaKey) {
+                    animeRelations.subjectRecommendations(resolvedSubjectId, limit = maxOf(18, maxRecommendations + 6))
+                }
             } else {
                 emptyList()
             }
         }
         val stemSearchDeferred = async {
             if (resolvedSubjectId == null && stem.isNotBlank()) {
-                safeList { bangumiClient.search(stem) }
+                safeList("anime.stemSearch", detail.mediaKey) { bangumiClient.search(stem) }
             } else {
                 emptyList()
             }
@@ -112,7 +115,7 @@ internal class RelatedVideosRepository(
 
         val currentYear = SeriesTitleExtractor.extractYearInt(detail.publishTime)
         val rawSeries = relatedDeferred.await().ifEmpty {
-            extractSeriesFromCandidates(detail.title, currentYear, stemSearchDeferred.await(), excluded)
+            CatalogRelatedScorer.extractSeriesFromCandidates(detail.title, currentYear, stemSearchDeferred.await(), excluded)
         }
         val seriesItems = rawSeries
             .filter { it.mediaKey.isNotBlank() && excluded.add(it.mediaKey) }
@@ -134,20 +137,25 @@ internal class RelatedVideosRepository(
         if (recommendationList.size < maxRecommendations) {
             for (genre in detail.genres.take(2)) {
                 if (recommendationList.size >= maxRecommendations) break
-                val browsed = safeList {
+                val browsed = safeList("anime.browseGenre($genre)", detail.mediaKey) {
                     bangumiClient.browse(
                         AnimeBrowseQuery(genre = genre, sort = AnimeBrowseSort.HEAT),
                         page = 1,
                     ).videos
                 }
-                appendUnique(deterministicOrder(detail.mediaKey, browsed))
+                appendUnique(CatalogRelatedScorer.deterministicOrder(detail.mediaKey, browsed))
             }
         }
 
         if (recommendationList.size < maxRecommendations) {
-            val exploreFallback = safeList { animeExplore.recommendations(0).items.map(::exploreToSummary) }
-                .ifEmpty { safeList { animeExplore.ranking(0).items.map(::exploreToSummary) } }
-            appendUnique(deterministicOrder(detail.mediaKey, exploreFallback))
+            val exploreFallback = safeList("anime.exploreRecommendations", detail.mediaKey) {
+                animeExplore.recommendations(0).items.map(::exploreToSummary)
+            }.ifEmpty {
+                safeList("anime.exploreRanking", detail.mediaKey) {
+                    animeExplore.ranking(0).items.map(::exploreToSummary)
+                }
+            }
+            appendUnique(CatalogRelatedScorer.deterministicOrder(detail.mediaKey, exploreFallback))
         }
 
         RelatedContentFeed(seriesItems = seriesItems, recommendations = recommendationList)
@@ -167,10 +175,14 @@ internal class RelatedVideosRepository(
         val channelId = resolveChannelId(detail, kind)
 
         val stemDeferred = async {
-            if (stem != null) safeList { catalogRepository.searchVideos(stem) } else emptyList()
+            if (stem != null) safeList("catalog.stemSearch", detail.mediaKey) { catalogRepository.searchVideos(stem) } else emptyList()
         }
         val creatorDeferred = async {
-            if (creators.isNotEmpty()) safeList { catalogRepository.searchVideos(creators.first()) } else emptyList()
+            if (creators.isNotEmpty()) {
+                safeList("catalog.creatorSearch", detail.mediaKey) { catalogRepository.searchVideos(creators.first()) }
+            } else {
+                emptyList()
+            }
         }
         val channelTagsDeferred = async {
             recallByChannelTags(channelId, detail, kind)
@@ -181,8 +193,12 @@ internal class RelatedVideosRepository(
         val tagHits = channelTagsDeferred.await()
 
         val allInitialCandidates = (stemHits + creatorHits + tagHits).distinctBy(VideoSummary::mediaKey)
-        val seriesItems = extractSeriesFromCandidates(detail.title, currentYear, allInitialCandidates, excluded)
-            .take(MAX_SERIES_ITEMS)
+        val seriesItems = CatalogRelatedScorer.extractSeriesFromCandidates(
+            currentTitle = detail.title,
+            currentYear = currentYear,
+            candidates = allInitialCandidates,
+            excludedKeys = excluded,
+        ).take(MAX_SERIES_ITEMS)
         seriesItems.mapTo(excluded, VideoSummary::mediaKey)
 
         val creatorHitKeys = creatorHits.mapTo(hashSetOf(), VideoSummary::mediaKey)
@@ -196,9 +212,11 @@ internal class RelatedVideosRepository(
 
         if (pool.size < maxRecommendations) {
             val fallbackPool = when (kind) {
-                PlayerMediaKind.SHORT_DRAMA -> safeList { catalogRepository.getShortDramaPage(1, 24).videos }
+                PlayerMediaKind.SHORT_DRAMA ->
+                    safeList("catalog.shortDramaFallback", detail.mediaKey) { catalogRepository.getShortDramaPage(1, 24).videos }
+                        .map { it.withDefaultMediaType("短剧") }
                 PlayerMediaKind.MOVIE, PlayerMediaKind.TV, PlayerMediaKind.ANIME ->
-                    safeList { catalogRepository.getHotVideos(refresh = false) }
+                    safeList("catalog.hotFallback", detail.mediaKey) { catalogRepository.getHotVideos(refresh = false) }
             }
             for (item in fallbackPool) {
                 if (item.mediaKey.isNotBlank() && item.mediaKey !in excluded) {
@@ -208,33 +226,17 @@ internal class RelatedVideosRepository(
         }
 
         val targetGenres = detail.genres.map(String::trim).filter(String::isNotEmpty).toSet()
-        val creatorsSet = creators.toSet()
-        val recommendations = pool.values
-            .map { candidate ->
-                val score = scoreCatalogCandidate(
-                    detail = detail,
-                    kind = kind,
-                    currentYear = currentYear,
-                    targetGenres = targetGenres,
-                    creators = creatorsSet,
-                    fromCreatorSearch = candidate.mediaKey in creatorHitKeys,
-                    fromStemSearch = candidate.mediaKey in stemHitKeys,
-                    candidate = candidate,
-                )
-                ScoredCandidate(
-                    bucket = (score / SCORE_BUCKET_STEP).toInt(),
-                    tieHash = mixHash(detail.mediaKey, candidate.mediaKey),
-                    rawScore = score,
-                    summary = candidate,
-                )
-            }
-            .sortedWith(
-                compareByDescending<ScoredCandidate> { it.bucket }
-                    .thenBy { it.tieHash }
-                    .thenByDescending { it.rawScore },
-            )
-            .take(maxRecommendations)
-            .map(ScoredCandidate::summary)
+        val recommendations = CatalogRelatedScorer.rankCatalogCandidates(
+            detail = detail,
+            kind = kind,
+            currentYear = currentYear,
+            targetGenres = targetGenres,
+            creators = creators.toSet(),
+            creatorHitKeys = creatorHitKeys,
+            stemHitKeys = stemHitKeys,
+            candidates = pool.values,
+            limit = maxRecommendations,
+        )
 
         RelatedContentFeed(seriesItems = seriesItems, recommendations = recommendations)
     }
@@ -244,14 +246,19 @@ internal class RelatedVideosRepository(
         detail: VideoDetail,
         kind: PlayerMediaKind,
     ): List<VideoSummary> = coroutineScope {
-        val channels = safeList { channelNavigation.loadChannels() }
+        val defaultChannelMediaType = CatalogRelatedScorer.channelMediaTypeLabel(channelId)
+        val channels = safeList("catalog.loadChannels", detail.mediaKey) { channelNavigation.loadChannels() }
         val channel = channels.firstOrNull { it.id == channelId }
         if (channel == null) {
             if (kind == PlayerMediaKind.SHORT_DRAMA) {
-                val categories = safeList { catalogRepository.getShortDramaCategories() }
+                val categories = safeList("catalog.shortDramaCategories", detail.mediaKey) {
+                    catalogRepository.getShortDramaCategories()
+                }
                 val matched = categories.firstOrNull { cat -> detail.genres.any { it == cat.name } }
                 if (matched != null) {
-                    return@coroutineScope safeList { catalogRepository.getShortDramaPage(matched, 1, 24).videos }
+                    return@coroutineScope safeList("catalog.shortDramaCategoryPage", detail.mediaKey) {
+                        catalogRepository.getShortDramaPage(matched, 1, 24).videos
+                    }.map { it.withDefaultMediaType("短剧") }
                 }
             }
             return@coroutineScope emptyList()
@@ -274,9 +281,13 @@ internal class RelatedVideosRepository(
 
         val primaryDeferred = async {
             if (preciseTags.isNotEmpty()) {
-                safeList { channelNavigation.loadVideos(channelId, preciseTags, page = 1, size = 24).videos }
+                safeList("catalog.filterPrimary", detail.mediaKey) {
+                    channelNavigation.loadVideos(channelId, preciseTags, page = 1, size = 24).videos
+                }
             } else if (regionTag != null) {
-                safeList { channelNavigation.loadVideos(channelId, listOf(regionTag), page = 1, size = 24).videos }
+                safeList("catalog.filterRegion", detail.mediaKey) {
+                    channelNavigation.loadVideos(channelId, listOf(regionTag), page = 1, size = 24).videos
+                }
             } else {
                 emptyList()
             }
@@ -284,101 +295,25 @@ internal class RelatedVideosRepository(
         val secondaryDeferred = async {
             when {
                 secondaryGenre != null ->
-                    safeList { channelNavigation.loadVideos(channelId, listOf(secondaryGenre), page = 1, size = 18).videos }
+                    safeList("catalog.filterSecondary", detail.mediaKey) {
+                        channelNavigation.loadVideos(channelId, listOf(secondaryGenre), page = 1, size = 18).videos
+                    }
                 primaryGenre != null && preciseTags.size > 1 ->
-                    safeList { channelNavigation.loadVideos(channelId, listOf(primaryGenre), page = 1, size = 18).videos }
+                    safeList("catalog.filterBroadGenre", detail.mediaKey) {
+                        channelNavigation.loadVideos(channelId, listOf(primaryGenre), page = 1, size = 18).videos
+                    }
                 else -> emptyList()
             }
         }
-        (primaryDeferred.await() + secondaryDeferred.await()).distinctBy(VideoSummary::mediaKey)
-    }
-
-    private fun extractSeriesFromCandidates(
-        currentTitle: String,
-        currentYear: Int?,
-        candidates: List<VideoSummary>,
-        excludedKeys: Set<String>,
-    ): List<VideoSummary> {
-        data class RankedSeries(val priority: Int, val year: Int, val summary: VideoSummary)
-        return candidates
-            .filter { it.mediaKey.isNotBlank() && it.mediaKey !in excludedKeys }
-            .mapNotNull { candidate ->
-                val candidateYear = SeriesTitleExtractor.extractYearInt(candidate.releaseDate ?: candidate.year)
-                val relation = SeriesTitleExtractor.matchSeriesRelation(
-                    currentTitle = currentTitle,
-                    currentYear = currentYear,
-                    candidateTitle = candidate.title,
-                    candidateYear = candidateYear,
-                ) ?: return@mapNotNull null
-                RankedSeries(
-                    priority = SeriesTitleExtractor.seriesRelationPriority(relation),
-                    year = candidateYear ?: Int.MAX_VALUE,
-                    summary = candidate.copy(updateStatus = relation),
-                )
-            }
-            .sortedWith(compareByDescending<RankedSeries> { it.priority }.thenBy { it.year })
-            .map(RankedSeries::summary)
+        (primaryDeferred.await() + secondaryDeferred.await())
             .distinctBy(VideoSummary::mediaKey)
-    }
-
-    private fun scoreCatalogCandidate(
-        detail: VideoDetail,
-        kind: PlayerMediaKind,
-        currentYear: Int?,
-        targetGenres: Set<String>,
-        creators: Set<String>,
-        fromCreatorSearch: Boolean,
-        fromStemSearch: Boolean,
-        candidate: VideoSummary,
-    ): Double {
-        var score = 0.0
-        val candidateIsShort = candidate.videoType == 3 ||
-            ShortDramaDiscovery.isShortDramaType(candidate.mediaType) ||
-            ShortDramaDiscovery.isShortDramaType(candidate.contentType)
-        val candidateIsMovie = candidate.mediaType?.contains("电影") == true ||
-            candidate.contentType?.contains("电影") == true ||
-            candidate.videoType == 0
-        val sameKind = when (kind) {
-            PlayerMediaKind.SHORT_DRAMA -> candidateIsShort
-            PlayerMediaKind.MOVIE -> !candidateIsShort && candidateIsMovie
-            PlayerMediaKind.TV -> !candidateIsShort && !candidateIsMovie
-            PlayerMediaKind.ANIME -> candidate.videoType == 2
-        }
-        score += if (sameKind) 30.0 else -30.0
-
-        val creatorMatched = fromCreatorSearch || creators.any { person ->
-            candidate.director?.contains(person) == true || candidate.actor?.contains(person) == true
-        }
-        if (creatorMatched) score += 42.0
-        if (fromStemSearch) score += 18.0
-
-        val candidateTokens = buildSet {
-            candidate.contentType?.split('·', '・', '/', '|', ',', ' ')
-                ?.map(String::trim)?.filter(String::isNotEmpty)?.let(::addAll)
-            candidate.mediaType?.trim()?.takeIf(String::isNotEmpty)?.let(::add)
-        }
-        val genreOverlap = targetGenres.count { genre ->
-            candidateTokens.any { token -> token == genre || token.contains(genre) || genre.contains(token) }
-        }
-        score += genreOverlap * 24.0
-
-        if (!detail.region.isNullOrBlank() && detail.region == candidate.area) {
-            score += 14.0
-        }
-        val candidateYear = SeriesTitleExtractor.extractYearInt(candidate.releaseDate ?: candidate.year)
-        if (currentYear != null && candidateYear != null) {
-            val diff = abs(currentYear - candidateYear)
-            if (diff <= 2) score += 8.0 else if (diff <= 5) score += 4.0
-        }
-        val rating = candidate.score?.toDoubleOrNull()?.takeIf { it in 0.1..10.0 } ?: 0.0
-        score += rating * 1.2
-        return score
+            .map { it.withDefaultMediaType(defaultChannelMediaType) }
     }
 
     private suspend fun resolveBangumiSubjectIdByTitle(title: String, stem: String): Int? {
-        val hits = safeList { bangumiClient.search(SeriesTitleExtractor.cleanTitle(title)) }
-            .ifEmpty { safeList { bangumiClient.search(stem) } }
         val cleanTarget = SeriesTitleExtractor.cleanTitle(title)
+        val hits = safeList("anime.resolveIdByTitle", title) { bangumiClient.search(cleanTarget) }
+            .ifEmpty { safeList("anime.resolveIdByStem", title) { bangumiClient.search(stem) } }
         val matched = hits.firstOrNull { SeriesTitleExtractor.cleanTitle(it.title).equals(cleanTarget, ignoreCase = true) }
             ?: hits.firstOrNull()
         return matched?.mediaKey?.let(::parseBangumiSubjectId)
@@ -414,37 +349,20 @@ internal class RelatedVideosRepository(
         updateStatus = subject.episodeCount?.takeIf { it > 0 }?.let { "共 ${it} 集" },
     )
 
-    private fun deterministicOrder(seedKey: String, items: List<VideoSummary>): List<VideoSummary> =
-        items.sortedBy { mixHash(seedKey, it.mediaKey) }
-
-    private fun mixHash(seedKey: String, candidateKey: String): Int {
-        var h = seedKey.hashCode() * 31 + candidateKey.hashCode()
-        h = h xor (h ushr 16)
-        h *= -0x7a143595
-        h = h xor (h ushr 13)
-        return h
-    }
-
-    private suspend inline fun <T> safeList(block: () -> List<T>): List<T> = try {
+    private suspend inline fun <T> safeList(stage: String, mediaKey: String, block: () -> List<T>): List<T> = try {
         block()
     } catch (error: CancellationException) {
         throw error
-    } catch (_: Exception) {
+    } catch (error: Exception) {
+        logger.warning("Related recall stage '$stage' failed for '$mediaKey': ${error.javaClass.simpleName}")
         emptyList()
     }
 
-    private data class ScoredCandidate(
-        val bucket: Int,
-        val tieHash: Int,
-        val rawScore: Double,
-        val summary: VideoSummary,
-    )
-
     companion object {
+        private val logger = Logger.getLogger(RelatedVideosRepository::class.java.name)
         const val DEFAULT_RECOMMENDATION_LIMIT = 12
         const val MAX_SERIES_ITEMS = 16
         private const val MAX_CACHE_ENTRIES = 48
         private const val CACHE_TTL_MS = 15 * 60_000L
-        private const val SCORE_BUCKET_STEP = 12.0
     }
 }

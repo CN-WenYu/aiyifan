@@ -2,6 +2,8 @@ import type { HomeSection, HomeVideo } from './HomeCatalog';
 import type { RelatedContentFeed, RelatedVideoItem } from './AnimeRelatedCatalog';
 import type { CatalogDetail, CatalogLanguage } from './VideoCatalog';
 
+export type CandidateMediaKind = 'anime' | 'short' | 'movie' | 'tv' | 'unknown';
+
 export interface NavigationTagItem {
   id: string;
   name: string;
@@ -62,6 +64,7 @@ interface RawCatalogItem {
   regional?: string;
   director?: string;
   actor?: string;
+  list?: RawCatalogItem[];
 }
 
 interface RawCatalogDataObject {
@@ -88,6 +91,8 @@ interface ScoredCandidate {
   item: RelatedVideoItem;
 }
 
+const SHORT_DRAMA_LABELS: Set<string> = new Set<string>(['短剧', '短劇', '微短剧', '微短劇']);
+
 function strVal(v: string | number | undefined): string {
   if (typeof v === 'number') return Number.isFinite(v) ? String(v) : '';
   return typeof v === 'string' && v.trim() !== 'null' ? v.trim() : '';
@@ -97,6 +102,82 @@ function parseYearNum(raw: string | undefined): number {
   if (!raw) return 0;
   const m = raw.match(/\b(19|20)\d{2}\b/);
   return m ? Number(m[0]) : 0;
+}
+
+export function isShortDramaLabel(raw: string | undefined): boolean {
+  const clean = strVal(raw);
+  if (!clean) return false;
+  const parts = clean.split(/[·/,\s，]+/);
+  return parts.some((p: string) => SHORT_DRAMA_LABELS.has(p.trim()));
+}
+
+export function classifyDetailMediaKind(detail: CatalogDetail): CandidateMediaKind {
+  if (detail.mediaKey.startsWith('bangumi:') || detail.videoType === 2) {
+    return 'anime';
+  }
+  if (detail.videoType === 3 || isShortDramaLabel(detail.typeName) ||
+      (Array.isArray(detail.genres) && detail.genres.some((g: string) => isShortDramaLabel(g)))) {
+    return 'short';
+  }
+  const typeName = strVal(detail.typeName);
+  const multiEpStatus = /(?:[2-9]|\d{2,})\s*集|更新/.test(strVal(detail.updateStatus));
+  if (typeName.includes('电影') || (!typeName.includes('剧') && !typeName.includes('综') && detail.episodes.length <= 1 && !multiEpStatus)) {
+    return 'movie';
+  }
+  return 'tv';
+}
+
+export function classifyCandidateKind(cand: RelatedVideoItem): CandidateMediaKind {
+  const media = strVal(cand.mediaType);
+  const content = strVal(cand.contentType);
+  if (cand.mediaKey.startsWith('bangumi:') || cand.videoType === 2 ||
+      media.includes('番剧') || media.includes('动漫') || content.includes('番剧')) {
+    return 'anime';
+  }
+  if (isShortDramaLabel(media) || isShortDramaLabel(content)) {
+    return 'short';
+  }
+  if (media.includes('电影') || content.includes('电影')) {
+    return 'movie';
+  }
+  const status = strVal(cand.updateStatus);
+  const hasMultiEpisodeHint = status.includes('更新') || /(?:[2-9]|\d{2,})\s*集/.test(status);
+  if (media.includes('电视剧') || media.includes('连续剧') || media.includes('网剧') ||
+      media.includes('综艺') || hasMultiEpisodeHint) {
+    return 'tv';
+  }
+  return 'unknown';
+}
+
+export function channelMediaTypeLabel(channelId: string): string {
+  if (channelId === '8') return '短剧';
+  if (channelId === '3') return '电影';
+  if (channelId === '4') return '电视剧';
+  if (channelId === '5') return '综艺';
+  if (channelId === '6') return '动漫';
+  return '';
+}
+
+export function withDefaultChannelMediaType(items: RelatedVideoItem[], channelId: string): RelatedVideoItem[] {
+  const label = channelMediaTypeLabel(channelId);
+  if (!label) return items;
+  return items.map((it: RelatedVideoItem): RelatedVideoItem => {
+    if (strVal(it.mediaType)) return it;
+    return {
+      mediaKey: it.mediaKey,
+      title: it.title,
+      coverUrl: it.coverUrl,
+      updateStatus: it.updateStatus,
+      score: it.score,
+      year: it.year,
+      contentType: it.contentType,
+      mediaType: label,
+      area: it.area,
+      videoType: it.videoType,
+      director: it.director,
+      actor: it.actor
+    };
+  });
 }
 
 export function parseChannelNavigation(payload: string): NavigationChannelItem[] {
@@ -125,10 +206,11 @@ export function parseChannelNavigation(payload: string): NavigationChannelItem[]
 
 export function resolveCatalogChannelId(detail: CatalogDetail): string {
   const typeName = strVal(detail.typeName);
-  if (detail.videoType === 3 || typeName.includes('短剧')) return '8';
+  const kind = classifyDetailMediaKind(detail);
+  if (kind === 'short') return '8';
   if (typeName.includes('综艺')) return '5';
-  if (typeName.includes('动漫') || typeName.includes('动画') || detail.videoType === 2) return '6';
-  if (typeName.includes('电影') || (detail.videoType === 0 && detail.episodes.length <= 1)) return '3';
+  if (typeName.includes('动漫') || typeName.includes('动画') || kind === 'anime') return '6';
+  if (kind === 'movie') return '3';
   return '4';
 }
 
@@ -155,7 +237,28 @@ export function buildConditionFilterPayload(
   return JSON.stringify({ titleid: channel.id, ids: slots.join(','), page: '1', size: String(size) });
 }
 
-export function parseCatalogCandidateList(payload: string): RelatedVideoItem[] {
+function mapRawCatalogItem(item: RawCatalogItem, defaultMediaType: string = ''): RelatedVideoItem | undefined {
+  const key = strVal(item?.mediaKey) || strVal(item?.videoKey);
+  const title = strVal(item?.title);
+  if (!key || !title) return undefined;
+  const yr = parseYearNum(strVal(item.publishTime));
+  return {
+    mediaKey: key,
+    title: title,
+    coverUrl: strVal(item.coverImgUrl),
+    updateStatus: strVal(item.updateStatus),
+    score: strVal(item.score),
+    year: yr > 0 ? String(yr) : '',
+    contentType: strVal(item.contentType) || strVal(item.typeName),
+    mediaType: strVal(item.mediaType) || strVal(item.typeName) || defaultMediaType,
+    area: strVal(item.regional),
+    videoType: Number(item.videoType ?? item.type ?? 0),
+    director: strVal(item.director),
+    actor: strVal(item.actor)
+  };
+}
+
+export function parseCatalogCandidateList(payload: string, defaultMediaType: string = ''): RelatedVideoItem[] {
   const root: RawCatalogListResponse = JSON.parse(payload) as RawCatalogListResponse;
   const data = root?.data;
   const items: RawCatalogItem[] = Array.isArray(data)
@@ -164,25 +267,47 @@ export function parseCatalogCandidateList(payload: string): RelatedVideoItem[] {
   const result: RelatedVideoItem[] = [];
   const seen: Set<string> = new Set<string>();
   items.forEach((item: RawCatalogItem) => {
-    const key = strVal(item?.mediaKey) || strVal(item?.videoKey);
-    const title = strVal(item?.title);
-    if (!key || !title || seen.has(key)) return;
-    seen.add(key);
-    const yr = parseYearNum(strVal(item.publishTime));
-    result.push({
-      mediaKey: key,
-      title: title,
-      coverUrl: strVal(item.coverImgUrl),
-      updateStatus: strVal(item.updateStatus),
-      score: strVal(item.score),
-      year: yr > 0 ? String(yr) : '',
-      contentType: strVal(item.contentType) || strVal(item.typeName),
-      mediaType: strVal(item.mediaType) || strVal(item.typeName),
-      area: strVal(item.regional),
-      videoType: Number(item.videoType ?? item.type ?? 0),
-      director: strVal(item.director),
-      actor: strVal(item.actor)
-    });
+    const mapped = mapRawCatalogItem(item, defaultMediaType);
+    if (mapped && !seen.has(mapped.mediaKey)) {
+      seen.add(mapped.mediaKey);
+      result.push(mapped);
+    }
+  });
+  return result;
+}
+
+/**
+ * 解析 `api/Home/GetRelativeVideos` 短剧频道（`titleid: '8'`）的分区嵌套结构（`section.type === 8`），
+ * 同时兼容扁平列表并过滤 `videoType === 3` 的小视频项。
+ */
+export function parseShortDramaFallbackList(payload: string): RelatedVideoItem[] {
+  const root: RawCatalogListResponse = JSON.parse(payload) as RawCatalogListResponse;
+  if (root?.ret !== undefined && Number(root.ret) !== 200) {
+    throw new Error('短剧服务返回错误');
+  }
+  const data = root?.data;
+  const topList: RawCatalogItem[] = Array.isArray(data) ? data : (data?.list || []);
+  const result: RelatedVideoItem[] = [];
+  const seen: Set<string> = new Set<string>();
+
+  const collectRow = (row: RawCatalogItem): void => {
+    const vType = Number(row?.videoType ?? row?.type ?? 0);
+    if (vType === 3) return;
+    const mapped = mapRawCatalogItem(row, '短剧');
+    if (mapped && !seen.has(mapped.mediaKey)) {
+      seen.add(mapped.mediaKey);
+      result.push(mapped);
+    }
+  };
+
+  topList.forEach((entry: RawCatalogItem) => {
+    if (!entry) return;
+    if (Array.isArray(entry.list)) {
+      if (Number(entry.type ?? -1) !== 8) return;
+      entry.list.forEach(collectRow);
+    } else {
+      collectRow(entry);
+    }
   });
   return result;
 }
@@ -216,6 +341,36 @@ function mixHash(seedKey: string, candidateKey: string): number {
     h = Math.imul(h, 16777619);
   }
   return h | 0;
+}
+
+export function countNonSeriesCandidates(
+  detail: CatalogDetail,
+  stemHits: RelatedVideoItem[],
+  creatorHits: RelatedVideoItem[],
+  tagHits: RelatedVideoItem[],
+  evaluator: SeriesRelationEvaluator
+): number {
+  const excluded: Set<string> = new Set<string>([detail.mediaKey]);
+  if (Array.isArray(detail.languages)) {
+    detail.languages.forEach((lang: CatalogLanguage) => {
+      if (lang.mediaKey) excluded.add(lang.mediaKey);
+    });
+  }
+  const currentYear = parseYearNum(detail.publishTime);
+  const seen: Set<string> = new Set<string>();
+  let nonSeriesCount = 0;
+  const inspect = (arr: RelatedVideoItem[]): void => {
+    arr.forEach((cand: RelatedVideoItem) => {
+      if (!cand.mediaKey || excluded.has(cand.mediaKey) || seen.has(cand.mediaKey)) return;
+      seen.add(cand.mediaKey);
+      const rel = evaluator.matchRelation(detail.title, currentYear, cand.title, parseYearNum(cand.year));
+      if (!rel) nonSeriesCount++;
+    });
+  };
+  inspect(stemHits);
+  inspect(creatorHits);
+  inspect(tagHits);
+  return nonSeriesCount;
 }
 
 export function buildCatalogRelatedFeed(
@@ -290,17 +445,17 @@ export function buildCatalogRelatedFeed(
   const stemHitKeys: Set<string> = new Set<string>(groups.stemHits.map((it: RelatedVideoItem) => it.mediaKey));
   const creators = evaluator.extractCreators(detail.director, detail.actor);
   const targetGenres = detail.genres || [];
-  const channelId = resolveCatalogChannelId(detail);
+  const targetKind = classifyDetailMediaKind(detail);
 
   const scored: ScoredCandidate[] = pool.map((cand: RelatedVideoItem): ScoredCandidate => {
     let score = 0;
-    const candType = (cand.mediaType || '') + ' ' + (cand.contentType || '');
-    const candIsShort = cand.videoType === 3 || candType.includes('短剧');
-    const candIsMovie = !candIsShort && (candType.includes('电影') || cand.videoType === 0);
-    const sameKind = channelId === '8'
-      ? candIsShort
-      : (channelId === '3' ? candIsMovie : (!candIsShort && !candIsMovie));
-    score += sameKind ? 30 : -30;
+    if (cand.videoType === 3 && targetKind !== 'short') {
+      score -= 40;
+    } else {
+      const candKind = classifyCandidateKind(cand);
+      if (candKind === targetKind) score += 30;
+      else if (candKind !== 'unknown' && candKind !== targetKind) score -= 30;
+    }
 
     const creatorMatched = creatorHitKeys.has(cand.mediaKey) || creators.some((p: string) =>
       Boolean((cand.director && cand.director.includes(p)) || (cand.actor && cand.actor.includes(p)))
@@ -308,6 +463,7 @@ export function buildCatalogRelatedFeed(
     if (creatorMatched) score += 42;
     if (stemHitKeys.has(cand.mediaKey)) score += 18;
 
+    const candType = (cand.mediaType || '') + ' ' + (cand.contentType || '');
     const candTokens = candType.split(/[·・/|,\s]+/).filter((t: string) => t.length > 0);
     let overlap = 0;
     targetGenres.forEach((g: string) => {
@@ -324,7 +480,6 @@ export function buildCatalogRelatedFeed(
     }
     const rating = Number(cand.score);
     if (Number.isFinite(rating) && rating > 0 && rating <= 10) score += rating * 1.2;
-
     return {
       bucket: Math.trunc(score / 12),
       tieHash: mixHash(detail.mediaKey, cand.mediaKey),
@@ -338,7 +493,6 @@ export function buildCatalogRelatedFeed(
     if (a.tieHash !== b.tieHash) return a.tieHash - b.tieHash;
     return b.rawScore - a.rawScore;
   });
-
   return {
     seriesItems: seriesItems,
     recommendations: scored.slice(0, maxRecommendations).map((s: ScoredCandidate): RelatedVideoItem => s.item)

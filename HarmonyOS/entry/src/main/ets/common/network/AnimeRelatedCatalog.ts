@@ -49,6 +49,55 @@ interface RawAnimekoRecommendation {
   uri?: string;
 }
 
+interface RawAnimekoSearchItem {
+  id?: number;
+  nsfw?: boolean;
+  name?: string;
+  nameCn?: string;
+  airDate?: string;
+  date?: string;
+  imageLarge?: string;
+  score?: string | number;
+  mainEpisodeCount?: number;
+}
+
+interface RawAnimekoPageResponse {
+  items?: RawAnimekoSearchItem[];
+}
+
+interface RawAnimekoHomeRow {
+  subjectId?: number;
+  subjectName?: string;
+  subjectNameCn?: string;
+  imageUrl?: string;
+  desc1?: string;
+  desc2?: string;
+  uri?: string;
+  subject?: RawAnimekoSearchItem;
+}
+
+interface RawAnimekoHomeResponse {
+  items?: RawAnimekoHomeRow[];
+}
+
+interface RawBangumiRating {
+  score?: string | number;
+}
+
+interface RawBangumiSearchItem {
+  id?: number;
+  type?: number;
+  name?: string;
+  name_cn?: string;
+  date?: string;
+  images?: RawBangumiImages;
+  rating?: RawBangumiRating;
+}
+
+interface RawBangumiSearchResponse {
+  data?: RawBangumiSearchItem[];
+}
+
 interface RankedAnimeItem {
   priority: number;
   item: RelatedVideoItem;
@@ -76,6 +125,31 @@ function extractYear(raw: string): string {
   return m ? m[0] : '';
 }
 
+function extractScoreText(text: string): string {
+  if (!text) return '';
+  const m = text.match(/(?:★\s*)?(\d{1,2}(?:\.\d+)?)\s*分|★\s*(\d{1,2}(?:\.\d+)?)/);
+  if (!m) return '';
+  const raw = m[1] || m[2] || '';
+  const num = Number(raw);
+  return num > 0 && num <= 10 ? raw : '';
+}
+
+function mixHash(seedKey: string, candidateKey: string): number {
+  const combined = seedKey + '|' + candidateKey;
+  let h = 2166136261;
+  for (let i = 0; i < combined.length; i++) {
+    h ^= combined.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return h | 0;
+}
+
+export function deterministicAnimeOrder(seedKey: string, items: RelatedVideoItem[]): RelatedVideoItem[] {
+  const copy = items.slice();
+  copy.sort((a: RelatedVideoItem, b: RelatedVideoItem) => mixHash(seedKey, a.mediaKey) - mixHash(seedKey, b.mediaKey));
+  return copy;
+}
+
 export function upgradeAnimeCover(url: string | undefined): string {
   const clean = strVal(url);
   if (!clean.startsWith('https://')) {
@@ -87,18 +161,28 @@ export function upgradeAnimeCover(url: string | undefined): string {
   return clean;
 }
 
+function dedupeAfterSort(ranked: RankedAnimeItem[]): RelatedVideoItem[] {
+  ranked.sort((a: RankedAnimeItem, b: RankedAnimeItem) => b.priority - a.priority);
+  const result: RelatedVideoItem[] = [];
+  const seen: Set<string> = new Set<string>();
+  ranked.forEach((entry: RankedAnimeItem) => {
+    if (!seen.has(entry.item.mediaKey)) {
+      seen.add(entry.item.mediaKey);
+      result.push(entry.item);
+    }
+  });
+  return result;
+}
+
 export function parseAnimekoRelatedSubjects(payload: string, excludeSubjectId: number): RelatedVideoItem[] {
   const rows: RawAnimekoRelated[] = JSON.parse(payload) as RawAnimekoRelated[];
   if (!Array.isArray(rows)) return [];
   const ranked: RankedAnimeItem[] = [];
-  const seen: Set<string> = new Set<string>();
   rows.forEach((row: RawAnimekoRelated) => {
     const id = Number(row?.id) || 0;
     if (id <= 0 || id === excludeSubjectId) return;
-    const mediaKey = 'bangumi:' + String(id);
     const title = strVal(row.nameCn) || strVal(row.name);
-    if (!title || seen.has(mediaKey)) return;
-    seen.add(mediaKey);
+    if (!title) return;
     const code = Number(row.relation) || 0;
     let label = '关联';
     if (code === 2) label = '前传';
@@ -111,7 +195,7 @@ export function parseAnimekoRelatedSubjects(payload: string, excludeSubjectId: n
     ranked.push({
       priority: animeRelationWeight(label),
       item: {
-        mediaKey: mediaKey,
+        mediaKey: 'bangumi:' + String(id),
         title: title,
         coverUrl: upgradeAnimeCover(row.imageLarge),
         updateStatus: label,
@@ -120,32 +204,36 @@ export function parseAnimekoRelatedSubjects(payload: string, excludeSubjectId: n
       }
     });
   });
-  ranked.sort((a: RankedAnimeItem, b: RankedAnimeItem) => b.priority - a.priority);
-  return ranked.map((r: RankedAnimeItem): RelatedVideoItem => r.item);
+  return dedupeAfterSort(ranked);
+}
+
+function mapBangumiRelationLabel(rawRelation: string): string {
+  const rel = rawRelation.trim();
+  if (rel === '前传') return '前传';
+  if (rel === '续集') return '续集';
+  if (rel === '主线故事') return '主线';
+  if (rel === '衍生' || rel === '角色出演' || rel === '不同世界观' || rel === '相同世界观') return '衍生';
+  if (rel === '番外篇') return '番外';
+  if (rel === '总集篇' || rel === '全集') return '总集篇';
+  return rel || '关联';
 }
 
 export function parseBangumiRelatedSubjects(payload: string, excludeSubjectId: number): RelatedVideoItem[] {
   const rows: RawBangumiRelated[] = JSON.parse(payload) as RawBangumiRelated[];
   if (!Array.isArray(rows)) return [];
   const ranked: RankedAnimeItem[] = [];
-  const seen: Set<string> = new Set<string>();
   rows.forEach((row: RawBangumiRelated) => {
     if (!row || Number(row.type) !== 2) return;
     const id = Number(row.id) || 0;
     if (id <= 0 || id === excludeSubjectId) return;
-    const mediaKey = 'bangumi:' + String(id);
     const title = strVal(row.name_cn) || strVal(row.name);
-    if (!title || seen.has(mediaKey)) return;
-    seen.add(mediaKey);
-    const rel = strVal(row.relation);
-    let label = rel || '关联';
-    if (rel === '主线故事') label = '主线';
-    else if (rel === '番外篇') label = '番外';
+    if (!title) return;
+    const label = mapBangumiRelationLabel(strVal(row.relation));
     const cover = strVal(row.images?.large) || strVal(row.images?.common) || strVal(row.images?.medium);
     ranked.push({
       priority: animeRelationWeight(label),
       item: {
-        mediaKey: mediaKey,
+        mediaKey: 'bangumi:' + String(id),
         title: title,
         coverUrl: cover,
         updateStatus: label,
@@ -154,17 +242,7 @@ export function parseBangumiRelatedSubjects(payload: string, excludeSubjectId: n
       }
     });
   });
-  ranked.sort((a: RankedAnimeItem, b: RankedAnimeItem) => b.priority - a.priority);
-  return ranked.map((r: RankedAnimeItem): RelatedVideoItem => r.item);
-}
-
-function extractScoreText(text: string): string {
-  if (!text) return '';
-  const m = text.match(/(?:★\s*)?(\d{1,2}(?:\.\d+)?)\s*分|★\s*(\d{1,2}(?:\.\d+)?)/);
-  if (!m) return '';
-  const raw = m[1] || m[2] || '';
-  const num = Number(raw);
-  return num > 0 && num <= 10 ? raw : '';
+  return dedupeAfterSort(ranked);
 }
 
 export function parseAnimekoRecommendations(payload: string, excludeSubjectId: number): RelatedVideoItem[] {
@@ -194,6 +272,121 @@ export function parseAnimekoRecommendations(payload: string, excludeSubjectId: n
       updateStatus: yearStr,
       score: score,
       year: yearStr,
+      contentType: '番剧',
+      mediaType: '番剧',
+      videoType: 2
+    });
+  });
+  return result;
+}
+
+export function parseAnimekoSubjectSearch(payload: string, genreHint: string = ''): RelatedVideoItem[] {
+  const root: RawAnimekoPageResponse = JSON.parse(payload) as RawAnimekoPageResponse;
+  const rows = root?.items;
+  if (!Array.isArray(rows)) return [];
+  const result: RelatedVideoItem[] = [];
+  const seen: Set<string> = new Set<string>();
+  rows.forEach((item: RawAnimekoSearchItem) => {
+    if (!item || item.nsfw) return;
+    const id = Number(item.id) || 0;
+    const title = strVal(item.nameCn) || strVal(item.name);
+    const mediaKey = 'bangumi:' + String(id);
+    if (id <= 0 || !title || seen.has(mediaKey)) return;
+    seen.add(mediaKey);
+    const date = strVal(item.airDate) || strVal(item.date);
+    const epCount = Number(item.mainEpisodeCount) || 0;
+    result.push({
+      mediaKey: mediaKey,
+      title: title,
+      coverUrl: upgradeAnimeCover(item.imageLarge),
+      updateStatus: epCount > 0 ? '共 ' + String(epCount) + ' 集' : extractYear(date),
+      score: strVal(item.score),
+      year: extractYear(date),
+      contentType: genreHint || '番剧',
+      mediaType: '番剧',
+      videoType: 2
+    });
+  });
+  return result;
+}
+
+export function parseBangumiSubjectSearch(payload: string, genreHint: string = ''): RelatedVideoItem[] {
+  const root: RawBangumiSearchResponse = JSON.parse(payload) as RawBangumiSearchResponse;
+  const rows = root?.data;
+  if (!Array.isArray(rows)) return [];
+  const result: RelatedVideoItem[] = [];
+  const seen: Set<string> = new Set<string>();
+  rows.forEach((item: RawBangumiSearchItem) => {
+    if (!item || (item.type !== undefined && Number(item.type) !== 2)) return;
+    const id = Number(item.id) || 0;
+    const title = strVal(item.name_cn) || strVal(item.name);
+    const mediaKey = 'bangumi:' + String(id);
+    if (id <= 0 || !title || seen.has(mediaKey)) return;
+    seen.add(mediaKey);
+    const date = strVal(item.date);
+    const cover = strVal(item.images?.large) || strVal(item.images?.common) || strVal(item.images?.medium);
+    result.push({
+      mediaKey: mediaKey,
+      title: title,
+      coverUrl: cover,
+      updateStatus: extractYear(date),
+      score: strVal(item.rating?.score),
+      year: extractYear(date),
+      contentType: genreHint || '番剧',
+      mediaType: '番剧',
+      videoType: 2
+    });
+  });
+  return result;
+}
+
+export function parseAnimekoExplorePage(payload: string): RelatedVideoItem[] {
+  const root: RawAnimekoHomeResponse = JSON.parse(payload) as RawAnimekoHomeResponse;
+  const rows = root?.items;
+  if (!Array.isArray(rows)) return [];
+  const result: RelatedVideoItem[] = [];
+  const seen: Set<string> = new Set<string>();
+  rows.forEach((row: RawAnimekoHomeRow) => {
+    if (!row) return;
+    if (row.subject) {
+      const sub = row.subject;
+      const id = Number(sub.id) || 0;
+      const title = strVal(sub.nameCn) || strVal(sub.name);
+      const mediaKey = 'bangumi:' + String(id);
+      if (id <= 0 || !title || seen.has(mediaKey)) return;
+      seen.add(mediaKey);
+      const yr = extractYear(strVal(sub.airDate));
+      result.push({
+        mediaKey: mediaKey,
+        title: title,
+        coverUrl: upgradeAnimeCover(sub.imageLarge),
+        updateStatus: yr,
+        score: strVal(sub.score),
+        year: yr,
+        contentType: '番剧',
+        mediaType: '番剧',
+        videoType: 2
+      });
+      return;
+    }
+    const id = Number(row.subjectId) || 0;
+    const uri = strVal(row.uri);
+    const desc1 = strVal(row.desc1);
+    const desc2 = strVal(row.desc2);
+    const rawImg = strVal(row.imageUrl);
+    if (id <= 0 || uri || desc2 === '广告' || rawImg.includes('/ad-images/')) return;
+    const mediaKey = 'bangumi:' + String(id);
+    const title = strVal(row.subjectNameCn) || strVal(row.subjectName);
+    if (!title || seen.has(mediaKey)) return;
+    seen.add(mediaKey);
+    const yr = extractYear(desc1);
+    result.push({
+      mediaKey: mediaKey,
+      title: title,
+      coverUrl: upgradeAnimeCover(rawImg),
+      updateStatus: yr,
+      score: extractScoreText(desc2) || extractScoreText(desc1),
+      year: yr,
       contentType: '番剧',
       mediaType: '番剧',
       videoType: 2

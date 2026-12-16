@@ -14,8 +14,6 @@ internal class PlayerNavigationHistory(
 ) {
     private val stack = ArrayDeque<String>()
 
-    val size: Int get() = stack.size
-
     fun canPop(): Boolean = stack.isNotEmpty()
 
     fun pushBeforeNavigating(currentMediaKey: String?, targetMediaKey: String): Boolean {
@@ -45,28 +43,28 @@ internal class PlayerNavigationHistory(
 
     fun popPrevious(): String? = stack.removeLastOrNull()
 
-    fun clear() {
-        stack.clear()
-    }
-
     fun snapshot(): ArrayList<String> = ArrayList(stack)
 
-    fun saveToBundle(outState: Bundle) {
-        if (stack.isNotEmpty()) {
-            outState.putStringArrayList(STATE_KEY_HISTORY, ArrayList(stack))
-        }
-    }
-
-    fun restoreFromBundle(savedInstanceState: Bundle?) {
+    fun restoreFromEntries(entries: List<String>?) {
         stack.clear()
-        val restored = savedInstanceState?.getStringArrayList(STATE_KEY_HISTORY) ?: return
-        restored.asSequence()
+        if (entries.isNullOrEmpty()) return
+        entries.asSequence()
             .map(String::trim)
             .filter(String::isNotEmpty)
             .distinct()
             .toList()
             .takeLast(maxDepth)
             .forEach(stack::addLast)
+    }
+
+    fun saveToBundle(outState: Bundle) {
+        if (stack.isNotEmpty()) {
+            outState.putStringArrayList(STATE_KEY_HISTORY, snapshot())
+        }
+    }
+
+    fun restoreFromBundle(savedInstanceState: Bundle?) {
+        restoreFromEntries(savedInstanceState?.getStringArrayList(STATE_KEY_HISTORY))
     }
 
     companion object {

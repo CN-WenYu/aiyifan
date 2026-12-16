@@ -95,7 +95,7 @@ function extractInstallmentNumber(title: string): number {
   return 0;
 }
 
-export function extractYearNumber(raw: string | undefined): number {
+function extractYearNumber(raw: string | undefined): number {
   if (!raw) return 0;
   const m = raw.match(/\b(19|20)\d{2}\b/);
   return m ? Number(m[0]) : 0;

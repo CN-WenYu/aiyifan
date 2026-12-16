@@ -45,6 +45,13 @@ class VideoPlayerBackBehaviorTest {
         assertEquals("c", bounded.popPrevious())
         assertEquals("b", bounded.popPrevious())
         assertEquals(null, bounded.popPrevious())
+
+        // current 已在栈中时的异常重入折叠保护 + 状态恢复去重截断
+        val restored = PlayerNavigationHistory(maxDepth = 3)
+        restored.restoreFromEntries(listOf(" v1 ", "", "v2", "v1", "v3", "v4"))
+        assertEquals(listOf("v2", "v3", "v4"), restored.snapshot())
+        restored.pushBeforeNavigating("v3", "v5")
+        assertEquals(listOf("v2", "v3"), restored.snapshot())
     }
 
     @Test

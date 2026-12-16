@@ -6,6 +6,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import org.json.JSONArray
 import org.json.JSONObject
+import java.util.logging.Logger
 
 /**
  * 番剧条目级「系列关联作品」与「协同相似推荐」数据源：
@@ -24,8 +25,9 @@ internal class AnimeSubjectRelationsClient(
             fetchAnimekoRelated(subjectId)
         } catch (error: CancellationException) {
             throw error
-        } catch (_: Exception) {
+        } catch (error: Exception) {
             currentCoroutineContext().ensureActive()
+            logger.warning("Animeko related-subjects failed for $subjectId (${error.javaClass.simpleName}), falling back to Bangumi")
             null
         }
         if (primary != null) return primary
@@ -34,7 +36,8 @@ internal class AnimeSubjectRelationsClient(
             fetchBangumiRelated(subjectId)
         } catch (error: CancellationException) {
             throw error
-        } catch (_: Exception) {
+        } catch (error: Exception) {
+            logger.warning("Bangumi related subjects fallback failed for $subjectId: ${error.javaClass.simpleName}")
             emptyList()
         }
     }
@@ -73,6 +76,7 @@ internal class AnimeSubjectRelationsClient(
     )
 
     companion object {
+        private val logger = Logger.getLogger(AnimeSubjectRelationsClient::class.java.name)
         private const val ANIMEKO_API_BASE = "https://api.animeko.org"
         private const val BANGUMI_API_BASE = "https://api.bgm.tv"
         private const val ANIMATION_SUBJECT_TYPE = 2

@@ -5,13 +5,31 @@ import { PosterVideoCard } from './VideoCards';
 @Component
 export struct RelatedVideoSections {
   @Prop darkMode: boolean = true;
-  @Prop seriesItems: RelatedVideoItem[] = [];
+  @Prop @Watch('onSeriesItemsChanged') seriesItems: RelatedVideoItem[] = [];
   @Prop recommendations: RelatedVideoItem[] = [];
+  @State private seriesViewportWidth: number = 0;
+  @State private seriesContentWidth: number = 0;
+  @State private seriesRailHeight: number = 0;
+  @State private seriesScrollX: number = 0;
   private seriesScroller: Scroller = new Scroller();
   onSelectVideo: (mediaKey: string) => void = () => {};
 
+  private onSeriesItemsChanged(): void {
+    this.seriesScrollX = 0;
+    this.seriesScroller.scrollEdge(Edge.Start);
+  }
+
   private theme(): ThemePalette {
     return paletteFor(this.darkMode);
+  }
+
+  private showLeftSeriesFade(): boolean {
+    return this.seriesContentWidth > this.seriesViewportWidth + 2 && this.seriesScrollX > 2;
+  }
+
+  private showRightSeriesFade(): boolean {
+    return this.seriesContentWidth > this.seriesViewportWidth + 2 &&
+      this.seriesScrollX + this.seriesViewportWidth < this.seriesContentWidth - 2;
   }
 
   private scoreBadge(score: string | undefined): string {
@@ -42,6 +60,10 @@ export struct RelatedVideoSections {
     return rows;
   }
 
+  private recommendationRowKey(row: RelatedVideoItem[], rowIdx: number): string {
+    return 'rec_row_' + String(rowIdx) + '_' + row.map((v: RelatedVideoItem) => v.mediaKey).join('_');
+  }
+
   build() {
     Column({ space: SPACE.section }) {
       if (this.seriesItems.length > 0) {
@@ -58,7 +80,7 @@ export struct RelatedVideoSections {
           }
           .width('100%');
 
-          Stack({ alignContent: Alignment.End }) {
+          Stack({ alignContent: Alignment.TopStart }) {
             Scroll(this.seriesScroller) {
               Row({ space: SPACE.md }) {
                 ForEach(this.seriesItems, (item: RelatedVideoItem) => {
@@ -143,20 +165,47 @@ export struct RelatedVideoSections {
                   .onClick(() => this.onSelectVideo(item.mediaKey));
                 }, (item: RelatedVideoItem) => item.mediaKey);
               }
-              .padding({ right: 22 });
+              .onAreaChange((_oldVal, newVal) => {
+                this.seriesContentWidth = Number(newVal.width) || 0;
+              });
             }
             .scrollable(ScrollDirection.Horizontal)
             .scrollBar(BarState.Off)
-            .width('100%');
+            .width('100%')
+            .onDidScroll(() => {
+              const offset = this.seriesScroller.currentOffset();
+              if (offset) {
+                this.seriesScrollX = Number(offset.xOffset) || 0;
+              }
+            })
+            .onAreaChange((_oldVal, newVal) => {
+              this.seriesViewportWidth = Number(newVal.width) || 0;
+              this.seriesRailHeight = Number(newVal.height) || 0;
+            });
 
-            Row()
-              .width(22)
-              .height(162)
-              .linearGradient({
-                direction: GradientDirection.Left,
-                colors: [[this.theme().pageBg, 0.0], [this.theme().pageBgTransparent, 1.0]]
-              })
-              .hitTestBehavior(HitTestMode.None);
+            if (this.showLeftSeriesFade()) {
+              Row()
+                .width(16)
+                .height(this.seriesRailHeight > 0 ? this.seriesRailHeight : 210)
+                .linearGradient({
+                  direction: GradientDirection.Right,
+                  colors: [[this.theme().pageBg, 0.0], [this.theme().pageBgTransparent, 1.0]]
+                })
+                .position({ x: 0, y: 0 })
+                .hitTestBehavior(HitTestMode.None);
+            }
+
+            if (this.showRightSeriesFade()) {
+              Row()
+                .width(22)
+                .height(this.seriesRailHeight > 0 ? this.seriesRailHeight : 210)
+                .linearGradient({
+                  direction: GradientDirection.Left,
+                  colors: [[this.theme().pageBg, 0.0], [this.theme().pageBgTransparent, 1.0]]
+                })
+                .position({ x: Math.max(0, this.seriesViewportWidth - 22), y: 0 })
+                .hitTestBehavior(HitTestMode.None);
+            }
           }
           .width('100%');
         }
@@ -198,7 +247,7 @@ export struct RelatedVideoSections {
               }
               .width('100%')
               .alignItems(VerticalAlign.Top);
-            }, (_row: RelatedVideoItem[], rowIdx: number) => 'rec_row_' + String(rowIdx));
+            }, (row: RelatedVideoItem[], rowIdx: number) => this.recommendationRowKey(row, rowIdx));
           }
           .width('100%');
         }

@@ -18,6 +18,7 @@ import com.aiyifan.app.core.model.VideoDetail
 import com.aiyifan.app.core.model.VideoSummary
 import com.aiyifan.app.core.model.WatchHistory
 import com.aiyifan.app.feature.video.PlayerMediaKind
+import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -203,16 +204,174 @@ class RelatedVideosRepositoryTest {
         assertFalse(feed.recommendations.any { it.mediaKey in setOf("det1", "det2", "det2-yue", "det3") })
     }
 
+    @Test
+    fun `short drama and tv scoring handles videoType 0 unlabeled dramas and videoType 1 films accurately`() = runBlocking {
+        val unlabeledShortDrama = VideoSummary(
+            mediaKey = "sd-unlabeled",
+            title = "逆袭人生",
+            coverUrl = "",
+            videoType = 0, // 短剧接口常返回 videoType = 0 且无 mediaType
+        )
+        val labeledShortDrama = VideoSummary(
+            mediaKey = "sd-labeled",
+            title = "战神归来",
+            coverUrl = "",
+            videoType = 0,
+            mediaType = "短剧",
+            contentType = "逆袭",
+        )
+        val explicitMovieType1 = VideoSummary(
+            mediaKey = "mv-type1",
+            title = "科幻大片",
+            coverUrl = "",
+            videoType = 1, // 真实样例中存在 videoType = 1 的电影
+            mediaType = "电影",
+            contentType = "科幻",
+        )
+        val multiEpisodeTv = VideoSummary(
+            mediaKey = "tv-multi",
+            title = "长篇连续剧",
+            coverUrl = "",
+            videoType = 1,
+            updateStatus = "更新到24集",
+            contentType = "逆袭",
+        )
+
+        assertNull(CatalogRelatedScorer.classifyCandidateMediaKind(unlabeledShortDrama))
+        assertEquals(PlayerMediaKind.SHORT_DRAMA, CatalogRelatedScorer.classifyCandidateMediaKind(labeledShortDrama))
+        assertEquals(PlayerMediaKind.MOVIE, CatalogRelatedScorer.classifyCandidateMediaKind(explicitMovieType1))
+        assertEquals(PlayerMediaKind.TV, CatalogRelatedScorer.classifyCandidateMediaKind(multiEpisodeTv))
+
+        val shortDetail = VideoDetail(
+            mediaKey = "sd-cur",
+            title = "当前短剧",
+            coverUrl = "",
+            videoType = 3,
+            typeName = "短剧",
+            genres = listOf("逆袭"),
+        )
+        val unlabeledScore = CatalogRelatedScorer.scoreCandidate(
+            detail = shortDetail,
+            kind = PlayerMediaKind.SHORT_DRAMA,
+            currentYear = 2026,
+            targetGenres = setOf("逆袭"),
+            creators = emptySet(),
+            fromCreatorSearch = false,
+            fromStemSearch = false,
+            candidate = unlabeledShortDrama,
+        )
+        val crossMovieScore = CatalogRelatedScorer.scoreCandidate(
+            detail = shortDetail,
+            kind = PlayerMediaKind.SHORT_DRAMA,
+            currentYear = 2026,
+            targetGenres = setOf("逆袭"),
+            creators = emptySet(),
+            fromCreatorSearch = false,
+            fromStemSearch = false,
+            candidate = explicitMovieType1,
+        )
+        assertTrue("无标签短剧不应被误判为电影扣分", unlabeledScore > crossMovieScore)
+
+        val repo = createRepository(
+            shortDramaFallback = listOf(unlabeledShortDrama),
+            hotVideos = listOf(explicitMovieType1, multiEpisodeTv),
+        )
+        val sdFeed = repo.load(shortDetail, PlayerMediaKind.SHORT_DRAMA, maxRecommendations = 6)
+        assertEquals(listOf("sd-unlabeled"), sdFeed.recommendations.map(VideoSummary::mediaKey))
+
+        val tvDetail = VideoDetail(mediaKey = "tv-cur", title = "测试剧集", coverUrl = "", videoType = 1, typeName = "电视剧")
+        val tvFeed = repo.load(tvDetail, PlayerMediaKind.TV, maxRecommendations = 6)
+        assertEquals("tv-multi", tvFeed.recommendations.first().mediaKey)
+    }
+
+    @Test
+    fun `cache respects ttl coalesces concurrent requests skips empty results and propagates cancellation`() = runBlocking {
+        var nowMs = 1_000L
+        var requestCount = 0
+        var shouldFail = true
+        val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+
+        val transport = AnimeTransport { url, _, _ ->
+            if (url.contains("/subjects/100/recommendations")) {
+                requestCount++
+                gate.await()
+                if (shouldFail) throw AnimeHttpException(503)
+                """[{"subjectId":5001,"subjectName":"R1","subjectNameCn":"推荐1","imageUrl":"https://static.myani.org/subjects/5001/cover/thumb","desc1":"2024","desc2":"8.0 分"}]"""
+            } else {
+                throw AnimeHttpException(404)
+            }
+        }
+        val repo = createRepository(animeTransport = transport, clock = { nowMs })
+        val detail = VideoDetail(mediaKey = "bangumi:100", title = "测试", coverUrl = "", videoType = 2)
+
+        // 1. 失败导致空结果时不应写入缓存，同一实例恢复后可立即成功拉取
+        gate.complete(Unit)
+        val emptyFeed = repo.load(detail, PlayerMediaKind.ANIME, maxRecommendations = 1)
+        assertTrue(emptyFeed.isEmpty)
+        assertEquals(1, requestCount)
+        shouldFail = false
+        val recoveredFeed = repo.load(detail, PlayerMediaKind.ANIME, maxRecommendations = 1)
+        assertEquals("bangumi:5001", recoveredFeed.recommendations.single().mediaKey)
+        assertEquals(2, requestCount)
+
+        val entered = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val gate2 = kotlinx.coroutines.CompletableDeferred<Unit>()
+        var concurrentCalls = 0
+        val coalescingTransport = AnimeTransport { url, _, _ ->
+            if (url.contains("/subjects/100/recommendations")) {
+                concurrentCalls++
+                entered.complete(Unit)
+                gate2.await()
+                """[{"subjectId":5002,"subjectName":"R2","subjectNameCn":"推荐2","imageUrl":"https://static.myani.org/subjects/5002/cover/thumb","desc1":"2024","desc2":"8.5 分"}]"""
+            } else {
+                throw AnimeHttpException(404)
+            }
+        }
+        val coalescingRepo = createRepository(animeTransport = coalescingTransport, clock = { nowMs })
+
+        // 2. 同 Key 并发请求合并，底层只发 1 次推荐请求
+        val d1 = async { coalescingRepo.load(detail, PlayerMediaKind.ANIME, maxRecommendations = 1) }
+        val d2 = async { coalescingRepo.load(detail, PlayerMediaKind.ANIME, maxRecommendations = 1) }
+        entered.await()
+        kotlinx.coroutines.yield()
+        gate2.complete(Unit)
+        assertEquals("bangumi:5002", d1.await().recommendations.single().mediaKey)
+        assertEquals("bangumi:5002", d2.await().recommendations.single().mediaKey)
+        assertEquals(1, concurrentCalls)
+
+        // 3. TTL 内命中内存缓存，不再请求；超过 15 分钟 TTL 后重新请求
+        coalescingRepo.load(detail, PlayerMediaKind.ANIME, maxRecommendations = 1)
+        assertEquals(1, concurrentCalls)
+        nowMs += 16 * 60_000L
+        coalescingRepo.load(detail, PlayerMediaKind.ANIME, maxRecommendations = 1)
+        assertEquals(2, concurrentCalls)
+
+        // 4. CancellationException 必须原样向上传播，绝不静默吞没
+        val cancellingRepo = createRepository(
+            animeTransport = AnimeTransport { _, _, _ -> throw kotlinx.coroutines.CancellationException("cancelled") },
+        )
+        var cancelled = false
+        try {
+            cancellingRepo.load(detail, PlayerMediaKind.ANIME)
+        } catch (_: kotlinx.coroutines.CancellationException) {
+            cancelled = true
+        }
+        assertTrue(cancelled)
+    }
+
     private fun createRepository(
         animeTransport: AnimeTransport = AnimeTransport { _, _, _ -> throw AnimeHttpException(404) },
         searchResults: Map<String, List<VideoSummary>> = emptyMap(),
         hotVideos: List<VideoSummary> = emptyList(),
+        shortDramaFallback: List<VideoSummary> = emptyList(),
+        clock: () -> Long = System::currentTimeMillis,
         fetcher: HttpFetcher = object : HttpFetcher {
             override suspend fun get(url: String) = HttpResponse(404, "{}")
             override suspend fun postJson(url: String, body: String) = HttpResponse(404, "{}")
         },
     ): RelatedVideosRepository {
         val fakeCatalog = object : CatalogRepository {
+            override suspend fun getShortDramaPage(page: Int, size: Int) = HomeVideoPage(shortDramaFallback, false)
             override suspend fun getCategories(): List<Category> = emptyList()
             override suspend fun getHomeVideos(categoryId: String): List<VideoSummary> = emptyList()
             override suspend fun getHomeVideoPage(category: Category, page: Int, size: Int) = HomeVideoPage(emptyList(), false)
@@ -232,10 +391,11 @@ class RelatedVideosRepositoryTest {
         val resolver = RemoteConfigResolver(fetcher)
         return RelatedVideosRepository(
             catalogRepository = fakeCatalog,
-            channelNavigation = ChannelNavigationRepository(fetcher = fetcher, resolver = resolver),
+            channelNavigation = ChannelNavigationRepository(fetcher = fetcher, resolver = resolver, clock = clock),
             animeRelations = AnimeSubjectRelationsClient(animeTransport),
             animeExplore = AnimeExploreRepository(animeTransport),
             bangumiClient = BangumiClient(animeTransport),
+            clock = clock,
         )
     }
 }

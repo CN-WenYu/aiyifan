@@ -1,5 +1,6 @@
 package com.aiyifan.app.feature.video
 
+import android.util.Log
 import android.view.LayoutInflater
 import android.widget.ImageView
 import android.widget.TextView
@@ -124,7 +125,8 @@ internal class PlayerRelatedSectionController(
                 )
             } catch (error: CancellationException) {
                 throw error
-            } catch (_: Exception) {
+            } catch (error: Exception) {
+                Log.w(TAG, "Related feed load failed for ${detail.mediaKey}: ${error.javaClass.simpleName}")
                 RelatedContentFeed()
             }
             ensureActive()
@@ -180,4 +182,8 @@ internal class PlayerRelatedSectionController(
     }
 
     private fun recommendationSpanCount(): Int = if (isLargeScreen()) 4 else 3
+
+    private companion object {
+        const val TAG = "PlayerRelatedSection"
+    }
 }
