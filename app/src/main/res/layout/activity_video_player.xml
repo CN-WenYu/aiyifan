@@ -532,18 +532,6 @@
                             app:iconTint="@color/text_primary" />
 
                         <com.google.android.material.button.MaterialButton
-                            android:id="@+id/detailListenButton"
-                            style="@style/EpisodeActionButton"
-                            android:layout_width="@dimen/dp_0"
-                            android:layout_height="@dimen/dp_48"
-                            android:layout_marginStart="@dimen/dp_6"
-                            android:layout_weight="1"
-                            android:text="@string/listen_video"
-                            android:textColor="@color/text_primary"
-                            app:icon="@drawable/ic_listen_video"
-                            app:iconTint="@color/text_primary" />
-
-                        <com.google.android.material.button.MaterialButton
                             android:id="@+id/shareButton"
                             style="@style/EpisodeActionButton"
                             android:layout_width="@dimen/dp_0"
@@ -578,23 +566,10 @@
                         android:visibility="gone">
 
                         <com.google.android.material.button.MaterialButton
-                            android:id="@+id/offlineListenButton"
-                            style="@style/EpisodeActionButton"
-                            android:layout_width="@dimen/dp_0"
-                            android:layout_height="@dimen/dp_48"
-                            android:layout_weight="1"
-                            android:text="@string/listen_video"
-                            android:textColor="@color/text_primary"
-                            app:icon="@drawable/ic_listen_video"
-                            app:iconTint="@color/text_primary" />
-
-                        <com.google.android.material.button.MaterialButton
                             android:id="@+id/offlineCollectionButton"
                             style="@style/EpisodeActionButton"
-                            android:layout_width="@dimen/dp_0"
+                            android:layout_width="match_parent"
                             android:layout_height="@dimen/dp_48"
-                            android:layout_marginStart="@dimen/dp_8"
-                            android:layout_weight="1"
                             android:text="@string/player_offline_action_collection"
                             android:textColor="@color/text_primary"
                             app:icon="@drawable/ic_layers"

@@ -175,9 +175,18 @@ class VideoPlayerLayoutTest {
         assertNotNull(viewWithId(document, "detailOfflineBadge"))
         assertNotNull(viewWithId(document, "onlineActionRow"))
         assertNotNull(viewWithId(document, "offlineActionRow"))
-        assertNotNull(viewWithId(document, "offlineListenButton"))
+        assertEquals(null, viewWithId(document, "offlineListenButton"))
+        assertEquals(null, viewWithId(document, "detailListenButton"))
         assertEquals(null, viewWithId(document, "offlineSettingsButton"))
-        assertNotNull(viewWithId(document, "offlineCollectionButton"))
+        val collection = viewWithId(document, "offlineCollectionButton")!!
+        assertEquals("match_parent", collection.getAttribute("android:layout_width"))
+        assertFalse(collection.hasAttribute("android:layout_marginStart"))
+        val online = viewWithId(document, "onlineActionRow")!!
+        for (id in listOf("favoriteButton", "shareButton", "downloadButton")) {
+            val action = viewWithId(online, id)!!
+            assertEquals("1", action.getAttribute("android:layout_weight"))
+            assertEquals("@dimen/dp_48", action.getAttribute("android:layout_height"))
+        }
         assertNotNull(viewWithId(document, "networkLostBanner"))
         assertNotNull(viewWithId(document, "networkRetryButton"))
         assertNotNull(viewWithId(document, "episodeSectionTitle"))

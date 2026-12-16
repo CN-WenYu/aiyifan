@@ -4,6 +4,7 @@ import android.animation.ArgbEvaluator
 import android.animation.ValueAnimator
 import android.content.res.Configuration
 import android.graphics.Color
+import android.graphics.Rect
 import android.graphics.drawable.GradientDrawable
 import android.view.LayoutInflater
 import android.view.View
@@ -20,6 +21,8 @@ import com.aiyifan.app.core.ui.clipToRoundedOutline
 import com.aiyifan.app.core.ui.isMotionEnabled
 import com.aiyifan.app.databinding.ItemHomeBannerBinding
 import com.aiyifan.app.databinding.ItemHomeBannerPageBinding
+import com.aiyifan.app.feature.home.HomeBannerCarouselPolicy.centerPosition
+import com.aiyifan.app.feature.home.HomeBannerCarouselPolicy.videoIndex
 import com.bumptech.glide.Priority
 import com.bumptech.glide.RequestManager
 import com.bumptech.glide.load.engine.DiskCacheStrategy
@@ -36,6 +39,7 @@ class HomeBannerAdapter(
     private var currentBannerHolder: BannerViewHolder? = null
 
     fun submitList(videos: List<VideoSummary>) {
+        if (this.videos == videos) return
         val previousCount = itemCount
         this.videos = videos
         notifyBannerChanged(previousCount)
@@ -44,6 +48,10 @@ class HomeBannerAdapter(
     fun setBannerVisible(isVisible: Boolean) {
         isBannerVisible = isVisible
         currentBannerHolder?.setFragmentVisible(isVisible)
+    }
+
+    fun updateViewport() {
+        currentBannerHolder?.updateViewport()
     }
 
     fun showSkeleton(visible: Boolean) {
@@ -101,6 +109,9 @@ class HomeBannerAdapter(
         private var videos = emptyList<VideoSummary>()
         private var isAttached = false
         private var isFragmentVisible = true
+        private val visibleRect = Rect()
+        private var inViewport = false
+        private var selectedIndex = -1
         private var currentAuraColor = AURA_PALETTE[0]
         private var auraAnimator: ValueAnimator? = null
         private val dotAnimators = mutableMapOf<View, ValueAnimator>()
@@ -111,14 +122,18 @@ class HomeBannerAdapter(
                     HomeBannerCarouselPolicy.nextPage(binding.bannerPager.currentItem, videos.size),
                     true,
                 )
-                scheduleAutoScroll()
             }
         }
 
         init {
+            binding.root.onTouchChanged = ::scheduleAutoScroll
+            binding.root.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> updateViewport() }
             binding.bannerPager.adapter = pageAdapter
             binding.bannerPager.offscreenPageLimit = 3
             (binding.bannerPager.getChildAt(0) as? RecyclerView)?.apply {
+                // 内层列表保留侧卡留白，整个轮播宽度都能接收原生滑动。
+                val inset = resources.getDimensionPixelSize(R.dimen.dp_80)
+                setPadding(inset, 0, inset, 0)
                 clipToPadding = false
                 clipChildren = false
                 overScrollMode = View.OVER_SCROLL_NEVER
@@ -149,27 +164,35 @@ class HomeBannerAdapter(
             }
             binding.bannerPager.registerOnPageChangeCallback(object : ViewPager2.OnPageChangeCallback() {
                 override fun onPageSelected(position: Int) {
-                    updateIndicator(position)
-                    updateFocusCaptionAndAura(position, animate = true)
+                    val index = videoIndex(position, videos.size)
+                    if (index == selectedIndex) return
+                    selectedIndex = index
+                    updateIndicator(index)
+                    updateFocusCaptionAndAura(index, animate = true)
                 }
 
                 override fun onPageScrollStateChanged(state: Int) {
-                    when (state) {
-                        ViewPager2.SCROLL_STATE_DRAGGING -> cancelAutoScroll()
-                        ViewPager2.SCROLL_STATE_IDLE -> scheduleAutoScroll()
-                        ViewPager2.SCROLL_STATE_SETTLING -> Unit
+                    val pager = binding.bannerPager
+                    if (state == ViewPager2.SCROLL_STATE_IDLE && videos.size > 1) {
+                        val center = centerPosition(pager.currentItem, videos.size)
+                        if (center != pager.currentItem) pager.setCurrentItem(center, false)
                     }
+                    scheduleAutoScroll()
                 }
             })
         }
 
         fun bind(videos: List<VideoSummary>, isFragmentVisible: Boolean) {
             cancelAutoScroll()
+            if (binding.bannerPager.isFakeDragging) binding.bannerPager.endFakeDrag()
+            val currentKey = this.videos.getOrNull(selectedIndex)?.mediaKey
             this.videos = videos
             this.isFragmentVisible = isFragmentVisible
             pageAdapter.submitList(videos)
-            val startIndex = if (videos.size >= 3) 1 else 0
-            binding.bannerPager.setCurrentItem(startIndex, false)
+            val startIndex = videos.indexOfFirst { it.mediaKey == currentKey }.takeIf { it >= 0 }
+                ?: if (videos.size >= 3) 1 else 0
+            selectedIndex = startIndex
+            binding.bannerPager.setCurrentItem(centerPosition(startIndex, videos.size), false)
             updateIndicator(startIndex)
             updateFocusCaptionAndAura(startIndex, animate = false)
             scheduleAutoScroll()
@@ -184,12 +207,25 @@ class HomeBannerAdapter(
         fun setAttached(isAttached: Boolean, isFragmentVisible: Boolean) {
             this.isAttached = isAttached
             this.isFragmentVisible = isFragmentVisible
-            if (isAttached && isFragmentVisible) scheduleAutoScroll() else cancelAutoScroll()
+            if (isAttached) {
+                updateViewport()
+            } else {
+                inViewport = false
+                cancelAutoScroll()
+            }
         }
 
         fun setFragmentVisible(isVisible: Boolean) {
             isFragmentVisible = isVisible
-            if (isAttached && isVisible) scheduleAutoScroll() else cancelAutoScroll()
+            if (isVisible) binding.root.post { updateViewport() }
+            scheduleAutoScroll()
+        }
+
+        fun updateViewport() {
+            val visible = isAttached && binding.root.getGlobalVisibleRect(visibleRect)
+            if (visible == inViewport) return
+            inViewport = visible
+            scheduleAutoScroll()
         }
 
         fun cancelAutoScroll() {
@@ -200,14 +236,19 @@ class HomeBannerAdapter(
         }
 
         private fun scheduleAutoScroll() {
-            cancelAutoScroll()
+            binding.root.removeCallbacks(autoScroll)
             if (canAutoScroll()) {
                 binding.root.postDelayed(autoScroll, AUTO_SCROLL_DELAY_MS)
             }
         }
 
         private fun canAutoScroll(): Boolean =
-            HomeBannerCarouselPolicy.canAutoScroll(videos.size, isAttached && isFragmentVisible)
+            HomeBannerCarouselPolicy.canAutoScroll(
+                videos.size,
+                isVisible = isAttached && isFragmentVisible && inViewport,
+                isTouching = binding.root.isTouching,
+                isIdle = binding.bannerPager.scrollState == ViewPager2.SCROLL_STATE_IDLE,
+            )
 
         private fun updateFocusCaptionAndAura(position: Int, animate: Boolean) {
             val video = videos.getOrNull(position)
@@ -309,7 +350,7 @@ class HomeBannerAdapter(
                             setColor(if (isSelected) accentColor else inactiveColor)
                             alpha = if (isSelected) 255 else INDICATOR_INACTIVE_ALPHA
                         }
-                        setOnClickListener { binding.bannerPager.setCurrentItem(index, true) }
+                        setOnClickListener { binding.bannerPager.setCurrentItem(centerPosition(index, videos.size), true) }
                     })
                 }
                 return
@@ -364,12 +405,18 @@ class HomeBannerAdapter(
         private val images: RequestManager,
         private val onClick: (VideoSummary) -> Unit,
     ) : RecyclerView.Adapter<BannerPageViewHolder>() {
-        private var videos = emptyList<VideoSummary>()
+        private data class Page(val group: Int, val video: VideoSummary)
+
+        private var pages = emptyList<Page>()
 
         fun submitList(videos: List<VideoSummary>) {
-            val updated = videos.toList()
-            val diff = calculateListDiff(this.videos, updated, sameItem = { old, new -> old.mediaKey == new.mediaKey })
-            this.videos = updated
+            val updated = List(HomeBannerCarouselPolicy.pagerSize(videos.size)) { position ->
+                Page(position / videos.size, videos[videoIndex(position, videos.size)])
+            }
+            val diff = calculateListDiff(pages, updated, sameItem = { old, new ->
+                old.group == new.group && old.video.mediaKey == new.video.mediaKey
+            })
+            pages = updated
             diff.dispatchUpdatesTo(this)
         }
 
@@ -381,7 +428,7 @@ class HomeBannerAdapter(
         }
 
         override fun onBindViewHolder(holder: BannerPageViewHolder, position: Int) {
-            holder.bind(videos[position])
+            holder.bind(pages[position].video)
         }
 
         override fun onViewRecycled(holder: BannerPageViewHolder) {
@@ -389,7 +436,7 @@ class HomeBannerAdapter(
             super.onViewRecycled(holder)
         }
 
-        override fun getItemCount(): Int = videos.size
+        override fun getItemCount(): Int = pages.size
     }
 
     private class BannerPageViewHolder(

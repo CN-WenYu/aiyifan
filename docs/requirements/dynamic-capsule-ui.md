@@ -8,11 +8,11 @@
 | #2 | Android 手机端底部悬浮导航舱 + 右侧独立搜索圆钮（亮/暗色独立材质隔离）与平板侧边 Rail | 已验收 | `activity_main.xml`, `layout-w600dp/activity_main.xml`, `MainActivity.kt` | Pixel 6 (API 35) 浅/深色实机截图验收（悬浮舱与搜索 FAB 隔离材质正确）；`w600dp` 平板 Rail 通过编译与 Lint（未连接平板设备） |
 | #3 | Android 首页/短剧/番剧三页统一顶栏（标题+历史胶囊）与一级分类 Tabs + 右侧全部分类圆钮 | 已验收 | `fragment_home.xml`, `fragment_short_drama.xml`, `fragment_anime_explore.xml`, 对应 Fragment | Pixel 6 (API 35) 首页/短剧/追番实机截图验收 |
 | #4 | Android 共享 3 列（平板 5 列）视频海报卡片（2:3 封面、右上评分、左下状态、片名+年份/类型） | 已验收 | `item_home_video.xml`, `VideoPosterCard.kt`, `HomeVideoAdapter.kt`, `VideoListAdapter.kt` | Pixel 6 (API 35) 首页/短剧/分类导航 3 列海报实机截图验收 + `ResponsiveGridContractTest` / `HomeLayoutContractTest` 通过 |
-| #5 | Android 首页横向 3D 透视焦点轮播（居中放大、两侧斜切、背景氛围色与标题同步过渡）+ 继续观看横滑轨 | 已验收 | `HomeBannerAdapter.kt`, `HomeFragment.kt`, `item_home_banner.xml`, `item_continue_card.xml` | Pixel 6 (API 35) 浅/深色首页 3D 透视轮播与继续观看横滑轨实机截图验收 |
+| #5 | Android 首页 3D 焦点轮播与继续观看横滑轨。12-16 追加整块横滑、手动首尾循环、5 秒自动翻页、按住或不可见时暂停 | 已验收 | `HomeBannerAdapter`、`HomeBannerFrame`、`HomeFragment` | `artifacts/banner-player/last.png`、`right-card.png`，见 12-16 复验记录 |
 | #6 | Android 番剧探索页双快捷入口、热门轮播、继续观看一键播下一集与 7 天时间表长标题换行 | 已验收 | `AnimeExploreFragment.kt`, `AnimeExploreAdapters.kt`, `AnimeBrowseActivity.kt` | Pixel 6 (API 35) 追番探索页实机截图验收 |
 | #7 | Android 下载首页精简为紧凑可点击「下载任务」入口卡 +「已下载影片」主角封面列表 | 已验收 | `DownloadLibraryFragment.kt`, `DownloadLibraryAdapters.kt`, `fragment_download_library.xml` | Pixel 6 (API 35) 下载页实机截图验收 + `DownloadLayoutContractTest` 通过 |
 | #8 | Android「我的」页圆润剧照画框 + 2×2 功能宫格 + 胶囊设置行（含同时下载数/移动网络/主题） | 已验收 | `MineFragment.kt`, `fragment_mine.xml` | Pixel 6 (API 35) 浅/深色「我的」页实机截图验收 + `MineLayoutTest` 通过 |
-| #9 | Android 播放详情页竖屏布局（去标题、左下白色小播放键、右下全屏、右上小窗+菜单、操作胶囊行、仅番剧源摘要卡、横向选集轨） | 已验收 | `VideoPlayerActivity.kt`, `activity_video_player.xml`, `AnimeSourceSummaryView.kt` | Pixel 6 (API 35) 播放详情页实机截图验收（复检确认四键「收藏/听视频/分享/下载」单行对齐、顶栏无重复听视频图标） |
+| #9 | Android 播放详情竖屏布局、番剧源摘要卡及横向选集轨。12-16 按播放详情 #59 将原四键改为收藏、分享、下载三键，离线仅显示已下载合集 | 已验收 | `VideoPlayerActivity`、`activity_video_player.xml` | `artifacts/banner-player/phone-dark-online.png`、`tablet-light-offline.png` |
 | #10 | Android 播放详情页全屏横屏控件与右侧可滚动抽屉（右上听视频+菜单、右下选集/倍速/分辨率/退出全屏、含手动跳过入口） | 已修 | `VideoPlayerActivity.kt`, `PlayerSidePanel.kt`, `activity_video_player.xml` | 编译与 Lint 通过；横屏全屏侧抽屉未在真机横屏逐项截图 |
 | #11 | Android 全量底部阻尼弹簧弹层与居中确认对话框（两态/三态锚点、10dp 选项卡、仅番剧数据源、非破坏性主钮品牌橙） | 已验收 | `AppBottomSheet.kt`, `AppBottomSheetDialog.kt`, `AppAlertDialog.kt`, `bottom_sheet_styles.xml`, `dialog_destructive_confirmation.xml` | Pixel 6 (API 35) 主题底部弹层实机截图验收 + 样式与 Lint 通过 |
 | #12 | Android 全部分类筛选页改为页内多行可折叠横向 Tabs（收起 3 行 + 居中展开/收起）替代高级筛选弹窗 | 已验收 | `NavigationResultsActivity.kt`, `activity_navigation_results.xml` | Pixel 6 (API 35) 分类导航页 3 行折叠横向 Tabs + 居中「展开更多筛选」实机截图验收 |

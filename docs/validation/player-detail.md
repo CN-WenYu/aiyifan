@@ -2,6 +2,10 @@
 
 [需求编号与原证据路径](../requirements/player-detail.md) · [设计基准](../design/player-detail.md)
 
+## 2026-12-16 详情操作栏（#59、悬浮舱 #9）
+
+Pixel 6（API 36，420 dpi 手机及 260 dpi 模拟平板宽度）浅深色检查通过。在线详情的收藏、分享、下载单行等宽，离线详情仅展示占满整行的已下载合集。截图位于 `artifacts/banner-player/{phone,tablet}-{light,dark}-{online,offline}.png`。本轮按用户要求以操作栏布局为验收范围。Debug 构建和布局单测通过，Lint 0 错误、139 条警告。全量设备测试包有既存的搜索及番剧资源引用编译错误，本轮使用临时配置单独编译相关设备测试。
+
 以下汇总 2026-12-05 至 12-13 的验收。设备产物路径指向执行验收时的本地工作区。播放控件复验使用仓库中的 [PlayerExperienceDeviceTest](../../app/src/androidTest/java/com/aiyifan/app/feature/video/PlayerExperienceDeviceTest.kt) 和项目的[设备测试流程](../android-development.md#构建与验证)。
 
 ## 番剧数据源体验对齐、样式统一与阻尼弹性抽屉（#67–#75）

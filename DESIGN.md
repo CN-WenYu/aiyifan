@@ -67,7 +67,7 @@ Android 主页面与二级页面统一以安全区和内容列定位顶栏、分
 
 ## Shapes
 
-Android 有背景的操作按钮统一使用 24dp 圆角。紧凑按钮的可见高度若低于 48dp，圆角取可见高度的一半。按钮的填充、描边和按压反馈使用同一轮廓，常规操作的触控区域至少为 48dp × 48dp。页面级次级操作与卡片表面（位于 `page_bg` 之上的收藏、听视频、分享、番剧数据源摘要卡及横向选集卡片）统一使用主题表面底色（`surface`）配 1dp 轮廓描边（`outline`）；弹层或抽屉内的选项卡片与分段胶囊（位于 `surface` 之上）未选态使用次级底色（`field_bg`）配 1dp 轮廓描边（`outline`），当前／选中态统一使用强调弱底色（`accent_soft` / `episode_card_current_bg`）配 1dp 品牌强调色描边（`accent`）；主行动（如详情页下载）使用品牌强调色实心填充。卡片、标签和图标控件按各自的组件规范实现。 [共享按钮样式](app/src/main/res/values/styles.xml)
+Android 有背景的操作按钮统一使用 24dp 圆角。紧凑按钮的可见高度若低于 48dp，圆角取可见高度的一半。按钮的填充、描边和按压反馈使用同一轮廓，常规操作的触控区域至少为 48dp × 48dp。页面级次级操作与卡片表面（位于 `page_bg` 之上的收藏、分享、已下载合集、番剧数据源摘要卡及横向选集卡片）统一使用主题表面底色（`surface`）配 1dp 轮廓描边（`outline`）；弹层或抽屉内的选项卡片与分段胶囊（位于 `surface` 之上）未选态使用次级底色（`field_bg`）配 1dp 轮廓描边（`outline`），当前／选中态统一使用强调弱底色（`accent_soft` / `episode_card_current_bg`）配 1dp 品牌强调色描边（`accent`）；主行动（如详情页下载）使用品牌强调色实心填充。卡片、标签和图标控件按各自的组件规范实现。 [共享按钮样式](app/src/main/res/values/styles.xml)
 
 Android 底部弹层上缘与居中弹窗使用共享的 24dp 圆角。底部弹层下缘保持直角并与窗口底边相接。 [主题样式](app/src/main/res/values/bottom_sheet_styles.xml)
 

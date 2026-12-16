@@ -2,6 +2,13 @@
 
 关联需求清单：[dynamic-capsule-ui.md](../requirements/dynamic-capsule-ui.md) · 设计基准：[dynamic-capsule-ui.md](../design/dynamic-capsule-ui.md)
 
+## 2026-12-16 首页轮播 #5 与详情操作栏 #9
+
+- Pixel 6（API 36，1080×2400），手机 420 dpi，临时调至 260 dpi 模拟 665dp 平板宽度，已恢复。浅深色首页截图位于 `artifacts/banner-player/{phone,tablet}-{light,dark}-home.png`。详情操作栏见[播放详情复验](player-detail.md)。
+- 从第 5 张右侧预览左滑到第 1 张，从左侧预览右滑回第 5 张。再从标题、指示点、中心海报分别横滑，依次到第 1、5、1 张。依次见同目录 `last.png`、`right-card.png`、`left-card.png`、`title.png`、`indicator.png`、`poster.png`。
+- 按住标题 5.5 秒并松开，仍在第 1 张，随后每隔约 5 秒切换到第 2、3 张。见 `hold.png`、`released.png`、`auto1.png`、`auto2.png`。切换底部标签及滚出视口各超过 5 秒，返回时仍在原页，随后继续轮播。见 `back-tab.png`、`resume-tab.png`、`back-scroll.png`、`resume-scroll.png`。
+- 竖滑列表、下拉刷新及点击海报进入详情通过，见 `scroll.png`、`refresh.png`、`tap.png`。Debug 构建、首页轮播策略与布局单测通过，Lint 0 错误、139 条警告。
+
 ## 检查环境
 
 - Android 设备：`1C082FDF6007Z9`（Google Pixel 6，Android 15 / API 35，1080×2400）

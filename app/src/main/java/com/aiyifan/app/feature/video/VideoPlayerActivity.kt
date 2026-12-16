@@ -328,10 +328,8 @@ class VideoPlayerActivity : AppCompatActivity() {
         ).forEach { it?.attachPressFeedback(PressFeedbackTier.ICON) }
         listOf<View?>(
             binding.favoriteButton,
-            binding.detailListenButton,
             binding.shareButton,
             binding.downloadButton,
-            binding.offlineListenButton,
             binding.offlineCollectionButton,
             binding.networkRetryButton,
             binding.detailRecoveryButton,
@@ -390,8 +388,6 @@ class VideoPlayerActivity : AppCompatActivity() {
         TooltipCompat.setTooltipText(binding.floatingWindowButton, getString(R.string.hardcoded_text_022))
         TooltipCompat.setTooltipText(binding.fullScreenFloatingWindowButton, getString(R.string.hardcoded_text_022))
         binding.listenVideoButton.setOnClickListener { openListeningPage() }
-        binding.detailListenButton.setOnClickListener { openListeningPage() }
-        binding.offlineListenButton.setOnClickListener { openListeningPage() }
         binding.offlineCollectionButton.setOnClickListener {
             val currentDetail = detail
             if (currentDetail != null) {
@@ -1713,12 +1709,8 @@ class VideoPlayerActivity : AppCompatActivity() {
         val enabled = ownsPlaybackSelection() && playbackController.canStartListening &&
             pendingListeningId == null && !overlayHandoffPending && !openingOverlaySettings
         binding.listenVideoButton.isEnabled = enabled
-        binding.detailListenButton.isEnabled = enabled
-        binding.offlineListenButton.isEnabled = enabled
         binding.fullScreenListenVideoButton.isEnabled = enabled
         binding.listenVideoButton.alpha = if (enabled) 1f else .38f
-        binding.detailListenButton.alpha = binding.listenVideoButton.alpha
-        binding.offlineListenButton.alpha = binding.listenVideoButton.alpha
         binding.fullScreenListenVideoButton.alpha = binding.listenVideoButton.alpha
     }
 

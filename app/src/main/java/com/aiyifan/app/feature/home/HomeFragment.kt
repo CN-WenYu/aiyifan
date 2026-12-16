@@ -132,6 +132,7 @@ class HomeFragment : Fragment() {
         binding.homeRefresh.setProgressBackgroundColorSchemeResource(R.color.surface)
         binding.videoRecycler.addOnScrollListener(object : RecyclerView.OnScrollListener() {
             override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
+                bannerAdapter.updateViewport()
                 if (dy <= 0 || recyclerView.canScrollVertically(1) || isInitialPageLoading || networkAvailable != true) return
                 val category = selectedCategory ?: return
                 val page = pagination.beginNextPage()

@@ -9,18 +9,49 @@ class HomeBannerCarouselPolicyTest {
 
     @Test
     fun `next page wraps to first page after the final page`() {
-        assertEquals(0, HomeBannerCarouselPolicy.nextPage(currentPage = 4, pageCount = 5))
+        with(HomeBannerCarouselPolicy) {
+            val last = centerPosition(4, 5)
+            val next = nextPage(last, 5)
+            assertEquals(last + 1, next)
+            assertEquals(0, videoIndex(next, 5))
+            assertEquals(5, centerPosition(next, 5))
+        }
     }
 
     @Test
     fun `next page advances while another page exists`() {
-        assertEquals(3, HomeBannerCarouselPolicy.nextPage(currentPage = 2, pageCount = 5))
+        assertEquals(8, HomeBannerCarouselPolicy.nextPage(currentPage = 7, pageCount = 5))
+    }
+
+    @Test
+    fun `manual swipes can cross both ends repeatedly with one dot per video`() {
+        with(HomeBannerCarouselPolicy) {
+            for (count in 2..5) {
+                val first = centerPosition(0, count)
+                val last = centerPosition(count - 1, count)
+                assertTrue(first > 0 && last + 1 < pagerSize(count))
+                assertEquals(last, centerPosition(first - 1, count))
+                assertEquals(first, centerPosition(last + 1, count))
+                assertEquals(count - 1, videoIndex(first - 1, count))
+            }
+            assertEquals(0, pagerSize(0))
+            assertEquals(1, pagerSize(1))
+        }
     }
 
     @Test
     fun `automatic scrolling only runs for multiple visible pages`() {
-        assertFalse(HomeBannerCarouselPolicy.canAutoScroll(pageCount = 1, isVisible = true))
-        assertFalse(HomeBannerCarouselPolicy.canAutoScroll(pageCount = 2, isVisible = false))
-        assertTrue(HomeBannerCarouselPolicy.canAutoScroll(pageCount = 2, isVisible = true))
+        with(HomeBannerCarouselPolicy) {
+            assertFalse(canAutoScroll(0, isVisible = true, isTouching = false, isIdle = true))
+            assertFalse(canAutoScroll(1, isVisible = true, isTouching = false, isIdle = true))
+            assertFalse(canAutoScroll(2, isVisible = false, isTouching = false, isIdle = true))
+            assertTrue(canAutoScroll(2, isVisible = true, isTouching = false, isIdle = true))
+        }
+    }
+
+    @Test
+    fun `a stationary finger or a settling pager blocks automatic scrolling`() {
+        assertFalse(HomeBannerCarouselPolicy.canAutoScroll(5, isVisible = true, isTouching = true, isIdle = true))
+        assertFalse(HomeBannerCarouselPolicy.canAutoScroll(5, isVisible = true, isTouching = false, isIdle = false))
     }
 }
