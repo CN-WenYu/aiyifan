@@ -14,24 +14,48 @@
     android:checkable="true"
     android:clickable="true"
     android:focusable="true"
-    app:cardBackgroundColor="@color/field_bg"
-    app:cardCornerRadius="12dp"
+    app:cardBackgroundColor="@color/chip_bg"
+    app:cardCornerRadius="@dimen/dp_10"
     app:cardElevation="0dp"
     app:checkedIcon="@drawable/ic_download_selected"
     app:checkedIconTint="@color/accent"
     app:checkedIconMargin="4dp"
-    app:checkedIconSize="16dp"
+    app:checkedIconSize="14dp"
     app:strokeColor="@color/outline"
-    app:strokeWidth="1dp">
+    app:strokeWidth="@dimen/dp_1">
 
-    <TextView
-        android:id="@+id/episodeTitle"
+    <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:gravity="center"
-        android:paddingHorizontal="@dimen/dp_2"
-        android:textColor="@color/text_primary"
-        android:textSize="@dimen/sp_14" />
+        android:orientation="vertical"
+        android:paddingHorizontal="@dimen/dp_4">
+
+        <TextView
+            android:id="@+id/episodeTitle"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:fontFeatureSettings="tnum"
+            android:gravity="center"
+            android:includeFontPadding="false"
+            android:maxLines="1"
+            android:textColor="@color/text_primary"
+            android:textSize="@dimen/sp_14" />
+
+        <!-- 下载库与缺集提示共用，出现时与序号整体垂直居中堆叠。 -->
+        <TextView
+            android:id="@+id/episodeState"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:ellipsize="end"
+            android:gravity="center"
+            android:includeFontPadding="false"
+            android:maxLines="1"
+            android:textColor="@color/text_secondary"
+            android:textSize="@dimen/sp_10"
+            android:visibility="gone" />
+    </LinearLayout>
 
     <ImageView
         android:id="@+id/episodeDownloaded"
@@ -41,18 +65,5 @@
         android:layout_margin="@dimen/dp_4"
         android:contentDescription="@string/download_library_downloaded"
         android:src="@drawable/ic_episode_downloaded"
-        android:visibility="gone" />
-
-    <!-- 下载库复用同一布局，用它显示观看进度 / 下载状态；选集弹窗里由代码置为 gone。 -->
-    <TextView
-        android:id="@+id/episodeState"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_gravity="bottom|center_horizontal"
-        android:gravity="center"
-        android:maxLines="1"
-        android:ellipsize="end"
-        android:textColor="@color/text_secondary"
-        android:textSize="@dimen/sp_10"
         android:visibility="gone" />
 </com.google.android.material.card.MaterialCardView>

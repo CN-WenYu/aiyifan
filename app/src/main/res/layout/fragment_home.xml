@@ -1,10 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!--
-  顶部搜索栏与分类栏共用 AppBarLayout，随列表一起上滑移出屏幕、下滑立即回位。
-  用布局滚动而不是压缩高度：压缩只会让卡片盖住头部，整体位移才是真正的「顶上去」。
--->
-<androidx.coordinatorlayout.widget.CoordinatorLayout
-    xmlns:android="http://schemas.android.com/apk/res/android"
+<androidx.coordinatorlayout.widget.CoordinatorLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
@@ -21,38 +16,78 @@
             style="@style/Widget.Aiyifan.PageTopBar.Catalog"
             app:layout_scrollFlags="scroll|enterAlways|snap">
 
-            <ImageView
-                android:layout_width="@dimen/dp_44"
-                android:layout_height="@dimen/dp_44"
-                android:contentDescription="@string/app_name"
-                android:scaleType="fitCenter"
-                android:src="@drawable/ic_home_logo" />
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
 
-            <Space android:layout_width="0dp" android:layout_height="1dp" android:layout_weight="1" />
-            <include android:id="@+id/homeCatalogActions" layout="@layout/catalog_toolbar_actions" />
+                <View
+                    android:layout_width="@dimen/dp_10"
+                    android:layout_height="@dimen/dp_10"
+                    android:layout_marginEnd="@dimen/gap_sm"
+                    android:background="@drawable/bg_brand_dot" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/app_name"
+                    android:textColor="@color/text_primary"
+                    android:textSize="@dimen/sp_20"
+                    android:textStyle="bold" />
+            </LinearLayout>
+
+            <include
+                android:id="@+id/homeCatalogActions"
+                layout="@layout/catalog_toolbar_actions" />
         </LinearLayout>
 
         <LinearLayout
             android:id="@+id/homeCategoryRow"
             android:layout_width="match_parent"
             android:layout_height="@dimen/dp_48"
+            android:gravity="center_vertical"
             android:orientation="horizontal"
+            android:paddingEnd="@dimen/dp_8"
             android:visibility="gone"
             app:layout_scrollFlags="scroll|enterAlways|snap">
 
-            <com.aiyifan.app.core.ui.FadingHorizontalScrollView android:id="@+id/categoryScroll" android:layout_width="0dp" android:layout_weight="1" android:layout_height="@dimen/dp_48" android:overScrollMode="never" android:scrollbars="none">
+            <com.aiyifan.app.core.ui.FadingHorizontalScrollView
+                android:id="@+id/categoryScroll"
+                android:layout_width="0dp"
+                android:layout_height="@dimen/dp_48"
+                android:layout_weight="1"
+                android:overScrollMode="never"
+                android:scrollbars="none">
 
-                <FrameLayout android:layout_width="wrap_content" android:layout_height="match_parent"
-                    android:paddingStart="@dimen/page_content_inset" android:paddingEnd="@dimen/page_content_inset">
-                    <LinearLayout android:id="@+id/categoryContainer" android:layout_width="wrap_content"
-                        android:layout_height="match_parent" android:gravity="center_vertical" android:orientation="horizontal" />
-                    <include android:id="@+id/homeCategorySkeleton" layout="@layout/view_category_skeleton"
-                        android:layout_width="wrap_content" android:layout_height="match_parent" />
+                <FrameLayout
+                    android:layout_width="wrap_content"
+                    android:layout_height="match_parent"
+                    android:paddingStart="@dimen/page_content_inset"
+                    android:paddingEnd="@dimen/dp_8">
+
+                    <LinearLayout
+                        android:id="@+id/categoryContainer"
+                        android:layout_width="wrap_content"
+                        android:layout_height="match_parent"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal" />
+
+                    <include
+                        android:id="@+id/homeCategorySkeleton"
+                        layout="@layout/view_category_skeleton"
+                        android:layout_width="wrap_content"
+                        android:layout_height="match_parent" />
                 </FrameLayout>
             </com.aiyifan.app.core.ui.FadingHorizontalScrollView>
 
-            <ImageButton android:id="@+id/navigationButton" style="@style/Widget.Aiyifan.CatalogIcon"
-                android:contentDescription="@string/navigation_open" android:src="@drawable/ic_grid" android:visibility="gone" />
+            <ImageButton
+                android:id="@+id/navigationButton"
+                style="@style/Widget.Aiyifan.CatalogIcon"
+                android:contentDescription="@string/navigation_open"
+                android:src="@drawable/ic_grid"
+                android:visibility="gone" />
         </LinearLayout>
     </com.google.android.material.appbar.AppBarLayout>
 
@@ -62,6 +97,28 @@
         android:layout_height="match_parent"
         app:layout_behavior="@string/appbar_scrolling_view_behavior">
 
-        <com.aiyifan.app.core.ui.PosterGridView android:id="@+id/videoRecycler" android:layout_width="match_parent" android:layout_height="match_parent" android:clipToPadding="false" android:paddingStart="@dimen/poster_grid_inset" android:paddingTop="@dimen/dp_10" android:paddingEnd="@dimen/poster_grid_inset" android:paddingBottom="@dimen/dp_16" />
+        <com.aiyifan.app.core.ui.PosterGridView
+            android:id="@+id/videoRecycler"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:clipToPadding="false"
+            android:paddingStart="@dimen/dp_11"
+            android:paddingTop="@dimen/dp_4"
+            android:paddingEnd="@dimen/dp_11"
+            android:paddingBottom="@dimen/floating_dock_clearance" />
     </androidx.swiperefreshlayout.widget.SwipeRefreshLayout>
+
+    <FrameLayout
+        android:id="@+id/homeFullStatusContainer"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:visibility="gone">
+
+        <include
+            android:id="@+id/homeFullNotice"
+            layout="@layout/view_content_status"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center" />
+    </FrameLayout>
 </androidx.coordinatorlayout.widget.CoordinatorLayout>

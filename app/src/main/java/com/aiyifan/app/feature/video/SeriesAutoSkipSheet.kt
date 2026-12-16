@@ -28,6 +28,7 @@ import androidx.media3.ui.TimeBar
 import com.aiyifan.app.R
 import com.aiyifan.app.core.model.Episode
 import com.aiyifan.app.core.ui.AppBottomSheetDialog
+import com.aiyifan.app.core.ui.requestSheetExpandForContent
 import com.aiyifan.app.databinding.SheetSeriesAutoSkipBinding
 
 @androidx.annotation.OptIn(UnstableApi::class)
@@ -50,7 +51,7 @@ internal object SeriesAutoSkipSheet {
         onSave: (SeriesSkipTimes) -> Unit,
     ): Dialog {
         val sheet = sidePanel ?: AppBottomSheetDialog(context)
-        val binding = SheetSeriesAutoSkipBinding.inflate(LayoutInflater.from(sheet.context))
+        val binding = SheetSeriesAutoSkipBinding.inflate(LayoutInflater.from(sidePanel?.contentContext ?: sheet.context))
         ViewCompat.setAccessibilityHeading(binding.title, true)
         binding.closeButton.setOnClickListener { sheet.dismiss() }
         binding.skipTrack.clipToOutline = true
@@ -162,13 +163,12 @@ internal object SeriesAutoSkipSheet {
                 }
                 binding.manualToggle.requestFocus()
             }
-            if (expanded && !binding.manualFields.isVisible) {
-                binding.manualFields.doOnNextLayout { fields ->
-                    fields.requestRectangleOnScreen(Rect(0, 0, fields.width, fields.height), true)
-                }
-            }
+            val expanding = expanded && !binding.manualFields.isVisible
             binding.manualFields.isVisible = expanded
             binding.manualChevron.rotation = if (expanded) 90f else 0f
+            if (expanding) {
+                binding.manualFields.requestSheetExpandForContent(binding.manualFields)
+            }
             ViewCompat.setStateDescription(binding.manualToggle, context.getString(
                 if (expanded) R.string.series_skip_manual_expanded else R.string.series_skip_manual_collapsed,
             ))

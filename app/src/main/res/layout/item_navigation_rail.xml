@@ -1,33 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 侧边栏单个目的地：图标在上、标题在下，间距由本布局控制而不是 Material 内部布局。 -->
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<TextView xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools"
     android:id="@+id/railItem"
-    android:layout_width="match_parent"
+    android:layout_width="64dp"
     android:layout_height="wrap_content"
-    android:background="?attr/selectableItemBackground"
+    android:layout_marginVertical="@dimen/dp_4"
+    android:background="@drawable/bg_nav_rail_item"
     android:clickable="true"
+    android:drawablePadding="@dimen/dp_4"
+    android:ellipsize="end"
     android:focusable="true"
-    android:gravity="center_horizontal"
-    android:minHeight="56dp"
-    android:orientation="vertical"
-    android:paddingTop="8dp"
-    android:paddingBottom="8dp">
-
-    <ImageView
-        android:id="@+id/railIcon"
-        android:layout_width="24dp"
-        android:layout_height="24dp"
-        android:importantForAccessibility="no"
-        tools:src="@drawable/ic_home" />
-
-    <TextView
-        android:id="@+id/railLabel"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="2dp"
-        android:ellipsize="end"
-        android:maxLines="1"
-        android:textSize="12sp"
-        tools:text="首页" />
-</LinearLayout>
+    android:gravity="center"
+    android:maxLines="1"
+    android:minHeight="52dp"
+    android:paddingHorizontal="@dimen/dp_4"
+    android:paddingVertical="@dimen/dp_8"
+    android:textSize="@dimen/sp_11"
+    tools:text="首页" />

@@ -11,12 +11,12 @@ class DownloadLayoutContractTest {
     @Test
     fun `download rows use compact poster and action dimensions`() {
         val active = root(layout("item_download"))
-        assertEquals("48dp", view(active, "poster").getAttribute("android:layout_width"))
-        assertEquals("66dp", view(active, "poster").getAttribute("android:layout_height"))
+        assertEquals("64dp", view(active, "posterContainer").getAttribute("android:layout_width"))
+        assertEquals("84dp", view(active, "posterContainer").getAttribute("android:layout_height"))
 
         val completed = root(layout("item_download_film"))
-        assertEquals("62dp", view(completed, "poster").getAttribute("android:layout_width"))
-        assertEquals("82dp", view(completed, "poster").getAttribute("android:layout_height"))
+        assertEquals("72dp", view(completed, "poster").getAttribute("android:layout_width"))
+        assertEquals("94dp", view(completed, "poster").getAttribute("android:layout_height"))
         assertEquals("48dp", view(completed, "playButton").getAttribute("android:layout_height"))
     }
 

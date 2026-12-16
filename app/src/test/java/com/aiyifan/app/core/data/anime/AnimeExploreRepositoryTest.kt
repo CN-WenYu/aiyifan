@@ -47,6 +47,7 @@ class AnimeExploreRepositoryTest {
         assertEquals("bangumi:32", page.items.single().mediaKey)
         assertEquals("原名", page.items.single().title)
         assertEquals("8.4 分", page.items.single().metadata)
+        assertEquals("8.4", page.items.single().score)
     }
 
     @Test
@@ -80,6 +81,34 @@ class AnimeExploreRepositoryTest {
         assertEquals("bangumi:9", episode.subject.mediaKey)
         assertEquals("4", episode.episodeNumber)
         assertNull(episode.airingTime)
+    }
+
+    @Test
+    fun `ranking parses AniTag object genre, score, and mainEpisodeCount`() = runBlocking {
+        val repository = repository(
+            "/v2/trends/subjects?limit=24&offset=0",
+            """{"total":1,"items":[{"trendingRank":1,"subject":{"id":400602,"nameCn":"葬送的芙莉莲","airDate":"2023-09-29","score":"9.4","mainEpisodeCount":28,"tags":[{"name":"2023年10月","count":900},{"name":"TV","count":800},{"name":"奇幻","count":750},{"name":"治愈","count":620}]}}]}""",
+        )
+        val item = repository.ranking(0).items.single()
+        assertEquals("9.4", item.score)
+        assertEquals("奇幻", item.genre)
+        assertEquals(28, item.episodeCount)
+    }
+
+    @Test
+    fun `bangumi client animeko title populates score, genres, director, typeName, and totalEpisodes`() = runBlocking {
+        val client = BangumiClient(
+            AnimeTransport { url, _, _ ->
+                assertEquals("https://api.animeko.org/v2/subjects/400602", url)
+                """{"id":400602,"type":"ANIME","name":"葬送のフリーレン","nameCn":"葬送的芙莉莲","summary":"简介","airDate":"2023-09-29","imageLarge":"https://img/cover.jpg","score":"9.4","metaTags":["TV","日本","奇幻","冒险"],"tags":[{"name":"治愈","count":500}],"infobox":{"template":"动画","fields":[{"key":"导演","values":[{"v":"斋藤圭一郎"}]}]},"episodes":[{"episodeId":1,"type":"MAIN","ep":"1","nameCn":"冒险的终点"}]}"""
+            },
+        )
+        val detail = client.title(400602).detail
+        assertEquals("番剧", detail.typeName)
+        assertEquals("9.4", detail.score)
+        assertEquals("斋藤圭一郎", detail.director)
+        assertEquals(1, detail.totalEpisodes)
+        assertTrue(detail.genres.containsAll(listOf("奇幻", "冒险", "治愈")))
     }
 
     @Test

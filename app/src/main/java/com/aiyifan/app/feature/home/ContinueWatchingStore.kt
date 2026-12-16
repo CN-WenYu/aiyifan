@@ -1,6 +1,7 @@
 package com.aiyifan.app.feature.home
 
 import android.content.SharedPreferences
+import androidx.core.content.edit
 import com.aiyifan.app.core.model.WatchHistory
 import org.json.JSONObject
 
@@ -9,7 +10,7 @@ class ContinueWatchingStore(private val preferences: SharedPreferences) {
 
     fun hide(record: WatchHistory) {
         val values = read().toMutableMap().apply { put(record.mediaKey, record.updatedAt) }
-        preferences.edit().putString(KEY, JSONObject(values as Map<*, *>).toString()).apply()
+        preferences.edit { putString(KEY, JSONObject(values as Map<*, *>).toString()) }
     }
 
     private fun read(): Map<String, Long> = runCatching {

@@ -1,75 +1,89 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:layout_marginBottom="@dimen/dp_12"
+    android:layout_marginBottom="@dimen/gap_md"
     android:background="@drawable/bg_surface"
     android:importantForAccessibility="noHideDescendants"
     android:orientation="vertical"
-    android:padding="@dimen/dp_10">
+    android:padding="@dimen/dp_12">
 
-    <LinearLayout android:layout_width="match_parent" android:layout_height="@dimen/dp_187"
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
         android:orientation="horizontal">
-        <View android:layout_width="@dimen/dp_140" android:layout_height="match_parent"
+
+        <View
+            android:layout_width="82dp"
+            android:layout_height="112dp"
             android:background="@drawable/bg_loading_block" />
 
-        <androidx.constraintlayout.widget.ConstraintLayout
-            android:id="@+id/searchSkeletonText"
-            android:layout_width="@dimen/dp_0"
-            android:layout_height="match_parent"
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="112dp"
             android:layout_marginStart="@dimen/dp_12"
-            android:layout_weight="1">
+            android:layout_weight="1"
+            android:orientation="vertical">
 
             <View
-                android:id="@+id/searchSkeletonTitle"
-                android:layout_width="@dimen/dp_0"
-                android:layout_height="@dimen/dp_18"
-                android:layout_marginTop="@dimen/dp_4"
-                android:background="@drawable/bg_loading_block"
-                app:layout_constraintEnd_toEndOf="parent"
-                app:layout_constraintHorizontal_bias="0"
-                app:layout_constraintStart_toStartOf="parent"
-                app:layout_constraintTop_toTopOf="parent"
-                app:layout_constraintWidth_max="@dimen/dp_120" />
+                android:layout_width="156dp"
+                android:layout_height="16dp"
+                android:background="@drawable/bg_loading_block" />
 
-            <View
-                android:id="@+id/searchSkeletonPrimaryMeta"
-                android:layout_width="@dimen/dp_0"
-                android:layout_height="@dimen/dp_12"
+            <LinearLayout
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
                 android:layout_marginTop="@dimen/dp_8"
-                android:background="@drawable/bg_loading_block"
-                app:layout_constraintEnd_toEndOf="parent"
-                app:layout_constraintHorizontal_bias="0"
-                app:layout_constraintStart_toStartOf="parent"
-                app:layout_constraintTop_toBottomOf="@id/searchSkeletonTitle"
-                app:layout_constraintWidth_max="@dimen/dp_72" />
+                android:orientation="horizontal">
+
+                <View
+                    android:layout_width="64dp"
+                    android:layout_height="18dp"
+                    android:background="@drawable/bg_loading_block" />
+
+                <View
+                    android:layout_width="42dp"
+                    android:layout_height="18dp"
+                    android:layout_marginStart="@dimen/dp_6"
+                    android:background="@drawable/bg_loading_block" />
+            </LinearLayout>
 
             <View
-                android:id="@+id/searchSkeletonSecondaryMeta"
-                android:layout_width="@dimen/dp_0"
-                android:layout_height="@dimen/dp_12"
-                android:layout_marginTop="@dimen/dp_4"
-                android:background="@drawable/bg_loading_block"
-                app:layout_constraintEnd_toEndOf="parent"
-                app:layout_constraintHorizontal_bias="0"
-                app:layout_constraintStart_toStartOf="parent"
-                app:layout_constraintTop_toBottomOf="@id/searchSkeletonPrimaryMeta"
-                app:layout_constraintWidth_max="@dimen/dp_96" />
+                android:layout_width="128dp"
+                android:layout_height="12dp"
+                android:layout_marginTop="@dimen/dp_8"
+                android:background="@drawable/bg_loading_block" />
 
             <View
-                android:layout_width="@dimen/dp_0"
-                android:layout_height="@dimen/dp_12"
+                android:layout_width="match_parent"
+                android:layout_height="12dp"
+                android:layout_marginTop="@dimen/dp_8"
+                android:background="@drawable/bg_loading_block" />
+
+            <View
+                android:layout_width="180dp"
+                android:layout_height="12dp"
                 android:layout_marginTop="@dimen/dp_6"
-                android:background="@drawable/bg_loading_block"
-                app:layout_constraintEnd_toEndOf="parent"
-                app:layout_constraintHorizontal_bias="0"
-                app:layout_constraintStart_toStartOf="parent"
-                app:layout_constraintTop_toBottomOf="@id/searchSkeletonSecondaryMeta"
-                app:layout_constraintWidth_max="@dimen/dp_120" />
-        </androidx.constraintlayout.widget.ConstraintLayout>
+                android:background="@drawable/bg_loading_block" />
+        </LinearLayout>
     </LinearLayout>
 
-    <View android:layout_width="match_parent" android:layout_height="@dimen/dp_44"
-        android:layout_marginTop="@dimen/dp_10" android:background="@drawable/bg_loading_block" />
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/dp_10"
+        android:orientation="horizontal">
+
+        <View
+            android:layout_width="0dp"
+            android:layout_height="36dp"
+            android:layout_weight="1"
+            android:background="@drawable/bg_loading_block" />
+
+        <View
+            android:layout_width="76dp"
+            android:layout_height="36dp"
+            android:layout_marginStart="@dimen/dp_8"
+            android:background="@drawable/bg_loading_block" />
+    </LinearLayout>
 </LinearLayout>

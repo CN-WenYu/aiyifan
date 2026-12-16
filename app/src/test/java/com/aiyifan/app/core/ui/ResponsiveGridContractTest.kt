@@ -20,7 +20,7 @@ class ResponsiveGridContractTest {
             "feature/navigation/NavigationActivity.kt 未把最小列数固定为 2，窄屏会退化成单列",
             navigation.contains("minColumns = 2"),
         )
-        assertTrue(sourceFile("core/ui/PosterGridView.kt").contains("private var minColumns = 2"))
+        assertTrue(sourceFile("core/ui/PosterGridView.kt").contains("private var minColumns = 3"))
     }
 
     @Test

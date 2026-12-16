@@ -73,6 +73,16 @@ data class DownloadMetadata(val detail: VideoDetail, val episode: Episode, val e
             put("watchProgressMs", episode.watchProgressMs)
             put("opSecond", episode.opSecond)
             put("epSecond", episode.epSecond)
+            put("sourceEpisodeNumber", episode.sourceEpisodeNumber)
+            put("playbackSourceId", episode.playbackSourceId)
+            put("playbackChannel", episode.playbackChannel)
+            put("playbackEntryId", episode.playbackEntryId)
+            put("playbackMimeType", episode.playbackMimeType)
+            if (episode.playbackHeaders.isNotEmpty()) {
+                put("playbackHeaders", JSONObject().apply {
+                    episode.playbackHeaders.forEach { (k, v) -> put(k, v) }
+                })
+            }
         })
     }.toString().toByteArray(Charsets.UTF_8)
 
@@ -92,6 +102,12 @@ data class DownloadMetadata(val detail: VideoDetail, val episode: Episode, val e
                 watchProgressMs = value.optLong("watchProgressMs", 0),
                 opSecond = value.optionalLong("opSecond"),
                 epSecond = value.optionalLong("epSecond"),
+                sourceEpisodeNumber = value.optionalString("sourceEpisodeNumber"),
+                playbackSourceId = value.optionalString("playbackSourceId"),
+                playbackChannel = value.optionalString("playbackChannel"),
+                playbackEntryId = value.optionalString("playbackEntryId"),
+                playbackHeaders = value.optionalStringMap("playbackHeaders"),
+                playbackMimeType = value.optionalString("playbackMimeType"),
             )
             val detail = VideoDetail(
                 mediaKey = json.getString("mediaKey"),
@@ -113,5 +129,17 @@ data class DownloadMetadata(val detail: VideoDetail, val episode: Episode, val e
 
         private fun JSONObject.optionalLong(key: String): Long? =
             if (has(key) && !isNull(key)) getLong(key) else null
+
+        private fun JSONObject.optionalStringMap(key: String): Map<String, String> {
+            if (!has(key) || isNull(key)) return emptyMap()
+            val obj = getJSONObject(key)
+            val result = LinkedHashMap<String, String>()
+            val names = obj.keys()
+            while (names.hasNext()) {
+                val name = names.next()
+                if (!obj.isNull(name)) result[name] = obj.getString(name)
+            }
+            return result
+        }
     }
 }

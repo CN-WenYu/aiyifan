@@ -2,8 +2,8 @@
 
 package com.aiyifan.app.core.download
 
-import android.net.Uri
 import android.util.AtomicFile
+import androidx.core.net.toUri
 import androidx.media3.common.StreamKey
 import androidx.media3.exoplayer.offline.DownloadRequest
 import com.aiyifan.app.core.model.VideoDetail
@@ -23,7 +23,7 @@ internal class DownloadSnapshotStore(private val directory: File) {
         val json = JSONObject(AtomicFile(file("source", id)).readFully().toString(Charsets.UTF_8))
         require(json.getInt("version") == 1)
         val keys = json.getJSONArray("keys")
-        val request = DownloadRequest.Builder(id, Uri.parse(json.getString("uri")))
+        val request = DownloadRequest.Builder(id, json.getString("uri").toUri())
             .setMimeType(json.optionalText("mime"))
             .setCustomCacheKey(json.optionalText("cacheKey"))
             .setStreamKeys(List(keys.length()) { index -> keys.getJSONArray(index).let { StreamKey(it.getInt(0), it.getInt(1), it.getInt(2)) } })

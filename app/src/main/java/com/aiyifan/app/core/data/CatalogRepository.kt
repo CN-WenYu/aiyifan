@@ -92,6 +92,9 @@ interface CatalogRepository {
 
     suspend fun episodeHistories(mediaKey: String): List<WatchHistory> = getHistory().filter { it.mediaKey == mediaKey }
 
+    suspend fun episodeHistories(mediaKeys: Set<String>): List<WatchHistory> =
+        mediaKeys.flatMap { episodeHistories(it) }
+
     suspend fun getEpisodeHistory(mediaKey: String, episodeKey: String): WatchHistory? =
         getHistory().firstOrNull { it.mediaKey == mediaKey && it.episodeKey == episodeKey }
 

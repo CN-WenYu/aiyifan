@@ -42,6 +42,16 @@ class RemoteCatalogRepositoryDownloadTest {
     }
 
     @Test
+    fun `download prefers https source over cleartext http candidate`() = runBlocking {
+        val result = repository(DownloadFetcher("""{"data":{"list":[
+            {"resolution":"720P","mediaUrl":"http://media.example/cleartext.mp4","isDefault":true},
+            {"resolution":"720P","mediaUrl":"HTTPS://media.example/secure.mp4"}
+        ]}}""")).resolveDownload(detail(), episode())
+
+        assertEquals("HTTPS://media.example/secure.mp4", result.mediaUrl)
+    }
+
+    @Test
     fun `download rejects failed malformed and empty responses instead of stale url`() = runBlocking {
         listOf(
             HttpResponse(503, "{}"),

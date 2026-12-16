@@ -21,6 +21,8 @@ internal fun AppCompatActivity.showDestructiveConfirmation(
     binding.confirmButton.setText(action)
 
     dialog.setAppSheetContent(binding.root)
+    binding.cancelButton.attachPressFeedback(PressFeedbackTier.BUTTON)
+    binding.confirmButton.attachPressFeedback(PressFeedbackTier.BUTTON)
     binding.cancelButton.setOnClickListener { dialog.dismiss() }
     binding.confirmButton.setOnClickListener { dialog.dismissAfter(onConfirm) }
     dialog.show()

@@ -39,7 +39,6 @@ internal class HeaderImageSaveViewModel : ViewModel() {
 
     override fun onCleared() {
         saveScope.cancel()
-        super.onCleared()
     }
 
     fun consumeResult() {

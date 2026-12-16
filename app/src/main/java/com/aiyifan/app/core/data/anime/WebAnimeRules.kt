@@ -187,6 +187,7 @@ internal fun webUrl(value: String, base: String?): String? {
     }.getOrNull() ?: return null
     val host = url.host ?: return null
     if (url.userInfo != null) return null
-    if (url.scheme == "https" || url.scheme == "http" && host == "www.hc34567.com") return url.toString()
+    val scheme = url.scheme?.lowercase()
+    if (scheme == "https" || scheme == "http" && host.equals(CLEARTEXT_ANIME_HOST, ignoreCase = true)) return url.toString()
     return null
 }

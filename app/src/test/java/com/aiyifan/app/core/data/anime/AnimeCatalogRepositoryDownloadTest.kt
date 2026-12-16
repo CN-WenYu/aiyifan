@@ -47,6 +47,26 @@ class AnimeCatalogRepositoryDownloadTest {
     }
 
     @Test
+    fun `download validator allows whitelisted cleartext host and rejects arbitrary http streams`() {
+        assertEquals(
+            "http://www.hc34567.com/stream/12345",
+            requireDownloadableStream("http://www.hc34567.com/stream/12345", "application/x-mpegURL"),
+        )
+        assertEquals(
+            "https://cdn.example.com/stream/12345",
+            requireDownloadableStream("https://cdn.example.com/stream/12345", "application/x-mpegURL"),
+        )
+        val arbitraryHttpFailure = runCatching {
+            requireDownloadableStream("http://cdn.example.com/stream/12345", "application/x-mpegURL")
+        }.exceptionOrNull()
+        assertTrue(arbitraryHttpFailure is AnimeStreamNotDownloadable)
+        val htmlFailure = runCatching {
+            requireDownloadableStream("https://example.com/watch/123.html", null)
+        }.exceptionOrNull()
+        assertTrue(htmlFailure is AnimeStreamNotDownloadable)
+    }
+
+    @Test
     fun `direct media file passes through with its resolved url`() = runBlocking {
         val resolved = repository(streamUrl = "https://example.com/episode.m3u8?token=1")
             .resolveDownload(detail(), episode())

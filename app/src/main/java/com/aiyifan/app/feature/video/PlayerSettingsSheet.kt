@@ -1,13 +1,18 @@
 package com.aiyifan.app.feature.video
 
 import android.app.Dialog
+import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
-import android.view.LayoutInflater
+import android.widget.LinearLayout
 import android.widget.RadioButton
-import androidx.core.view.isVisible
-import androidx.core.view.doOnLayout
+import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.doOnLayout
+import androidx.core.view.isVisible
+import androidx.core.view.updatePadding
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.media3.common.C
@@ -15,15 +20,19 @@ import androidx.media3.common.Player
 import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.Tracks
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.DefaultTrackNameProvider
 import androidx.media3.ui.PlayerView
-import androidx.media3.ui.AspectRatioFrameLayout
+import androidx.media3.ui.R as MediaR
 import com.aiyifan.app.R
 import com.aiyifan.app.core.ui.AppBottomSheetDialog
 import com.aiyifan.app.core.ui.OptionsSheetToggle
-import com.aiyifan.app.databinding.ViewPlayerMenuOptionsBinding
+import com.aiyifan.app.core.ui.RichOptionItem
+import com.aiyifan.app.core.ui.PressFeedbackTier
+import com.aiyifan.app.core.ui.attachPressFeedback
 import com.aiyifan.app.core.ui.setOptionsContent
-import androidx.media3.ui.R as MediaR
+import com.aiyifan.app.core.ui.setRichOptionsContent
+import com.aiyifan.app.databinding.SheetPlayerMenuBinding
 import kotlin.math.abs
 
 @androidx.annotation.OptIn(UnstableApi::class)
@@ -41,9 +50,11 @@ internal class PlayerSettingsSheet(
     private val toggleOption: () -> OptionsSheetToggle? = { null },
     private val autoAdvanceOption: (() -> OptionsSheetToggle)? = null,
     private val portraitTimer: (() -> Unit)? = null,
+    private val sleepTimerSummary: (() -> CharSequence)? = null,
     private val sidePanel: () -> PlayerSidePanel? = { null },
     private val present: (Dialog) -> Unit = Dialog::show,
     private val extraOption: () -> Pair<Int, () -> Unit>? = { null },
+    private val skipSummary: (() -> CharSequence?)? = null,
     private val pictureMode: (() -> PlayerPictureMode)? = null,
     private val onPictureModeChanged: (PlayerPictureMode) -> Unit = {},
 ) : DefaultLifecycleObserver {
@@ -68,94 +79,187 @@ internal class PlayerSettingsSheet(
         dialog = null
     }
 
-    fun showSpeed() = showSpeed(
-        SPEEDS,
-        activity.resources.getStringArray(MediaR.array.exo_controls_playback_speeds).toList(),
-        MediaR.string.exo_controls_playback_speed,
-    )
-
     fun showSettings() {
         val player = playerView.player
         val panel = sidePanel()
         val autoAdvance = autoAdvanceOption?.invoke()
+        val autoSkip = toggleOption()
+        val manualSkip = extraOption()
         val inlineSpeed = panel == null && portraitTimer != null &&
             player?.isCommandAvailable(Player.COMMAND_SET_SPEED_AND_PITCH) == true
-        val entries = buildList<Pair<Int, () -> Unit>> {
-            extraOption()?.let(::add)
-            if (panel == null) portraitTimer?.let { add(R.string.sleep_timer_title to it) }
-            pictureMode?.let { add(R.string.player_picture_mode to { showPictureMode(it()) }) }
-            if (!inlineSpeed && panel == null && player?.isCommandAvailable(Player.COMMAND_SET_SPEED_AND_PITCH) == true) {
-                add(MediaR.string.exo_controls_playback_speed to ::showSpeed)
-            }
-            if (player != null && player.isCommandAvailable(Player.COMMAND_GET_TRACKS) &&
-                player.isCommandAvailable(Player.COMMAND_SET_TRACK_SELECTION_PARAMETERS)
-            ) {
-                add(MediaR.string.exo_track_selection_title_audio to { showTracks(player, C.TRACK_TYPE_AUDIO) })
-            }
-        }
-        val toggle = toggleOption()
-        if (entries.isEmpty() && toggle == null && autoAdvance == null && !inlineSpeed) return
-        showOptions(
-            activity.getString(if (portraitTimer == null) MediaR.string.exo_controls_settings_description else R.string.player_menu),
-            entries.map { activity.getString(it.first) },
-            toggle = toggle,
-            panel = panel,
-            header = if (inlineSpeed || autoAdvance != null) {
-                { parent -> createMenuOptions(parent, player.takeIf { inlineSpeed }, autoAdvance) }
-            } else null,
-        ) { entries[it].second() }
-    }
+        val hasAudioTracks = player != null &&
+            player.isCommandAvailable(Player.COMMAND_GET_TRACKS) &&
+            player.isCommandAvailable(Player.COMMAND_SET_TRACK_SELECTION_PARAMETERS)
+        val showTimer = panel == null && portraitTimer != null
+        val currentPictureMode = pictureMode?.invoke()
+        val hasPlayback = autoAdvance != null || autoSkip != null || manualSkip != null
+        val hasDisplay = showTimer || currentPictureMode != null || hasAudioTracks
+        if (!inlineSpeed && !hasPlayback && !hasDisplay) return
 
-    private fun createMenuOptions(parent: ViewGroup, player: Player?, autoAdvance: OptionsSheetToggle?): View {
-        val inflater = LayoutInflater.from(parent.context)
-        val binding = ViewPlayerMenuOptionsBinding.inflate(inflater, parent, false)
-        binding.inlineSpeedRow.isVisible = player != null
-        binding.autoAdvanceSwitch.isVisible = autoAdvance != null
-        if (autoAdvance != null) binding.autoAdvanceSwitch.apply {
-            setText(autoAdvance.label)
-            isChecked = autoAdvance.checked
-            setOnCheckedChangeListener { _, checked -> autoAdvance.onChanged(checked) }
+        val sheet: Dialog = panel ?: AppBottomSheetDialog(activity)
+        val contentContext = panel?.contentContext ?: activity
+        val inflater = LayoutInflater.from(contentContext)
+        val binding = SheetPlayerMenuBinding.inflate(inflater)
+        binding.sheetHandle.isVisible = panel == null
+        binding.menuTitle.setText(if (portraitTimer == null) R.string.player_settings else R.string.player_menu)
+        ViewCompat.setAccessibilityHeading(binding.menuTitle, true)
+        binding.menuSubtitle.isVisible = panel == null && portraitTimer != null
+        if (panel != null) {
+            val pad = contentContext.resources.getDimensionPixelSize(R.dimen.dp_16)
+            binding.menuContent.updatePadding(pad, pad, pad, pad)
         }
-        if (player != null) {
-            val selected = SPEEDS.indices.minBy { abs(SPEEDS[it] - player.playbackParameters.speed) }
-            for ((index, speed) in SPEEDS.withIndex()) {
+
+        val invokeAction: (() -> Unit) -> Unit = { action ->
+            when (sheet) {
+                is PlayerSidePanel -> sheet.dismissAfter(action)
+                is AppBottomSheetDialog -> sheet.dismissAfter(action)
+                else -> {
+                    sheet.dismiss()
+                    action()
+                }
+            }
+        }
+
+        // 1. 播放倍速
+        binding.speedSection.isVisible = inlineSpeed
+        if (inlineSpeed && player != null) {
+            val selected = MENU_SPEEDS.indices.minBy { abs(MENU_SPEEDS[it] - player.playbackParameters.speed) }
+            for ((index, speed) in MENU_SPEEDS.withIndex()) {
                 val choice = inflater.inflate(R.layout.item_player_speed, binding.inlineSpeeds, false) as RadioButton
                 choice.id = View.generateViewId()
-                choice.text = activity.getString(R.string.player_speed_choice, speed.toString().removeSuffix(".0"))
+                choice.text = formatSpeedLabel(speed)
+                choice.attachPressFeedback(PressFeedbackTier.BUTTON)
                 binding.inlineSpeeds.addView(choice)
                 if (index == selected) binding.inlineSpeeds.check(choice.id)
             }
             binding.inlineSpeeds.setOnCheckedChangeListener { group, id ->
-                val speed = SPEEDS[group.indexOfChild(group.findViewById(id))]
+                val idx = group.indexOfChild(group.findViewById(id))
+                if (idx !in MENU_SPEEDS.indices) return@setOnCheckedChangeListener
+                val speed = MENU_SPEEDS[idx]
                 if (playerView.player === player && player.isCommandAvailable(Player.COMMAND_SET_SPEED_AND_PITCH)) {
                     player.setPlaybackSpeed(speed)
                 }
             }
             binding.inlineSpeedScroll.doOnLayout { scroll ->
-                val choice = binding.inlineSpeeds.getChildAt(selected)
+                val choice = binding.inlineSpeeds.getChildAt(selected) ?: return@doOnLayout
                 binding.inlineSpeedScroll.scrollTo(choice.left - (scroll.width - choice.width) / 2, 0)
             }
         }
-        return binding.root
+
+        // 2. 连播与跳过
+        binding.playbackSection.isVisible = hasPlayback
+        if (autoAdvance != null) {
+            binding.autoAdvanceCard.isVisible = true
+            binding.autoAdvanceTitle.setText(autoAdvance.label)
+            binding.autoAdvanceSwitch.isChecked = autoAdvance.checked
+            binding.autoAdvanceSwitch.setOnCheckedChangeListener { _, checked -> autoAdvance.onChanged(checked) }
+            binding.autoAdvanceCard.setOnClickListener { binding.autoAdvanceSwitch.toggle() }
+        }
+        if (autoSkip != null) {
+            binding.autoSkipCard.isVisible = true
+            binding.autoSkipTitle.setText(autoSkip.label)
+            binding.autoSkipSwitch.isChecked = autoSkip.checked
+            binding.autoSkipSwitch.setOnCheckedChangeListener { _, checked -> autoSkip.onChanged(checked) }
+            binding.autoSkipCard.setOnClickListener { binding.autoSkipSwitch.toggle() }
+        }
+        if (manualSkip != null) {
+            binding.manualSkipCard.isVisible = true
+            val skipDesc = skipSummary?.invoke()
+            binding.manualSkipSubtitle.text = skipDesc
+            binding.manualSkipSubtitle.isVisible = !skipDesc.isNullOrBlank()
+            binding.manualSkipCard.attachPressFeedback(PressFeedbackTier.CARD)
+            binding.manualSkipCard.setOnClickListener { invokeAction(manualSkip.second) }
+        }
+
+        // 3. 画面与定时
+        binding.displaySection.isVisible = hasDisplay
+        if (showTimer && portraitTimer != null) {
+            binding.sleepTimerCard.isVisible = true
+            val status = sleepTimerSummary?.invoke() ?: activity.getString(R.string.sleep_timer_off)
+            binding.sleepTimerSubtitle.text = activity.getString(R.string.player_sleep_timer_desc, status)
+            binding.sleepTimerCard.attachPressFeedback(PressFeedbackTier.CARD)
+            binding.sleepTimerCard.setOnClickListener { invokeAction(portraitTimer) }
+        }
+        if (currentPictureMode != null) {
+            binding.pictureModeRow.isVisible = true
+            bindPictureModeChips(contentContext, binding.pictureModeChips, currentPictureMode)
+        }
+        if (hasAudioTracks && player != null) {
+            binding.audioTracksCard.isVisible = true
+            binding.audioTracksCard.attachPressFeedback(PressFeedbackTier.CARD)
+            binding.audioTracksCard.setOnClickListener { invokeAction { showTracks(player, C.TRACK_TYPE_AUDIO) } }
+        }
+
+        if (sheet is AppBottomSheetDialog) sheet.setAppSheetContent(binding.root) else sheet.setContentView(binding.root)
+        presentManaged(sheet)
     }
 
-    fun showSpeed(speeds: List<Float>, labels: List<String>, title: Int) {
-        val player = playerView.player ?: return
-        val selected = speeds.indices.minBy { abs(speeds[it] - player.playbackParameters.speed) }
-        showOptions(activity.getString(title), labels, selectedIndex = selected) { index ->
-            if (playerView.player === player && player.isCommandAvailable(Player.COMMAND_SET_SPEED_AND_PITCH)) {
-                player.setPlaybackSpeed(speeds[index])
+    private fun bindPictureModeChips(
+        contentContext: android.content.Context,
+        container: LinearLayout,
+        initial: PlayerPictureMode,
+    ) {
+        container.removeAllViews()
+        var active = initial
+        val chips = mutableListOf<Pair<PlayerPictureMode, TextView>>()
+        val gap = contentContext.resources.getDimensionPixelSize(R.dimen.dp_6)
+        val padH = contentContext.resources.getDimensionPixelSize(R.dimen.dp_9)
+        val padV = contentContext.resources.getDimensionPixelSize(R.dimen.dp_4)
+        val textColor = ContextCompat.getColorStateList(contentContext, R.color.sheet_option_text)
+
+        PlayerPictureMode.entries.forEachIndexed { index, mode ->
+            val chip = TextView(contentContext).apply {
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                ).apply {
+                    if (index > 0) marginStart = gap
+                }
+                setBackgroundResource(R.drawable.bg_sheet_option_card)
+                setPadding(padH, padV, padH, padV)
+                setText(mode.label)
+                setTextColor(textColor)
+                textSize = 11f
+                isSingleLine = true
+                includeFontPadding = false
+                setTypeface(typeface, android.graphics.Typeface.BOLD)
+                isSelected = mode == active
+                attachPressFeedback(PressFeedbackTier.BUTTON)
+                setOnClickListener {
+                    if (active == mode) return@setOnClickListener
+                    active = mode
+                    onPictureModeChanged(mode)
+                    chips.forEach { (m, view) -> view.isSelected = m == active }
+                }
             }
+            chips += mode to chip
+            container.addView(chip)
         }
     }
 
-    private fun showPictureMode(selected: PlayerPictureMode) {
-        val modes = PlayerPictureMode.entries
-        showOptions(
-            activity.getString(R.string.player_picture_mode),
-            modes.map { activity.getString(it.label) },
-            selectedIndex = selected.ordinal,
-        ) { onPictureModeChanged(modes[it]) }
+    fun showSpeed() {
+        val player = playerView.player ?: return
+        val panel = sidePanel()
+        val selected = MENU_SPEEDS.indices.minBy { abs(MENU_SPEEDS[it] - player.playbackParameters.speed) }
+        val items = MENU_SPEEDS.map { speed ->
+            RichOptionItem(
+                title = formatSpeedLabel(speed),
+                subtitle = activity.getString(speedDescription(speed)),
+            )
+        }
+        val sheet: Dialog = panel ?: AppBottomSheetDialog(activity)
+        sheet.setRichOptionsContent(
+            title = activity.getString(R.string.player_speed_sheet_title),
+            items = items,
+            subtitle = activity.getString(R.string.player_speed_sheet_subtitle),
+            selectedIndex = selected,
+            onChoose = panel?.let { it::dismissAfter },
+        ) { index ->
+            if (playerView.player === player && player.isCommandAvailable(Player.COMMAND_SET_SPEED_AND_PITCH)) {
+                player.setPlaybackSpeed(MENU_SPEEDS[index])
+            }
+        }
+        presentManaged(sheet)
     }
 
     private fun showTracks(player: Player, type: Int) {
@@ -178,16 +282,20 @@ internal class PlayerSettingsSheet(
         val selection = choices.indexOfFirst {
             it.group.isTrackSelected(it.index) && (subtitles || parameters.overrides.containsKey(it.group.mediaTrackGroup))
         } + 1
-        val title = if (subtitles) R.string.player_subtitle_tracks else MediaR.string.exo_track_selection_title_audio
-        val default = if (subtitles || choices.isEmpty()) MediaR.string.exo_track_selection_none else MediaR.string.exo_track_selection_auto
-        showOptions(
+        val title = if (subtitles) R.string.player_subtitle_tracks else R.string.player_audio_tracks
+        val default = if (subtitles || choices.isEmpty()) R.string.player_track_none else R.string.player_track_auto
+        val panel = sidePanel()
+        val sheet: Dialog = panel ?: AppBottomSheetDialog(activity)
+        sheet.setOptionsContent(
             activity.getString(title),
             listOf(activity.getString(default)) + choices.map(TrackChoice::label),
             selectedIndex = selection,
+            onChoose = panel?.let { it::dismissAfter },
+            compact = portraitTimer != null || panel != null,
         ) { index ->
             if (playerView.player !== player ||
                 !player.isCommandAvailable(Player.COMMAND_SET_TRACK_SELECTION_PARAMETERS)
-            ) return@showOptions
+            ) return@setOptionsContent
             val builder = player.trackSelectionParameters.buildUpon().clearOverridesOfType(type)
             val choice = choices.getOrNull(index - 1)
             if (choice != null) {
@@ -201,29 +309,10 @@ internal class PlayerSettingsSheet(
             }
             player.trackSelectionParameters = builder.build()
         }
+        presentManaged(sheet)
     }
 
-    private fun showOptions(
-        title: CharSequence,
-        labels: List<CharSequence>,
-        selectedIndex: Int? = null,
-        toggle: OptionsSheetToggle? = null,
-        panel: PlayerSidePanel? = sidePanel(),
-        header: ((ViewGroup) -> View)? = null,
-        onSelected: (Int) -> Unit,
-    ) {
-        val sheet = panel ?: AppBottomSheetDialog(activity)
-        sheet.setOptionsContent(
-            title,
-            labels,
-            selectedIndex,
-            toggle = toggle,
-            onChoose = panel?.let { it::dismissAfter },
-            header = header,
-            compact = portraitTimer != null || panel != null,
-            onSelected = onSelected,
-        )
-
+    private fun presentManaged(sheet: Dialog) {
         dialog?.dismiss()
         dialog = sheet
         val clear = { if (dialog === sheet) dialog = null }
@@ -231,9 +320,21 @@ internal class PlayerSettingsSheet(
         present(sheet)
     }
 
+    private fun formatSpeedLabel(speed: Float): String =
+        if (speed == 1f) activity.getString(R.string.player_speed_normal)
+        else activity.getString(R.string.player_speed_choice, speed.toString().removeSuffix(".0"))
+
+    private fun speedDescription(speed: Float): Int = when {
+        speed < 1f -> R.string.player_speed_desc_slow
+        speed == 1f -> R.string.player_speed_desc_normal
+        speed <= 1.25f -> R.string.player_speed_desc_125
+        speed <= 1.5f -> R.string.player_speed_desc_150
+        else -> R.string.player_speed_desc_200
+    }
+
     private data class TrackChoice(val group: Tracks.Group, val index: Int, val label: String)
 
     private companion object {
-        val SPEEDS = listOf(0.25f, 0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f)
+        val MENU_SPEEDS = listOf(0.75f, 1f, 1.25f, 1.5f, 2f)
     }
 }

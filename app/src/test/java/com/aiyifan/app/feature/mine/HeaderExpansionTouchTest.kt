@@ -8,8 +8,8 @@ import android.os.SystemClock
 import android.view.LayoutInflater
 import android.view.MotionEvent
 import android.view.View
-import android.widget.ScrollView
 import android.widget.LinearLayout
+import androidx.core.widget.NestedScrollView
 import com.aiyifan.app.core.data.AppGraph
 import com.aiyifan.app.feature.main.MainActivity
 import com.aiyifan.app.R
@@ -44,11 +44,11 @@ class HeaderExpansionTouchTest {
             .start().resume().visible()
         val fragment = activity.supportFragmentManager.primaryNavigationFragment as MineFragment
         val decor = activity.window.decorView
-        val page = fragment.requireView() as ScrollView
+        val page = fragment.requireView().findViewById<NestedScrollView>(R.id.mineScroll)
         // Keep the scrolling regression meaningful on tall test windows after removing
         // the size-setting row; this represents additional content or larger fonts.
         if (initialScroll > 0) (page.getChildAt(0) as LinearLayout).addView(
-            View(activity), LinearLayout.LayoutParams(1, 400))
+            View(activity), LinearLayout.LayoutParams(1, 1200))
         val header = page.findViewById<HeaderGestureLayout>(R.id.mineHeader)
         fun layoutPage() {
             shadowOf(Looper.getMainLooper()).idle()
@@ -100,15 +100,16 @@ class HeaderExpansionTouchTest {
         val controller = Robolectric.buildActivity(Activity::class.java).setup()
         val activity = controller.get()
         activity.setTheme(R.style.AppTheme)
-        val page = LayoutInflater.from(activity).inflate(R.layout.fragment_mine, null) as ScrollView
-        activity.setContentView(page)
-        val header = page.findViewById<HeaderGestureLayout>(R.id.mineHeader)
+        val root = LayoutInflater.from(activity).inflate(R.layout.fragment_mine, null)
+        val page = root.findViewById<NestedScrollView>(R.id.mineScroll)
+        activity.setContentView(root)
+        val header = root.findViewById<HeaderGestureLayout>(R.id.mineHeader)
         header.isPageAtTop = { page.scrollY == 0 }
         val windowHeight = 2400
         fun layoutPage() {
-            page.measure(View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY),
+            root.measure(View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY),
                 View.MeasureSpec.makeMeasureSpec(windowHeight, View.MeasureSpec.EXACTLY))
-            page.layout(0, 0, 1080, windowHeight)
+            root.layout(0, 0, 1080, windowHeight)
         }
         fun pull() {
             val start = SystemClock.uptimeMillis()

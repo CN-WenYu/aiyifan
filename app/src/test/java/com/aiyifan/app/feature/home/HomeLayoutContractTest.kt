@@ -11,12 +11,12 @@ import org.w3c.dom.Element
 class HomeLayoutContractTest {
 
     @Test
-    fun `home banner reserves a taller sixteen by eight carousel frame with pager controls`() {
+    fun `home banner reserves a 3d perspective carousel frame with pager controls`() {
         val root = root(layout("item_home_banner"))
 
-        assertEquals("16", view(root, "bannerFrame").getAttribute("app:ratioWidth"))
-        assertEquals("8", view(root, "bannerFrame").getAttribute("app:ratioHeight"))
+        assertEquals("@+id/bannerFrame", root.getAttribute("android:id"))
         assertEquals("@+id/bannerPager", view(root, "bannerPager").getAttribute("android:id"))
+        assertEquals("@+id/bannerCaptionTitle", view(root, "bannerCaptionTitle").getAttribute("android:id"))
         assertEquals(
             "@+id/bannerPageIndicator",
             view(root, "bannerPageIndicator").getAttribute("android:id"),
@@ -77,24 +77,23 @@ class HomeLayoutContractTest {
 
         assertEquals("2", view(root, "cardFrame").getAttribute("app:ratioWidth"))
         assertEquals("3", view(root, "cardFrame").getAttribute("app:ratioHeight"))
-        assertEquals("@dimen/dp_6", root.getAttribute("android:layout_marginStart"))
-        assertEquals("@dimen/dp_6", root.getAttribute("android:layout_marginEnd"))
+        assertEquals("@dimen/dp_5", root.getAttribute("android:layout_marginHorizontal"))
         assertTrue(adapter.contains("bindCardPoster(binding.cardPoster, video.coverUrl"))
         assertEquals(root, title.parentNode)
         assertEquals(root, metadata.parentNode)
         assertEquals("match_parent", title.getAttribute("android:layout_width"))
         assertEquals("2", title.getAttribute("android:maxLines"))
         assertEquals("@color/text_primary", title.getAttribute("android:textColor"))
-        assertEquals("@dimen/sp_14", title.getAttribute("android:textSize"))
+        assertEquals("@dimen/sp_13", title.getAttribute("android:textSize"))
         assertEquals("@color/text_secondary", metadata.getAttribute("android:textColor"))
-        assertEquals("@dimen/sp_12", metadata.getAttribute("android:textSize"))
+        assertEquals("@dimen/sp_11", metadata.getAttribute("android:textSize"))
     }
 
     @Test
-    fun `home fragment configures a two column grid and leaves hot list untouched`() {
+    fun `home fragment configures a three column grid and leaves hot list untouched`() {
         val home = source("feature/home/HomeFragment.kt").readText()
 
-        assertTrue(home.contains("GridLayoutManager(requireContext(), 2)"))
+        assertTrue(home.contains("GridLayoutManager(requireContext(), 3)"))
         assertTrue(home.contains("HomeVideoAdapter"))
         assertTrue(home.contains("ConcatAdapter(bannerAdapter, continueAdapter, statusAdapter, adapter)"))
         assertTrue(home.contains("HomeFeedSections.from"))

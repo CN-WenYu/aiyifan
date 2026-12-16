@@ -25,11 +25,14 @@ fun Window.setupPageSystemBars(
     val decor = decorView
     val pageColor = decor.context.getColor(R.color.page_bg)
     val useDarkIcons = usesLightSystemBarIcons(decor.resources.configuration.uiMode)
-    // Before Android 8 navigation icons are always white.
+    // Before Android 8 navigation icons are always white; on Android 8+ the system
+    // switches navigation bar icon contrast automatically, so leave the navigation bar
+    // transparent unless a caller explicitly requests a backdrop. This lets bottom edit
+    // bars and scrolling edge fades extend cleanly to the physical bottom of the screen.
     val navigationColor = if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O && useDarkIcons) {
         Color.BLACK
     } else {
-        navigationBackdropColor ?: pageColor
+        navigationBackdropColor ?: Color.TRANSPARENT
     }
     WindowCompat.setDecorFitsSystemWindows(this, false)
     statusBarColor = Color.TRANSPARENT

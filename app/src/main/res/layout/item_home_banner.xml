@@ -1,35 +1,79 @@
 <?xml version="1.0" encoding="utf-8"?>
-<com.aiyifan.app.core.ui.AspectRatioFrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:app="http://schemas.android.com/apk/res-auto"
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/bannerFrame"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:layout_marginStart="@dimen/dp_6"
-    android:layout_marginEnd="@dimen/dp_6"
+    android:layout_marginHorizontal="@dimen/dp_5"
+    android:layout_marginTop="@dimen/dp_2"
     android:layout_marginBottom="@dimen/dp_12"
-    app:ratioHeight="8"
-    app:ratioWidth="16">
+    android:clipChildren="false"
+    android:clipToPadding="false"
+    android:orientation="vertical"
+    android:paddingTop="@dimen/dp_14"
+    android:paddingBottom="@dimen/dp_12">
 
-    <androidx.viewpager2.widget.ViewPager2
-        android:id="@+id/bannerPager"
+    <FrameLayout
         android:layout_width="match_parent"
-        android:layout_height="match_parent" />
+        android:layout_height="174dp"
+        android:clipChildren="false"
+        android:clipToPadding="false">
 
-    <com.aiyifan.app.core.ui.SkeletonLayout
-        android:id="@+id/homeBannerSkeleton"
+        <androidx.viewpager2.widget.ViewPager2
+            android:id="@+id/bannerPager"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:clipChildren="false"
+            android:clipToPadding="false"
+            android:paddingHorizontal="80dp" />
+
+        <com.aiyifan.app.core.ui.SkeletonLayout
+            android:id="@+id/homeBannerSkeleton"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:layout_marginHorizontal="@dimen/dp_16"
+            android:background="@drawable/bg_loading_block"
+            android:importantForAccessibility="no"
+            android:visibility="gone" />
+    </FrameLayout>
+
+    <LinearLayout
+        android:id="@+id/bannerCaptionGroup"
         android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:background="@drawable/bg_loading_block"
-        android:importantForAccessibility="no"
-        android:visibility="gone" />
+        android:layout_height="wrap_content"
+        android:gravity="center_horizontal"
+        android:orientation="vertical"
+        android:paddingHorizontal="@dimen/dp_16"
+        android:paddingTop="@dimen/dp_8">
+
+        <TextView
+            android:id="@+id/bannerCaptionTitle"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:ellipsize="end"
+            android:gravity="center"
+            android:maxLines="1"
+            android:textColor="@color/text_primary"
+            android:textSize="@dimen/sp_16"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/bannerCaptionSubtitle"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/dp_3"
+            android:ellipsize="end"
+            android:gravity="center"
+            android:maxLines="1"
+            android:textColor="@color/text_secondary"
+            android:textSize="@dimen/sp_12" />
+    </LinearLayout>
 
     <LinearLayout
         android:id="@+id/bannerPageIndicator"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_gravity="bottom|end"
-        android:layout_margin="@dimen/dp_12"
+        android:layout_gravity="center_horizontal"
+        android:layout_marginTop="@dimen/dp_10"
         android:gravity="center_vertical"
-        android:orientation="horizontal"
-        android:visibility="gone" />
-</com.aiyifan.app.core.ui.AspectRatioFrameLayout>
+        android:orientation="horizontal" />
+</LinearLayout>

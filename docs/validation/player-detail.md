@@ -2,7 +2,29 @@
 
 [需求编号与原证据路径](../requirements/player-detail.md) · [设计基准](../design/player-detail.md)
 
-以下汇总 2026-12-05 至 12-07 的验收。设备产物路径指向执行验收时的本地工作区。播放控件复验使用仓库中的 [PlayerExperienceDeviceTest](../../app/src/androidTest/java/com/aiyifan/app/feature/video/PlayerExperienceDeviceTest.kt) 和项目的[设备测试流程](../android-development.md#构建与验证)。
+以下汇总 2026-12-05 至 12-13 的验收。设备产物路径指向执行验收时的本地工作区。播放控件复验使用仓库中的 [PlayerExperienceDeviceTest](../../app/src/androidTest/java/com/aiyifan/app/feature/video/PlayerExperienceDeviceTest.kt) 和项目的[设备测试流程](../android-development.md#构建与验证)。
+
+## 番剧数据源体验对齐、样式统一与阻尼弹性抽屉（#67–#75）
+
+- 2026-12-12 使用 API 35 手机模拟器 PocketTools（1080×2400 / 420 dpi）与平板模拟器 TabletTest（1600×2560 / 320 dpi），在浅色与深色主题下分别完整执行 [AnimeSourceAlignmentDeviceTest](../../app/src/androidTest/java/com/aiyifan/app/feature/video/AnimeSourceAlignmentDeviceTest.kt)，四种设备与主题组合全部通过。
+- 详情页核对换源摘要卡片、收藏按钮、分享按钮统一采用 `@color/chip_bg` 底色与 `1dp @color/outline` 描边；查源进度显示 `"正在查找数据源 · 2/4"` 顺接圆角站点图标流（`0` 完成无孤立冒号）；失败遮罩「重试」按钮在明暗主题下均保持纯白高对比度文字与半透明描边。
+- 数据源弹窗核对分段模式滑块（自动匹配／手动查找）、顶栏自动重选与更新配置、可用源置顶高亮卡片与「当前使用」徽标、底部可折叠不可用分组及行内单站重试、手动查找绑定与后续切集偏移记忆回放。
+- 下载弹窗核对移除「仅当前集／当前集及之后／全选可用」快捷筛选栏，单列有标题条目与纯序号网格单元均与选集弹窗统一配色，且复选框、集号、标题与状态标签均通过像素级垂直居中断言（偏差 ≤ 2.5dp）。
+- 全局底部弹窗核对按内容高度自适应停靠锚点、顶限边界与系统侧滑返回：3 集短弹层采用自然高度单锚点；120 集长弹层在手机与 640dp 限宽平板上均默认停靠约 58% 半屏锚点（底部主操作按钮完整可见），顶栏上滑快扫按速度投射以临界阻尼弹簧（`ζ = 1.0`）吸附至约 90% 全展开锚点，到达最高锚点后继续上拉保持硬性顶限绝不越界拉伸，适度下滑回落至半屏锚点，继续下滑或触发系统边缘侧滑返回均以弹簧收起关闭且不误退宿主页面。数据源弹窗点击展开折叠的「不可用或暂无当前集（7）」及「手动查找」点击条目展开 36 集剧集时，弹层均自动弹簧升高至适配锚点并将新展开内容滚入视口，无需手动上滑。手机模拟器同步通过 `AnimePlaybackUiDeviceTest`、`DownloadSelectionSheetTest`（3 项，含全面屏手势导航边缘侧滑返回关闭弹窗）、`MineBottomSheetTest`（2 项）与 `PlayerExperienceDeviceTest#animeSkipSettingsCanBeSavedBeforeFirstPlayback` 回归。
+- 截图覆盖 `01` 至 `13` 全流程（含 `12-source-failed-auto-expanded` 与 `13-source-manual-episodes-auto-expanded`）。全量本地单测 646 项（含 `BottomSheetSpringPhysicsTest` 与 `SpringSheetFrameLayoutTest`）、`:app:lintDebug`、`:app:assembleDebug`、`:app:assembleDebugAndroidTest` 与 `git diff --check` 全部通过。
+
+### 2026-12-13 选源与抽屉回归（#68、#69、#71、#72、#75）
+
+- 在 API 35 的 PocketTools 和 TabletTest 上分别运行 `AnimeSourceAlignmentDeviceTest`，手机、平板的浅色和深色组合均通过。使用受控站点和本地视频，截图位于 `artifacts/detail-page/anime-source-recovery/{phone,tablet}/{light,dark}/`。
+- 下载选源页等待首轮查源完成后点击受限站点重试，确认请求计数增加一次。模拟切换线路查询失败，返回后核对原线路、已选集和不可用集。播放页依次模拟缺集、加载失败和恢复，连续两次点击「重试」后成功播放目标集。
+- 在半屏下载弹窗的剧集列表内连续上滑一次，断言抽屉到达最高锚点且网格已滚离顶部。对照 `10-download-grid-spring-half.png` 和 `14-list-swipe-expanded.png` 核对滚动位置及底部按钮。
+- 653 项本地单测通过，覆盖共享查询取消后的接手、30 分钟过期补集、同名线路自动匹配与手动偏移、手动搜索切站、解析超时判定和嵌套滚动。Debug 应用与设备测试 APK 构建通过，Android Lint 0 错误、9 项依赖版本提示。
+
+### 2026-12-13 番剧失败提示与自动重选（#76）
+
+- API 35 手机 PocketTools、平板 TabletTest 上执行 `AnimeSourceAlignmentDeviceTest`，浅色、深色均通过。平板首次执行有 Android 系统无响应弹窗拦截手势，冷启动模拟器后使用同一测试包完整复验通过。
+- 手动绑定前两集后切到缺失的第 3 集，详情页视频中央只显示居中的「重试」，标题下可见换源摘要。进入全屏后点击「切换数据源」打开右侧选源面板，退出全屏后恢复单按钮。截图位于 `artifacts/detail-page/anime-failure-actions/{phone,tablet}/{light,dark}/` 下的 `09-failure-overlay.png` 和 `15-failure-fullscreen.png`。
+- 受控站点补齐第 3 集后点击「重试」，核对自动重选清除该番剧的手动绑定、重新发起查询并解析第 3 集。模拟加载失败后再次重试，确认第 3 集播放成功。Debug 应用和测试包构建、653 项本地单测及 Android Lint 通过。
 
 ## 本剧跳过时间
 
@@ -121,6 +143,11 @@
 - API 35 手机 1080×2400 / 420 dpi、平板 1600×2560 / 320 dpi，以本地测试视频分别跑浅色、深色。每个组合通过 `fullscreenDrawerAndPlaybackGestures` 和 `seriesSkipMarkersSaveFromBothPlayerSizesWithoutKeyboard`。核对了竖屏底栏、全屏倍速与选集抽屉、纯集号列数、双击隐藏工具栏、横竖屏 2× 与松手恢复、分秒同行、零值占位、标记及保存。平板也通过 `nextBrightnessLockAndResume` 回归。
 - #26 已检查选集底部弹窗的最终布局，进出动效尚未逐帧录制。#28 的有标题单列规则已通过单测，设备用例使用纯集号。截图位于 `artifacts/detail-page/player-controls/android/`，按手机、平板及主题查阅。
 - 复验时运行上述两个 `PlayerExperienceDeviceTest` 方法，传入 instrumentation 参数 `playerTestTheme=light` 或 `dark`。首次使用全屏的模拟器需先确认 Android 的全屏说明。
+
+### 跳过时间占位复验（#30）
+
+- 2026-12-11 在 Pixel 6（1080×2400）与 TabletTest 模拟器（1600×2560），均为 API 35，分别用浅色和深色主题运行 `PlayerExperienceDeviceTest#seriesSkipMarkersSaveFromBothPlayerSizesWithoutKeyboard`。四种组合均通过。展开空值面板或在全屏点击「恢复默认」后，四个分秒输入框都显示 `00`，标记和保存均通过原有测试断言。
+- 截图位于 `artifacts/detail-page/player-controls/android/{phone,tablet}/{light,dark}/`，文件名为 `series-skip-empty-portrait.png` 与 `series-skip-empty-fullscreen.png`。
 
 ## 播放器布局审查复验（#31–#36）
 

@@ -45,7 +45,8 @@
         <activity android:name=".feature.navigation.NavigationResultsActivity" android:exported="false" />
         <activity
             android:name=".feature.navigation.NavigationActivity"
-            android:exported="false" />
+            android:exported="false"
+            android:theme="@style/Theme.Aiyifan.Page" />
         <activity android:name=".feature.anime.AnimeBrowseActivity" android:exported="false" />
         <activity
             android:name=".feature.search.SearchActivity"
@@ -59,7 +60,7 @@
             android:name=".feature.video.FloatingPlayerService"
             android:exported="false"
             android:foregroundServiceType="mediaPlayback" />
-        <activity android:name=".feature.video.ListenVideoActivity" android:exported="false" />
+        <activity android:name=".feature.video.ListenVideoActivity" android:exported="false" android:theme="@style/Theme.Aiyifan.Page" />
         <service
             android:name=".feature.video.ListenVideoService"
             android:exported="false"
@@ -78,7 +79,7 @@
         <activity
             android:name=".feature.startup.StartupActivity"
             android:exported="true"
-            android:screenOrientation="portrait">
+            android:theme="@style/Theme.Aiyifan.Page">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />

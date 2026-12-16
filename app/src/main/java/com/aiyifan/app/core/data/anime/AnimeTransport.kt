@@ -47,14 +47,25 @@ internal class HttpsAnimeTransport : AnimeTransport {
  * Throws [AnimeStreamNotDownloadable] rather than the generic "no source" error: the episode did
  * resolve, the site just handed us a page instead of a media file.
  */
+internal const val CLEARTEXT_ANIME_HOST = "www.hc34567.com"
+
 internal class AnimeStreamNotDownloadable : IOException("Anime stream is not a downloadable file")
 
-internal fun requireDownloadableStream(url: String?): String {
+internal fun requireDownloadableStream(url: String?, mimeType: String? = null): String {
     val uri = url?.takeIf(String::isNotBlank)?.let { runCatching { URI(it) }.getOrNull() }
         ?: throw AnimeSourceUnavailable()
-    val path = uri.path.orEmpty()
-    val downloadable = uri.scheme == "https" && !uri.host.isNullOrBlank() && uri.userInfo == null &&
-        (path.endsWith(".m3u8", ignoreCase = true) || path.endsWith(".mp4", ignoreCase = true))
+    val schemeOk = uri.scheme.equals("https", ignoreCase = true) ||
+        (uri.scheme.equals("http", ignoreCase = true) && uri.host.equals(CLEARTEXT_ANIME_HOST, ignoreCase = true))
+    if (!schemeOk || uri.host.isNullOrBlank() || uri.userInfo != null) {
+        throw AnimeStreamNotDownloadable()
+    }
+    val normalizedMime = mimeType?.trim()?.lowercase().orEmpty()
+    val mimeAllowed = normalizedMime == "application/x-mpegurl" ||
+        normalizedMime == "application/vnd.apple.mpegurl" ||
+        normalizedMime.startsWith("video/")
+    val path = uri.path.orEmpty().lowercase()
+    val isObviousWebPage = path.endsWith(".html") || path.endsWith(".htm") || path.endsWith(".shtml")
+    val downloadable = mimeAllowed || (!isObviousWebPage && !normalizedMime.startsWith("text/html"))
     if (!downloadable) throw AnimeStreamNotDownloadable()
     return url
 }

@@ -19,11 +19,15 @@
 | 查询当前功能要求、设计基准、验收或历史决策 | [项目文档索引](docs/README.md) |
 | 修改、构建或测试 Android | [Android 开发指南](docs/android-development.md) |
 | 界面设计、视觉对齐或多轮 UI 修复 | [界面工作流](docs/conventions/ui-workflow.md) |
+| 新增或修改底部弹层、居中对话框、弹窗选项卡片或抽屉动效 | [弹窗容器](docs/design/components/dialogs.md) |
 | 新增或修改 Android 底部导航、固定底部操作栏或随列表折叠的顶栏 | [固定底部操作与列表滚动](docs/design/patterns/action-bars.md#android-固定底部操作与列表滚动) |
 | 新增或修改 Android 内容区的加载、失败、空态或重试 | [内容加载与状态反馈](docs/design/patterns/loading-skeleton.md) |
-| 新增或修改横向滚动标签、筛选条、列表及表格 | [横向滚动与边缘渐隐](docs/design/patterns/horizontal-scroll.md) |
+| 新增或修改横向/垂直滚动标签、筛选条、列表、弹层及表格 | [滚动与边缘渐隐](docs/design/patterns/horizontal-scroll.md) |
+| 新增或修改按钮、卡片、胶囊的按压反馈或点击态 | [按压反馈与圆角点击态](docs/design/patterns/press-feedback.md) |
 | 对齐无描边且无背景的按钮，或修改其热区 | [按钮视觉对齐](docs/design/patterns/button-alignment.md) |
 | 新增或修改视频封面、视频卡片或分类导航 | [分类浏览与共享视频卡片](docs/design/catalog-discovery.md) |
+| 新增或修改视频列表、推荐列表或卡片入场动效 | [视频列表交错弹性入场动效](docs/design/patterns/motion-stagger.md) |
+| 新增或修改数据源优先级缓存、番剧播放或下载选源排序 | [数据源优先级缓存](docs/architecture/source-priority-cache.md) |
 | 修改或构建 HarmonyOS | [HarmonyOS 开发指南](HarmonyOS/README.md) |
 
 

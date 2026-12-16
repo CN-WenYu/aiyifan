@@ -1,6 +1,7 @@
 package com.aiyifan.app.core.data
 
 import android.content.Context
+import androidx.core.content.edit
 import com.aiyifan.app.core.model.VideoSummary
 
 /** The short-drama channel shares playback types with films and series. Keep verified membership by media key. */
@@ -12,7 +13,7 @@ internal object ShortDramaDiscovery {
         val preferences = preferences(context)
         val missing = keys.filterNot(preferences::contains)
         if (missing.isEmpty()) return
-        preferences.edit().apply { missing.forEach { putBoolean(it, true) } }.apply()
+        preferences.edit { missing.forEach { putBoolean(it, true) } }
     }
 
     fun contains(context: Context, key: String) = preferences(context).contains(key)

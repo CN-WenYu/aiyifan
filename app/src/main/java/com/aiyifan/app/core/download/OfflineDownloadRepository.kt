@@ -5,11 +5,14 @@ package com.aiyifan.app.core.download
 import android.content.Context
 import android.net.Uri
 import android.os.Looper
+import androidx.core.content.edit
+import androidx.core.net.toUri
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.util.Util
 import androidx.media3.datasource.DataSource
+import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.cache.CacheDataSource
 import androidx.media3.datasource.cache.CacheKeyFactory
 import androidx.media3.exoplayer.DefaultRendererCapabilitiesList
@@ -83,9 +86,9 @@ class OfflineDownloadRepository(
 
     val parallelDownloads get() = manager.maxParallelDownloads
     fun setParallelDownloads(count: Int) {
-        require(count in 1..3)
+        require(count in 1..4)
         manager.maxParallelDownloads = count
-        preferences.edit().putInt("parallel_downloads", count).apply()
+        preferences.edit { putInt("parallel_downloads", count) }
     }
 
     suspend fun storageBytes() = withContext(Dispatchers.IO) {
@@ -112,14 +115,14 @@ class OfflineDownloadRepository(
             }
             override fun onDownloadChanged(downloadManager: DownloadManager, download: Download, finalException: Exception?) {
                 if (finalException != null) {
-                    failureNotes.edit().putString(download.request.id, DownloadFailure.from(finalException).name).apply()
+                    failureNotes.edit { putString(download.request.id, DownloadFailure.from(finalException).name) }
                 } else if (download.state != Download.STATE_FAILED) {
-                    failureNotes.edit().remove(download.request.id).apply()
+                    failureNotes.edit { remove(download.request.id) }
                 }
                 refresh()
             }
             override fun onDownloadRemoved(downloadManager: DownloadManager, download: Download) {
-                failureNotes.edit().remove(download.request.id).apply()
+                failureNotes.edit { remove(download.request.id) }
                 refresh()
             }
         })
@@ -137,7 +140,7 @@ class OfflineDownloadRepository(
 
     fun setMobileDataAllowed(allowed: Boolean) {
         checkMainThread()
-        preferences.edit().putBoolean("mobile_data_allowed", allowed).apply()
+        preferences.edit { putBoolean("mobile_data_allowed", allowed) }
         runtime.policy.reconcile(manager)
         refresh()
     }
@@ -272,12 +275,80 @@ class OfflineDownloadRepository(
             it.id !in pendingCompletedRemovals.value
     }.sortedBy { it.metadata?.episodeOrder }
 
+    private val cachedDurationsMs = java.util.concurrent.ConcurrentHashMap<String, Long>()
+
     /** No upstream and no writer: missing cache data fails locally without any network fallback. */
     fun offlineDataSourceFactory(downloadId: String): DataSource.Factory = CacheDataSource.Factory()
         .setCache(runtime.cache)
         .setCacheKeyFactory(taskCacheKeys(downloadId))
         .setUpstreamDataSourceFactory(null)
         .setCacheWriteDataSinkFactory(null)
+
+    /**
+     * 从本地离线缓存的 HLS 清单中读取视频总时长（毫秒），零网络请求、仅解析本地已缓存的文本清单。
+     */
+    internal suspend fun cachedDurationMs(downloadId: String): Long? {
+        cachedDurationsMs[downloadId]?.let { cached ->
+            return cached.takeIf { it > 0L }
+        }
+        val duration = withContext(Dispatchers.IO) {
+            val request = runCatching { offlineRequest(downloadId) }.getOrNull() ?: return@withContext null
+            val contentType = when (request.mimeType) {
+                MimeTypes.APPLICATION_M3U8 -> C.CONTENT_TYPE_HLS
+                else -> Util.inferContentTypeForUriAndMimeType(request.uri, request.mimeType)
+            }
+            if (contentType != C.CONTENT_TYPE_HLS) {
+                cachedDurationsMs[downloadId] = -1L
+                return@withContext null
+            }
+            val filterVersion = DownloadMetadata.decode(request.data)?.hlsAdFilterVersion
+            val variantIndex = request.streamKeys
+                .firstOrNull { it.groupIndex == HlsMultivariantPlaylist.GROUP_INDEX_VARIANT }
+                ?.streamIndex
+            runCatching {
+                val factory = offlineDataSourceFactory(downloadId)
+                OfflineHlsDurationReader.readDurationMsWithRedirect(
+                    rootUriString = request.uri.toString(),
+                    hlsAdFilterVersion = filterVersion,
+                    selectedVariantIndex = variantIndex,
+                    readCachedResource = { uriString -> readCachedResource(factory, uriString.toUri()) },
+                )
+            }.getOrNull()
+        }
+        if (duration != null && duration > 0L) {
+            cachedDurationsMs[downloadId] = duration
+            return duration
+        }
+        return null
+    }
+
+    private fun readCachedResource(
+        factory: DataSource.Factory,
+        uri: Uri,
+    ): OfflineHlsDurationReader.CachedPlaylist? {
+        val dataSource = factory.createDataSource()
+        return try {
+            dataSource.open(DataSpec(uri))
+            val effectiveUri = (dataSource.uri ?: uri).toString()
+            val out = java.io.ByteArrayOutputStream()
+            val buf = ByteArray(4096)
+            var total = 0
+            while (total < 2 * 1024 * 1024) {
+                val read = dataSource.read(buf, 0, buf.size)
+                if (read <= 0) break
+                out.write(buf, 0, read)
+                total += read
+            }
+            OfflineHlsDurationReader.CachedPlaylist(
+                effectiveUriString = effectiveUri,
+                content = out.toString(Charsets.UTF_8.name()),
+            )
+        } catch (_: Exception) {
+            null
+        } finally {
+            runCatching { dataSource.close() }
+        }
+    }
 
     fun refresh() {
         scope.launch { refreshCoalesced() }
@@ -375,6 +446,7 @@ class OfflineDownloadRepository(
         manager.removeDownload(id)
         awaitDownload(id) { it == null }
         // Remove orphan spans too if a damaged/missing manifest prevented Media3 from listing them.
+        cachedDurationsMs.remove(id)
         withContext(Dispatchers.IO) {
             runtime.cache.keys.filter { it.startsWith(taskCachePrefix(id)) }.forEach(runtime.cache::removeResource)
             runtime.snapshots.removeSource(id)
@@ -433,9 +505,25 @@ class OfflineDownloadRepository(
     }
 
     private suspend fun prepareRequest(id: String, resolved: DownloadMetadata): DownloadRequest {
-        val uri = Uri.parse(resolved.episode.mediaUrl)
-        requireDownload(uri.scheme == "https" || uri.scheme == "http", DownloadFailure.SOURCE)
-        val type = Util.inferContentType(uri)
+        val mediaUrl = resolved.episode.mediaUrl
+            ?: throw DownloadPreparationException(IllegalArgumentException("Missing download URL"))
+        val uri = mediaUrl.toUri()
+        val host = uri.host
+        val scheme = uri.scheme?.lowercase()
+        val schemeOk = scheme == "https" ||
+            (scheme == "http" && !host.isNullOrBlank() &&
+                android.security.NetworkSecurityPolicy.getInstance().isCleartextTrafficPermitted(host))
+        requireDownload(schemeOk, DownloadFailure.SOURCE)
+        val normalizedMimeType = resolved.episode.playbackMimeType?.trim()?.lowercase()?.let { mime ->
+            when (mime) {
+                "application/x-mpegurl", "application/vnd.apple.mpegurl" -> MimeTypes.APPLICATION_M3U8
+                else -> mime
+            }
+        }
+        val type = when {
+            normalizedMimeType == MimeTypes.APPLICATION_M3U8 -> C.CONTENT_TYPE_HLS
+            else -> Util.inferContentTypeForUriAndMimeType(uri, normalizedMimeType)
+        }
         requireDownload(type == C.CONTENT_TYPE_HLS || type == C.CONTENT_TYPE_OTHER, DownloadFailure.FORMAT)
         val filterVersion = HlsAdFilter.VERSION.takeIf {
             type == C.CONTENT_TYPE_HLS && resolved.detail.mediaKey.isAnimeKey()
@@ -447,10 +535,13 @@ class OfflineDownloadRepository(
         val parameters = DownloadHelper.getDefaultTrackSelectorParameters(context).buildUpon()
             .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
             .setForceHighestSupportedBitrate(true)
+            .setExceedRendererCapabilitiesIfNecessary(true)
+            .setExceedVideoConstraintsIfNecessary(true)
+            .setExceedAudioConstraintsIfNecessary(true)
             .build()
         // Also prepare progressive sources so encrypted MP4 tracks are rejected before enqueueing.
-        val upstream = runtime.policy.upstream(id, runtime.upstream)
-        val loadPolicy = DefaultLoadErrorHandlingPolicy(2)
+        val upstream = runtime.upstreamFor(id, resolved.episode.playbackHeaders, mediaUrl)
+        val loadPolicy = DefaultLoadErrorHandlingPolicy(3)
         val source = if (filterVersion != null) {
             HlsMediaSource.Factory(upstream)
                 .setPlaylistParserFactory(HlsAdPlaylistParserFactory(filterVersion))
@@ -493,8 +584,10 @@ class OfflineDownloadRepository(
                                 }
                                 requireDownload(hasSelectedAudioVideo, DownloadFailure.TRACKS)
                                 val request = helper.getDownloadRequest(id, metadata.encode())
-                                // Empty HLS stream keys mean "download all", so reject instead of silently downloading every variant.
-                                requireDownload(type != C.CONTENT_TYPE_HLS || request.streamKeys.isNotEmpty(), DownloadFailure.TRACKS)
+                                // Multi-variant HLS playlists must select a concrete variant so we don't download every bitrate;
+                                // single-variant / direct media playlists are safe even when streamKeys is empty.
+                                val isMultiVariantHls = manifest != null && manifest.multivariantPlaylist.variants.size > 1
+                                requireDownload(type != C.CONTENT_TYPE_HLS || !isMultiVariantHls || request.streamKeys.isNotEmpty(), DownloadFailure.TRACKS)
                                 val estimate = manifest?.estimatedBytes(request)
                                 continuation.resume(if (estimate == null) request else
                                     helper.getDownloadRequest(id, metadata.copy(estimatedTotalBytes = estimate).encode()))

@@ -3,6 +3,7 @@
     <string name="catalog_short_drama">短剧分类</string>
     <string name="catalog_anime">追番分类</string>
     <string name="catalog_history">观看历史</string>
+    <string name="catalog_history_short">历史</string>
     <string name="catalog_search">搜索</string>
     <string name="catalog_search_short">搜索短剧</string>
     <string name="catalog_all">全部</string>

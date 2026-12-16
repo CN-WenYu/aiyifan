@@ -3,9 +3,22 @@
 package com.aiyifan.app.feature.download
 
 import androidx.activity.OnBackPressedCallback
+import androidx.annotation.StringRes
+import com.aiyifan.app.core.model.WatchHistory
+import com.aiyifan.app.core.ui.AppBottomSheetDialog
+import com.aiyifan.app.core.ui.PeekMenuAction
+import com.aiyifan.app.core.ui.PressFeedbackTier
+import com.aiyifan.app.core.ui.RichOptionItem
+import com.aiyifan.app.core.ui.applySystemBarsPadding
+import com.aiyifan.app.core.ui.attachPressFeedback
+import com.aiyifan.app.core.ui.replayStaggeredEntrance
+import com.aiyifan.app.core.ui.setRichOptionsContent
 import com.aiyifan.app.core.ui.showDestructiveConfirmation
+import com.aiyifan.app.core.ui.showPeekContextMenu
+import com.aiyifan.app.feature.history.WatchProgressPresentation
 import android.content.Intent
 import android.os.Bundle
+import android.text.format.Formatter
 import android.view.View
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
@@ -29,8 +42,21 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 
 class DownloadLibraryFragment : Fragment(R.layout.fragment_download_library) {
+    private enum class LibrarySort(
+        @param:StringRes val labelRes: Int,
+        @param:StringRes val shortLabelRes: Int,
+        @param:StringRes val descRes: Int,
+    ) {
+        DOWNLOAD_TIME(R.string.download_sort_time, R.string.download_sort_time_short, R.string.download_sort_time_desc),
+        WATCH_TIME(R.string.download_sort_watch, R.string.download_sort_watch_short, R.string.download_sort_watch_desc),
+        SIZE_DESC(R.string.download_sort_size, R.string.download_sort_size_short, R.string.download_sort_size_desc),
+        TITLE(R.string.download_sort_title, R.string.download_sort_title_short, R.string.download_sort_title_desc),
+    }
+
     private val repository get() = AppGraph.downloadRepository
     private var films = emptyList<DownloadFilm>()
+    private var watchHistories = emptyList<WatchHistory>()
+    private var sortOrder = LibrarySort.DOWNLOAD_TIME
 
     private var views: FragmentDownloadLibraryBinding? = null
     private var editing = false
@@ -38,32 +64,59 @@ class DownloadLibraryFragment : Fragment(R.layout.fragment_download_library) {
     private val exitEdit = object : OnBackPressedCallback(false) {
         override fun handleOnBackPressed() = setEditing(false)
     }
-    private val adapter = DownloadFilmAdapter(::playFilm, ::clickFilm) { key ->
-        if (films.any { it.detail.mediaKey == key }) {
-            editing = true
-            selected.add(key)
-            render()
-        }
-    }
+    private val adapter = DownloadFilmAdapter(
+        play = ::playFilm,
+        click = ::clickFilm,
+        onSwipeRemove = { film ->
+            val ids = film.completed.map { it.id }
+            if (ids.isNotEmpty()) remove(ids)
+        },
+        longPress = { cardView, film ->
+            val key = film.detail.mediaKey
+            if (films.none { it.detail.mediaKey == key }) return@DownloadFilmAdapter
+            if (editing) {
+                if (!selected.add(key)) selected.remove(key)
+                render()
+            } else {
+                showFilmPeekMenu(cardView, film)
+            }
+        },
+    )
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         val binding = FragmentDownloadLibraryBinding.bind(view)
         views = binding
         editing = savedInstanceState?.getBoolean("editing") ?: editing
+        savedInstanceState?.getString("sortOrder")?.let { name ->
+            sortOrder = LibrarySort.entries.firstOrNull { it.name == name } ?: LibrarySort.DOWNLOAD_TIME
+        }
         savedInstanceState?.getStringArrayList("selectedFilms")?.let { selected.addAll(it) }
         requireActivity().onBackPressedDispatcher.addCallback(viewLifecycleOwner, exitEdit)
+        binding.sortLibrary.attachPressFeedback(PressFeedbackTier.BUTTON)
+        binding.sortLibrary.setOnClickListener { showSortSheet() }
+        binding.editLibrary.attachPressFeedback(PressFeedbackTier.BUTTON)
         binding.editLibrary.setOnClickListener { setEditing(!editing) }
+        binding.cleanWatchedBar.cleanWatchedButton.attachPressFeedback(PressFeedbackTier.BUTTON)
+        binding.cleanWatchedBar.cleanWatchedButton.setOnClickListener { cleanWatchedEpisodes() }
+        binding.editActions.root.applySystemBarsPadding(bottom = true)
+        binding.editActions.selectAll.attachPressFeedback(PressFeedbackTier.BUTTON)
+        binding.editActions.removeSelected.attachPressFeedback(PressFeedbackTier.BUTTON)
         binding.editActions.selectAll.setOnClickListener {
             if (selected.size == films.size) selected.clear() else selected.addAll(films.map { it.detail.mediaKey })
             render()
         }
         binding.editActions.removeSelected.setOnClickListener { confirmRemoveFilms() }
         val layoutManager = LinearLayoutManager(requireContext())
+        binding.films.applySystemBarsPadding(bottom = true)
+        binding.emptyState.applySystemBarsPadding(bottom = true)
+        binding.films.setRootDockBottomFade(true)
         binding.films.layoutManager = layoutManager
         binding.films.adapter = adapter
         binding.films.itemAnimator = null
         configureAppBar(binding, layoutManager)
+        binding.queueEntry.attachPressFeedback(PressFeedbackTier.CARD)
         binding.queueEntry.setOnClickListener { startActivity(Intent(requireContext(), DownloadsActivity::class.java)) }
+        binding.browseHome.attachPressFeedback(PressFeedbackTier.BUTTON)
         binding.browseHome.setOnClickListener { (requireActivity() as MainActivity).selectHome() }
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
@@ -75,7 +128,7 @@ class DownloadLibraryFragment : Fragment(R.layout.fragment_download_library) {
                     showFailure()
                 }
                 combine(repository.tasks, repository.pendingCompletedRemovals) { tasks, _ -> tasks }
-                    .collect(::renderDownloads)
+                    .collect { tasks -> renderDownloads(tasks) }
             }
         }
     }
@@ -109,35 +162,166 @@ class DownloadLibraryFragment : Fragment(R.layout.fragment_download_library) {
         }
     }
 
-    private fun renderDownloads(tasks: List<DownloadTask>) {
+    private suspend fun renderDownloads(tasks: List<DownloadTask>) {
         val pending = repository.pendingCompletedRemovals.value
         val entries = tasks.filterNot { it.id in pending }.mapNotNull(DownloadTask::completedLibraryDownload)
         films = downloadFilms(entries, repository::filmSnapshot)
-        selected.retainAll(films.map { it.detail.mediaKey }.toSet())
+        val mediaKeys = films.mapTo(linkedSetOf()) { it.detail.mediaKey }
+        try {
+            watchHistories = if (mediaKeys.isEmpty()) {
+                emptyList()
+            } else {
+                AppGraph.catalogRepository.episodeHistories(mediaKeys)
+            }
+        } catch (error: CancellationException) {
+            throw error
+        } catch (_: Exception) {
+            // 观看记录加载失败不影响离线列表展示
+        }
+        selected.retainAll(mediaKeys)
         if (films.isEmpty()) editing = false
         render()
     }
 
+    private fun sortedFilms(): List<DownloadFilm> = when (sortOrder) {
+        LibrarySort.DOWNLOAD_TIME -> films
+        LibrarySort.WATCH_TIME -> {
+            val latestByMedia = watchHistories.groupBy { it.mediaKey }
+                .mapValues { (_, list) -> list.maxOf { it.updatedAt } }
+            films.sortedByDescending { latestByMedia[it.detail.mediaKey] ?: 0L }
+        }
+        LibrarySort.SIZE_DESC -> films.sortedByDescending { it.totalBytes }
+        LibrarySort.TITLE -> films.sortedBy { it.detail.title }
+    }
+
+    private fun watchedCompletedEpisodes(): List<LibraryDownload> {
+        val historyByEpisode = watchHistories.associateBy { it.mediaKey to it.episodeKey }
+        return films.flatMap { film ->
+            film.completed.filter { ep ->
+                val history = historyByEpisode[film.detail.mediaKey to ep.episode.episodeKey]
+                history != null && WatchProgressPresentation.completed(history.progressMs, history.durationMs)
+            }
+        }
+    }
+
     private fun render() {
         val binding = views ?: return
+        val context = requireContext()
         val pending = repository.pendingCompletedRemovals.value
         val queue = repository.tasks.value.filter { it.inQueue && it.id !in pending }
-        adapter.submitList(films.map {
+        val ordered = sortedFilms()
+        adapter.submitList(ordered.map {
             val key = it.detail.mediaKey
             DownloadFilmRow(it, repository.posterFile(key), editing, key in selected)
         })
         exitEdit.isEnabled = editing && !isHidden
+        (activity as? MainActivity)?.setFloatingDockVisible(!(editing && !isHidden))
+        binding.films.setRootDockBottomFade(!editing)
+        binding.pageTitle.text = when {
+            !editing -> getString(R.string.download_action)
+            selected.isNotEmpty() -> getString(R.string.download_batch_selected_films, selected.size)
+            else -> getString(R.string.download_batch_manage_title)
+        }
+        binding.sortLibrary.isVisible = !editing && films.isNotEmpty()
+        binding.sortLibraryLabel.setText(sortOrder.shortLabelRes)
         binding.editLibrary.isVisible = films.isNotEmpty()
         binding.editLibrary.setText(if (editing) R.string.download_done else R.string.download_edit)
+        binding.editLibrary.setBackgroundResource(if (editing) R.drawable.bg_accent_pill else R.drawable.bg_chip)
+        binding.editLibrary.setTextColor(
+            context.getColor(if (editing) R.color.download_primary_label else R.color.text_primary),
+        )
         binding.editActions.renderSelection(editing, selected.size, films.size)
+        val showCleanWatched = editing && films.isNotEmpty()
+        val watched = if (showCleanWatched) watchedCompletedEpisodes() else emptyList()
+        binding.cleanWatchedBar.renderCleanWatched(
+            visible = showCleanWatched,
+            watchedCount = watched.size,
+            watchedBytes = watched.sumOf { it.bytes.coerceAtLeast(0L) },
+            activeDesc = getString(R.string.download_clean_watched_desc),
+        )
         binding.libraryHeader.isVisible = films.isNotEmpty()
-        binding.filmCount.text = getString(R.string.download_film_count, films.size)
+        val totalBytes = films.sumOf { it.totalBytes }
+        binding.filmCount.text = if (totalBytes > 0L) {
+            getString(R.string.download_film_count_with_size, films.size, Formatter.formatShortFileSize(context, totalBytes))
+        } else {
+            getString(R.string.download_film_count, films.size)
+        }
         binding.queueEntry.isVisible = !editing && queue.isNotEmpty()
-        binding.queueSummary.text = queueSummary(queue)
+        renderQueueEntry(binding, queue)
         binding.films.isVisible = films.isNotEmpty()
         binding.emptyScroll.isVisible = films.isEmpty()
         binding.browseHome.isVisible = queue.isEmpty()
         binding.emptyMessage.setText(if (queue.isEmpty()) R.string.download_library_empty else R.string.download_library_pending)
+    }
+
+    private fun showSortSheet() {
+        val options = LibrarySort.entries
+        AppBottomSheetDialog(requireContext()).apply {
+            setRichOptionsContent(
+                title = getString(R.string.download_sort_sheet_title),
+                subtitle = getString(R.string.download_sort_sheet_sub),
+                items = options.map { RichOptionItem(getString(it.labelRes), getString(it.descRes)) },
+                selectedIndex = options.indexOf(sortOrder),
+            ) { index ->
+                val chosen = options.getOrNull(index) ?: return@setRichOptionsContent
+                if (sortOrder != chosen) {
+                    sortOrder = chosen
+                    render()
+                }
+            }
+        }.show()
+    }
+
+    private fun cleanWatchedEpisodes() {
+        val watched = watchedCompletedEpisodes()
+        if (watched.isEmpty()) return
+        val bytes = watched.sumOf { it.bytes.coerceAtLeast(0L) }
+        val ids = watched.map { it.id }
+        val removal = repository.removeCompleted(ids)
+        viewLifecycleOwner.lifecycleScope.launch {
+            if (removal.await()) {
+                context?.let { ctx ->
+                    Toast.makeText(
+                        ctx,
+                        ctx.getString(R.string.download_clean_watched_toast, ids.size, Formatter.formatShortFileSize(ctx, bytes)),
+                        Toast.LENGTH_SHORT,
+                    ).show()
+                }
+            } else {
+                showFailure()
+            }
+        }
+    }
+
+    private fun showFilmPeekMenu(anchorCard: View, film: DownloadFilm) {
+        showPeekContextMenu(
+            anchorCard = anchorCard,
+            actions = listOf(
+                PeekMenuAction(
+                    label = getString(R.string.download_peek_enter_collection),
+                    iconRes = R.drawable.ic_play,
+                    onClick = { showEpisodes(film.detail.mediaKey) },
+                ),
+                PeekMenuAction(
+                    label = getString(R.string.download_peek_delete_film),
+                    iconRes = R.drawable.ic_trash,
+                    danger = true,
+                    onClick = { confirmRemoveSingleFilm(film) },
+                ),
+            ),
+        )
+    }
+
+    private fun confirmRemoveSingleFilm(film: DownloadFilm) {
+        val ids = film.completed.map { it.id }
+        if (ids.isEmpty()) return
+        (requireActivity() as AppCompatActivity).showDestructiveConfirmation(
+            R.string.download_library_delete_title,
+            getString(R.string.download_remove_films, 1, ids.size),
+            R.string.download_delete,
+        ) {
+            remove(ids)
+        }
     }
 
     private fun clickFilm(key: String) {
@@ -149,6 +333,7 @@ class DownloadLibraryFragment : Fragment(R.layout.fragment_download_library) {
     }
 
     private fun setEditing(enabled: Boolean) {
+        adapter.closeOpenSwipe()
         editing = enabled
         selected.clear()
         render()
@@ -170,21 +355,98 @@ class DownloadLibraryFragment : Fragment(R.layout.fragment_download_library) {
 
     override fun onHiddenChanged(hidden: Boolean) {
         super.onHiddenChanged(hidden)
-        if (hidden && editing) setEditing(false)
+        if (hidden) {
+            if (editing) setEditing(false)
+            (activity as? MainActivity)?.setFloatingDockVisible(true)
+        } else {
+            (activity as? MainActivity)?.setFloatingDockVisible(!editing)
+            view?.let { FragmentDownloadLibraryBinding.bind(it).films.replayStaggeredEntrance() }
+        }
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putBoolean("editing", editing)
+        outState.putString("sortOrder", sortOrder.name)
         outState.putStringArrayList("selectedFilms", ArrayList(selected))
+    }
+
+    private fun renderQueueEntry(binding: FragmentDownloadLibraryBinding, queue: List<DownloadTask>) {
+        if (queue.isEmpty()) {
+            binding.queueProgress.isVisible = false
+            return
+        }
+        val activeTasks = queue.filter { it.download.state == Download.STATE_DOWNLOADING }
+        val failedTasks = queue.filter { it.metadata == null || repository.episodeState(it) == LibraryEpisodeState.FAILED }
+        val pausedTasks = queue.filter { repository.episodeState(it) == LibraryEpisodeState.PAUSED }
+        val waitingTasks = queue.filter {
+            repository.episodeState(it) in setOf(
+                LibraryEpisodeState.WAITING_WIFI,
+                LibraryEpisodeState.WAITING_NETWORK,
+                LibraryEpisodeState.QUEUED,
+                LibraryEpisodeState.PREPARING,
+            )
+        }
+        val context = requireContext()
+
+        when {
+            activeTasks.isNotEmpty() -> {
+                val lead = activeTasks.first()
+                val percent = downloadPercent(lead.bytesDownloaded, lead.download.contentLength, lead.percentDownloaded)
+                binding.queueStatusBadge.text = getString(R.string.download_queue_active_badge, activeTasks.size)
+                binding.queueStatusBadge.setBackgroundResource(R.drawable.bg_mine_icon)
+                binding.queueStatusBadge.setTextColor(context.getColor(R.color.accent_text))
+                val label = listOfNotNull(lead.metadata?.detail?.title, lead.metadata?.episode?.episodeTitle)
+                    .joinToString(" · ")
+                    .ifBlank { getString(R.string.download_running) }
+                binding.queueSummary.text = if (percent != null) "$label ($percent%)" else label
+                binding.queueProgress.isVisible = percent != null
+                binding.queueProgress.alpha = 1f
+                percent?.let { binding.queueProgress.progress = it.coerceIn(0, 100) }
+            }
+            failedTasks.isNotEmpty() -> {
+                val lead = failedTasks.first()
+                binding.queueStatusBadge.text = getString(R.string.download_queue_failed_badge)
+                binding.queueStatusBadge.setBackgroundResource(R.drawable.bg_download_size_tag)
+                binding.queueStatusBadge.setTextColor(context.getColor(R.color.destructive_text))
+                val leadTitle = lead.metadata?.detail?.title
+                val summary = queueSummary(queue)
+                binding.queueSummary.text = if (!leadTitle.isNullOrBlank()) "$leadTitle · $summary" else summary
+                binding.queueProgress.isVisible = false
+            }
+            pausedTasks.isNotEmpty() -> {
+                val lead = pausedTasks.first()
+                val percent = downloadPercent(lead.bytesDownloaded, lead.download.contentLength, lead.percentDownloaded)
+                binding.queueStatusBadge.text = getString(R.string.download_queue_paused_badge)
+                binding.queueStatusBadge.setBackgroundResource(R.drawable.bg_download_size_tag)
+                binding.queueStatusBadge.setTextColor(context.getColor(R.color.text_secondary))
+                val label = listOfNotNull(lead.metadata?.detail?.title, lead.metadata?.episode?.episodeTitle)
+                    .joinToString(" · ")
+                binding.queueSummary.text = when {
+                    label.isNotBlank() && percent != null -> "$label · ${getString(R.string.download_paused)} ($percent%)"
+                    label.isNotBlank() -> "$label · ${getString(R.string.download_paused)}"
+                    else -> queueSummary(queue)
+                }
+                binding.queueProgress.isVisible = percent != null && percent > 0
+                binding.queueProgress.alpha = 0.5f
+                percent?.let { binding.queueProgress.progress = it.coerceIn(0, 100) }
+            }
+            else -> {
+                val lead = waitingTasks.firstOrNull() ?: queue.first()
+                val leadState = if (lead.metadata == null) R.string.download_unreadable else repository.episodeState(lead).label()
+                binding.queueStatusBadge.text = getString(leadState)
+                binding.queueStatusBadge.setBackgroundResource(R.drawable.bg_download_size_tag)
+                binding.queueStatusBadge.setTextColor(context.getColor(R.color.text_secondary))
+                val label = listOfNotNull(lead.metadata?.detail?.title, lead.metadata?.episode?.episodeTitle)
+                    .joinToString(" · ")
+                binding.queueSummary.text = if (label.isNotBlank()) "$label · ${queueSummary(queue)}" else queueSummary(queue)
+                binding.queueProgress.isVisible = false
+            }
+        }
     }
 
     private fun queueSummary(queue: List<DownloadTask>): String {
         fun status(task: DownloadTask) = if (task.metadata == null) R.string.download_unreadable else repository.episodeState(task).label()
-        if (films.isEmpty() && queue.isNotEmpty()) {
-            val first = queue.firstOrNull { it.download.state == Download.STATE_DOWNLOADING } ?: queue.first()
-            return listOfNotNull(first.metadata?.detail?.title, first.metadata?.episode?.episodeTitle, getString(status(first))).joinToString(" · ")
-        }
         return queue.groupingBy(::status).eachCount().entries.joinToString(" · ") { (label, count) ->
             getString(R.string.download_task_count, count, getString(label))
         }
@@ -222,6 +484,7 @@ class DownloadLibraryFragment : Fragment(R.layout.fragment_download_library) {
     }
 
     override fun onDestroyView() {
+        (activity as? MainActivity)?.setFloatingDockVisible(true)
         views?.films?.adapter = null
         views = null
         super.onDestroyView()

@@ -64,6 +64,15 @@ internal class AnimeCatalogRepository(
 
     override suspend fun getHistory() = remote.getHistory().filter { enabled || !it.mediaKey.isAnimeKey() }
 
+    override suspend fun episodeHistories(mediaKey: String) =
+        if (!enabled && mediaKey.isAnimeKey()) emptyList() else remote.episodeHistories(mediaKey)
+
+    override suspend fun episodeHistories(mediaKeys: Set<String>) =
+        remote.episodeHistories(mediaKeys.filterTo(mutableSetOf()) { enabled || !it.isAnimeKey() })
+
+    override suspend fun getEpisodeHistory(mediaKey: String, episodeKey: String) =
+        if (!enabled && mediaKey.isAnimeKey()) null else remote.getEpisodeHistory(mediaKey, episodeKey)
+
     override suspend fun latestHistory(mediaKeys: Set<String>) =
         remote.latestHistory(mediaKeys.filterTo(mutableSetOf()) { enabled || !it.isAnimeKey() })
 

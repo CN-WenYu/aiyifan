@@ -9,7 +9,11 @@ import com.aiyifan.app.core.data.withReleaseDate
 import com.aiyifan.app.core.model.VideoSummary
 import com.aiyifan.app.databinding.ItemHomeLoadingBinding
 import com.aiyifan.app.databinding.ItemHomeVideoBinding
+import com.aiyifan.app.core.ui.PressFeedbackTier
+import com.aiyifan.app.core.ui.StaggeredEntranceAnimator
+import com.aiyifan.app.core.ui.attachPressFeedback
 import com.aiyifan.app.core.ui.bindPosterCaption
+import com.aiyifan.app.core.ui.calculateListDiff
 import com.aiyifan.app.core.ui.clipToRoundedOutline
 import com.bumptech.glide.RequestManager
 import com.bumptech.glide.Priority
@@ -23,8 +27,18 @@ class HomeVideoAdapter(
     private val items = mutableListOf<HomeFeedItem>()
     private var videos = emptyList<VideoSummary>()
     private var isLoadingMore = false
+    private val entrance = StaggeredEntranceAnimator()
+
+    fun resetEntrance() {
+        entrance.reset()
+    }
+
+    fun isVideoCard(holder: RecyclerView.ViewHolder): Boolean = holder is CardViewHolder
 
     fun submitList(videos: List<VideoSummary>) {
+        val isNewFeed = this.videos.isEmpty() ||
+            (videos.isNotEmpty() && this.videos.firstOrNull()?.mediaKey != videos.firstOrNull()?.mediaKey)
+        if (isNewFeed && videos.isNotEmpty()) entrance.reset()
         this.videos = videos
         isLoadingMore = false
         rebuildItems()
@@ -48,10 +62,19 @@ class HomeVideoAdapter(
     }
 
     private fun rebuildItems() {
+        val updated = buildList {
+            addAll(videos.map(HomeFeedItem::Card))
+            if (videos.isNotEmpty() && isLoadingMore) add(HomeFeedItem.Loading)
+        }
+        val diff = calculateListDiff(items, updated, sameItem = { old, new ->
+            if (old is HomeFeedItem.Card && new is HomeFeedItem.Card) old.video.mediaKey == new.video.mediaKey
+            else old == new
+        }) { old, new ->
+            items[old] == updated[new] && (old < HIGH_PRIORITY_ITEM_COUNT) == (new < HIGH_PRIORITY_ITEM_COUNT)
+        }
         items.clear()
-        items.addAll(videos.map(HomeFeedItem::Card))
-        if (videos.isNotEmpty() && isLoadingMore) items.add(HomeFeedItem.Loading)
-        notifyDataSetChanged()
+        items.addAll(updated)
+        diff.dispatchUpdatesTo(this)
     }
 
     fun spanSizeAt(position: Int, spanCount: Int): Int = when (items.getOrNull(position)) {
@@ -70,6 +93,7 @@ class HomeVideoAdapter(
             val binding = ItemHomeVideoBinding.inflate(LayoutInflater.from(parent.context), parent, false)
             // 圆角海报靠代码裁剪：XML 的 android:clipToOutline 在 minSdk 24 上不生效
             binding.cardPoster.clipToRoundedOutline()
+            binding.root.attachPressFeedback(PressFeedbackTier.CARD)
             CardViewHolder(images, binding, onClick)
         }
         LOADING_VIEW_TYPE -> LoadingViewHolder(
@@ -80,10 +104,13 @@ class HomeVideoAdapter(
 
     override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
         when (holder) {
-            is CardViewHolder -> holder.bind(
-                (items[position] as HomeFeedItem.Card).video,
-                isHighPriority = position < HIGH_PRIORITY_ITEM_COUNT,
-            )
+            is CardViewHolder -> {
+                holder.bind(
+                    (items[position] as HomeFeedItem.Card).video,
+                    isHighPriority = position < HIGH_PRIORITY_ITEM_COUNT,
+                )
+                entrance.animateIfNeeded(holder.itemView, position)
+            }
             is LoadingViewHolder -> Unit
         }
     }
@@ -99,6 +126,7 @@ class HomeVideoAdapter(
     override fun getItemCount(): Int = items.size
 
     override fun onViewRecycled(holder: RecyclerView.ViewHolder) {
+        holder.itemView.animate().cancel()
         if (holder is CardViewHolder) holder.recycle()
         super.onViewRecycled(holder)
     }

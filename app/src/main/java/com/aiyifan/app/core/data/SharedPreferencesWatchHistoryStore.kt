@@ -1,6 +1,7 @@
 package com.aiyifan.app.core.data
 
 import android.content.SharedPreferences
+import androidx.core.content.edit
 import com.aiyifan.app.core.model.WatchHistory
 
 class SharedPreferencesWatchHistoryStore(
@@ -14,7 +15,7 @@ class SharedPreferencesWatchHistoryStore(
                 .groupBy { recordKey(it.mediaKey, it.episodeKey) }
                 .values
                 .map { values -> values.maxBy { it.updatedAt } }
-            preferences.edit().putString(HISTORY_KEY, WatchHistoryCodec.encode(records)).apply()
+            preferences.edit { putString(HISTORY_KEY, WatchHistoryCodec.encode(records)) }
         }
     }
 
@@ -26,6 +27,14 @@ class SharedPreferencesWatchHistoryStore(
         }
     }
 
+    override fun episodeHistories(mediaKey: String): List<WatchHistory> = synchronized(preferences) {
+        readAll().filter { it.mediaKey == mediaKey }
+    }
+
+    override fun episodeHistories(mediaKeys: Set<String>): List<WatchHistory> = synchronized(preferences) {
+        if (mediaKeys.isEmpty()) emptyList() else readAll().filter { it.mediaKey in mediaKeys }
+    }
+
     override fun getEpisodeHistory(mediaKey: String, episodeKey: String): WatchHistory? = synchronized(preferences) {
         readAll().firstOrNull { it.mediaKey == mediaKey && it.episodeKey == episodeKey }
     }
@@ -33,13 +42,13 @@ class SharedPreferencesWatchHistoryStore(
     override fun remove(mediaKeys: Set<String>) {
         synchronized(preferences) {
             val remaining = readAll().filterNot { it.mediaKey in mediaKeys }
-            preferences.edit().putString(HISTORY_KEY, WatchHistoryCodec.encode(remaining)).apply()
+            preferences.edit { putString(HISTORY_KEY, WatchHistoryCodec.encode(remaining)) }
         }
     }
 
     override fun clear() {
         synchronized(preferences) {
-            preferences.edit().remove(HISTORY_KEY).apply()
+            preferences.edit { remove(HISTORY_KEY) }
         }
     }
 

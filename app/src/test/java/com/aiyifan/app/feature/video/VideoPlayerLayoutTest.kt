@@ -64,13 +64,53 @@ class VideoPlayerLayoutTest {
     }
 
     @Test
+    fun `full screen top bar places floating window button between listen and menu`() {
+        val fullscreenBar = viewWithId(videoPlayerLayout(), "fullScreenTitleBar")!!
+        val childIds = (0 until fullscreenBar.childNodes.length)
+            .map(fullscreenBar.childNodes::item)
+            .filterIsInstance<Element>()
+            .mapNotNull { it.idName() }
+        val listenIndex = childIds.indexOf("fullScreenListenVideoButton")
+        val pipIndex = childIds.indexOf("fullScreenFloatingWindowButton")
+        val menuIndex = childIds.indexOf("fullScreenMenuButton")
+        assertTrue(listenIndex >= 0)
+        assertEquals(listenIndex + 1, pipIndex)
+        assertEquals(pipIndex + 1, menuIndex)
+        val pipButton = viewWithId(fullscreenBar, "fullScreenFloatingWindowButton")!!
+        assertEquals("@drawable/ic_picture_in_picture", pipButton.getAttribute("android:src"))
+    }
+
+    @Test
+    fun `portrait controls keep play pause time progress and fullscreen centered in one row`() {
+        val controls = parseLayout("view_video_controls.xml")
+        val timeRow = viewWithId(controls, "exo_time")!!
+        assertEquals("horizontal", timeRow.getAttribute("android:orientation"))
+        assertEquals("center_vertical", timeRow.getAttribute("android:gravity"))
+
+        val rowChildIds = (0 until timeRow.childNodes.length)
+            .map(timeRow.childNodes::item)
+            .filterIsInstance<Element>()
+            .mapNotNull { it.idName() }
+        assertEquals(
+            listOf("portraitPlayPauseButton", "exo_position", "exo_progress", "exo_duration", "portraitFullScreenButton"),
+            rowChildIds,
+        )
+
+        val progress = viewWithId(timeRow, "exo_progress")!!
+        assertEquals("androidx.media3.ui.DefaultTimeBar", progress.tagName)
+        assertEquals("center", progress.getAttribute("app:bar_gravity"))
+        assertEquals("center_vertical", viewWithId(timeRow, "exo_position")!!.getAttribute("android:gravity"))
+        assertEquals("center_vertical", viewWithId(timeRow, "exo_duration")!!.getAttribute("android:gravity"))
+        assertEquals("gone", viewWithId(controls, "playerToolbarRow")!!.getAttribute("android:visibility"))
+    }
+
+    @Test
     fun `full screen player exposes lock controls and unlock overlay`() {
         val document = videoPlayerLayout()
         val playerContainer = viewWithId(document, "playerContainer")!!
-        val titleBar = viewWithId(playerContainer, "fullScreenTitleBar")!!
         val lockOverlay = viewWithId(playerContainer, "fullScreenLockOverlay")!!
 
-        assertNotNull(viewWithId(titleBar, "fullScreenLockButton"))
+        assertNotNull(viewWithId(playerContainer, "fullScreenLockButton"))
         assertEquals("fullScreenUnlockButton", viewWithId(lockOverlay, "fullScreenUnlockButton")!!.idName())
     }
 
@@ -101,8 +141,56 @@ class VideoPlayerLayoutTest {
         assertEquals("wrap_content", title.getAttribute("android:layout_height"))
         assertEquals("2", title.getAttribute("android:maxLines"))
         assertEquals("end", title.getAttribute("android:ellipsize"))
-        // 状态图标单独一个节点：当前集播放三角、已下载对勾，都靠它表达而不是只靠背景色。
-        assertNotNull(viewWithId(document, "pickGlyph"))
+        assertEquals("@dimen/dp_5", viewWithId(document, "pickNumber")!!.getAttribute("android:drawablePadding"))
+    }
+
+    @Test
+    fun `detail header uses single summary row with intro sheet trigger and differentiated sections`() {
+        val document = videoPlayerLayout()
+        val summaryRow = viewWithId(document, "detailSummaryRow")!!
+        assertNotNull(viewWithId(summaryRow, "detailScore"))
+        assertEquals("@color/accent_text", viewWithId(summaryRow, "detailScore")!!.getAttribute("android:textColor"))
+        assertNotNull(viewWithId(summaryRow, "meta"))
+        assertNotNull(viewWithId(summaryRow, "detailIntroButton"))
+        assertEquals(null, viewWithId(document, "detailFacts"))
+        assertEquals(null, viewWithId(document, "detailTags"))
+        assertNotNull(viewWithId(document, "movieLanguageSection"))
+        assertNotNull(viewWithId(document, "episodeSection"))
+
+        val introSheet = parseLayout("sheet_video_intro.xml")
+        assertNotNull(viewWithId(introSheet, "introTagsGroup"))
+        assertNotNull(viewWithId(introSheet, "introFactsCard"))
+        assertNotNull(viewWithId(introSheet, "introSynopsisText"))
+
+        val numberChip = parseLayout("item_episode_number_chip.xml").documentElement
+        assertEquals("episodeChipRoot", numberChip.idName())
+        assertEquals("@drawable/bg_episode_card", numberChip.getAttribute("android:background"))
+        assertNotNull(viewWithId(numberChip, "episodeChipNumber"))
+        assertNotNull(viewWithId(numberChip, "episodeChipStatus"))
+    }
+
+    @Test
+    fun `detail layout includes offline mode, network-lost banner, other downloads, and related sections`() {
+        val document = videoPlayerLayout()
+        assertNotNull(viewWithId(document, "detailOfflineBadge"))
+        assertNotNull(viewWithId(document, "onlineActionRow"))
+        assertNotNull(viewWithId(document, "offlineActionRow"))
+        assertNotNull(viewWithId(document, "offlineListenButton"))
+        assertEquals(null, viewWithId(document, "offlineSettingsButton"))
+        assertNotNull(viewWithId(document, "offlineCollectionButton"))
+        assertNotNull(viewWithId(document, "networkLostBanner"))
+        assertNotNull(viewWithId(document, "networkRetryButton"))
+        assertNotNull(viewWithId(document, "episodeSectionTitle"))
+        assertNotNull(viewWithId(document, "offlineOtherVideosSection"))
+        assertNotNull(viewWithId(document, "offlineOtherVideosList"))
+        assertNotNull(viewWithId(document, "relatedOfflineEmptySection"))
+        assertNotNull(viewWithId(document, "relatedVideosSection"))
+        assertNotNull(viewWithId(document, "relatedVideosRecycler"))
+
+        val offlineRow = parseLayout("item_offline_library_row.xml")
+        assertNotNull(viewWithId(offlineRow, "offlineLibCover"))
+        assertNotNull(viewWithId(offlineRow, "offlineLibTitle"))
+        assertNotNull(viewWithId(offlineRow, "offlineLibMeta"))
     }
 
     @Test

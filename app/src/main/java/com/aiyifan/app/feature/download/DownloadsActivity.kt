@@ -23,10 +23,21 @@ import androidx.activity.OnBackPressedCallback
 import com.aiyifan.app.core.download.DownloadQueueAction
 import com.aiyifan.app.core.download.DownloadTask
 import com.aiyifan.app.core.download.OfflineDownloadRepository
-import com.aiyifan.app.core.ui.showDestructiveConfirmation
+import com.aiyifan.app.core.ui.PeekMenuAction
+import com.aiyifan.app.core.ui.SwipeRevealLayout
+import com.aiyifan.app.core.ui.PressFeedbackTier
 import com.aiyifan.app.core.ui.applySystemBarsPadding
+import com.aiyifan.app.core.ui.attachPressFeedback
+import com.aiyifan.app.core.ui.clipToRoundedOutline
 import com.aiyifan.app.core.ui.setupEdgeToEdge
+import com.aiyifan.app.core.ui.showDestructiveConfirmation
+import com.aiyifan.app.core.ui.showPeekContextMenu
 import com.aiyifan.app.databinding.ActivityDownloadsBinding
+import com.bumptech.glide.Glide
+import android.view.Gravity
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.TextView
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.conflate
@@ -47,11 +58,62 @@ class DownloadsActivity : AppCompatActivity() {
     private val exitEdit = object : OnBackPressedCallback(false) {
         override fun handleOnBackPressed() = setEditing(false)
     }
-    private val activeAdapter = DownloadAdapter(::clickTask) { id ->
-        if (id in selectableIds()) {
-            editing = true
-            selected.add(id)
+    private val activeAdapter = DownloadAdapter(
+        click = ::clickTask,
+        onSwipeRemove = { id ->
+            if (repository.get(id)?.inQueue == true) {
+                operation(id) { repository.remove(id) }
+            }
+        },
+        longPress = ::onLongPressTask,
+    )
+
+    private fun onLongPressTask(anchorCard: View, row: DownloadRow, swipeLayout: SwipeRevealLayout) {
+        if (row.id !in selectableIds()) return
+        if (editing) {
+            if (!selected.add(row.id)) selected.remove(row.id)
             render()
+            return
+        }
+        val primaryLabel = when {
+            row.isFailed -> getString(R.string.download_peek_retry)
+            row.showPauseIcon -> getString(R.string.download_peek_pause)
+            else -> getString(R.string.download_peek_start)
+        }
+        val primaryIcon = when {
+            row.isFailed -> R.drawable.ic_retry
+            row.showPauseIcon -> R.drawable.ic_pause
+            else -> R.drawable.ic_play
+        }
+        val actions = buildList {
+            if (row.enabled) {
+                add(
+                    PeekMenuAction(
+                        label = primaryLabel,
+                        iconRes = primaryIcon,
+                        onClick = { performAction(row.id) },
+                    ),
+                )
+            }
+            if (row.canDelete) {
+                add(
+                    PeekMenuAction(
+                        label = getString(R.string.download_peek_delete_task),
+                        iconRes = R.drawable.ic_trash,
+                        danger = true,
+                        onClick = {
+                            swipeLayout.animateRemoveAndCollapse {
+                                if (repository.get(row.id)?.inQueue == true) {
+                                    operation(row.id) { repository.remove(row.id) }
+                                }
+                            }
+                        },
+                    ),
+                )
+            }
+        }
+        if (actions.isNotEmpty()) {
+            showPeekContextMenu(anchorCard, actions)
         }
     }
 
@@ -75,13 +137,24 @@ class DownloadsActivity : AppCompatActivity() {
         setupEdgeToEdge()
         binding = ActivityDownloadsBinding.inflate(layoutInflater)
         setContentView(binding.root)
-        binding.root.applySystemBarsPadding(left = true, right = true, bottom = true)
+        binding.root.applySystemBarsPadding(left = true, right = true, bottom = false)
         binding.topBar.applySystemBarsPadding(top = true, growHeight = true)
+        binding.editActions.root.applySystemBarsPadding(bottom = true)
+        binding.storage.applySystemBarsPadding(bottom = true)
+        binding.backButton.attachPressFeedback(PressFeedbackTier.ICON)
         binding.backButton.setOnClickListener { finish() }
         editing = savedInstanceState?.getBoolean("editing") == true
         savedInstanceState?.getStringArrayList("selected")?.let(selected::addAll)
         onBackPressedDispatcher.addCallback(this, exitEdit)
+        binding.editButton.attachPressFeedback(PressFeedbackTier.BUTTON)
         binding.editButton.setOnClickListener { setEditing(!editing) }
+        binding.queueBannerMeta.setOnClickListener { showDownloadCountDialog(::render) }
+        binding.viewLibraryButton.attachPressFeedback(PressFeedbackTier.LINK)
+        binding.viewLibraryButton.setOnClickListener { finish() }
+        binding.editActions.selectAll.attachPressFeedback(PressFeedbackTier.BUTTON)
+        binding.editActions.removeSelected.attachPressFeedback(PressFeedbackTier.BUTTON)
+        binding.startAllButton.attachPressFeedback(PressFeedbackTier.BUTTON)
+        binding.parallelButton.attachPressFeedback(PressFeedbackTier.BUTTON)
         binding.editActions.selectAll.setOnClickListener {
             val ids = selectableIds()
             if (selected.containsAll(ids)) selected.clear() else selected.addAll(ids)
@@ -143,9 +216,19 @@ class DownloadsActivity : AppCompatActivity() {
         if (loaded) selected.retainAll(ids)
         exitEdit.isEnabled = editing
         binding.backButton.isVisible = !editing
+        binding.queueTitle.text = when {
+            !editing -> getString(R.string.download_queue_title)
+            selected.isNotEmpty() -> getString(R.string.download_queue_selected_count, selected.size)
+            else -> getString(R.string.download_queue_edit_title)
+        }
         binding.editButton.setText(if (editing) R.string.download_done else R.string.download_edit)
+        binding.editButton.setBackgroundResource(if (editing) R.drawable.bg_accent_pill else R.drawable.bg_chip)
+        binding.editButton.setTextColor(
+            getColor(if (editing) R.color.download_primary_label else R.color.text_primary),
+        )
         binding.editButton.isEnabled = editing || ids.isNotEmpty()
         binding.batchActions.isVisible = !editing
+        binding.storage.isVisible = !editing
         binding.editActions.renderSelection(editing, selected.size, ids.size)
         val batch = active.filter { it.canBatchControl }
         val pauseAll = batch.isNotEmpty() && batch.none { it.canStart }
@@ -159,8 +242,157 @@ class DownloadsActivity : AppCompatActivity() {
             }
         }
         binding.parallelButton.text = getString(R.string.download_parallel, repository.parallelDownloads)
+        val runningCount = active.count { repository.episodeState(it) == LibraryEpisodeState.DOWNLOADING }
+        binding.queueBannerStatus.text = when {
+            active.isEmpty() -> getString(R.string.download_queue_banner_idle)
+            runningCount > 0 -> getString(R.string.download_queue_banner_running, runningCount)
+            else -> getString(R.string.download_queue_banner_paused)
+        }
+        val netLabel = getString(
+            if (repository.mobileDataAllowed) R.string.download_queue_net_mobile else R.string.download_queue_net_wifi,
+        )
+        binding.queueBannerMeta.text = getString(R.string.download_queue_banner_meta, active.size, netLabel)
+        val queueBytes = active.sumOf { task ->
+            task.download.contentLength.takeIf { it > 0L }
+                ?: task.usableEstimatedTotalBytes
+                ?: task.bytesDownloaded.coerceAtLeast(0L)
+        }
+        binding.activeHint.text = if (queueBytes > 0L) {
+            getString(
+                R.string.download_queue_count_with_size,
+                active.size,
+                Formatter.formatShortFileSize(this, queueBytes),
+            )
+        } else {
+            getString(R.string.download_queue_count, active.size)
+        }
+        binding.activeSectionHeader.isVisible = active.isNotEmpty()
         activeAdapter.submitList(active.map(::row))
         binding.emptyView.isVisible = active.isEmpty()
+        renderRecentCompleted()
+    }
+
+    private fun renderRecentCompleted() {
+        val pending = repository.pendingCompletedRemovals.value
+        val entries = repository.tasks.value
+            .filterNot { it.id in pending }
+            .mapNotNull(DownloadTask::completedLibraryDownload)
+        val films = downloadFilms(entries, repository::filmSnapshot).take(2)
+        binding.recentCompletedSection.isVisible = !editing && films.isNotEmpty()
+        binding.recentCompletedContainer.removeAllViews()
+        if (editing || films.isEmpty()) return
+        val density = resources.displayMetrics.density
+        val pad = (10 * density).toInt()
+        val gap = (10 * density).toInt()
+        val coverW = (50 * density).toInt()
+        val coverH = (64 * density).toInt()
+        films.forEach { film ->
+            val card = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(pad, pad, pad, pad)
+                setBackgroundResource(R.drawable.bg_surface)
+                isClickable = true
+                isFocusable = true
+                attachPressFeedback(PressFeedbackTier.CARD)
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                ).apply { bottomMargin = gap }
+                setOnClickListener {
+                    startActivity(DownloadCollectionActivity.intent(this@DownloadsActivity, film.detail))
+                }
+                setOnLongClickListener {
+                    showPeekContextMenu(
+                        anchorCard = this,
+                        actions = listOf(
+                            PeekMenuAction(
+                                label = getString(R.string.download_peek_enter_collection),
+                                iconRes = R.drawable.ic_play,
+                                onClick = {
+                                    startActivity(DownloadCollectionActivity.intent(this@DownloadsActivity, film.detail))
+                                },
+                            ),
+                            PeekMenuAction(
+                                label = getString(R.string.download_peek_delete_film),
+                                iconRes = R.drawable.ic_trash,
+                                danger = true,
+                                onClick = {
+                                    val removeIds = film.completed.map { it.id }
+                                    if (removeIds.isNotEmpty()) {
+                                        showDestructiveConfirmation(
+                                            R.string.download_library_delete_title,
+                                            getString(R.string.download_remove_films, 1, removeIds.size),
+                                            R.string.download_delete,
+                                        ) {
+                                            val removal = repository.removeCompleted(removeIds)
+                                            lifecycleScope.launch {
+                                                if (!removal.await()) showOperationFailure()
+                                            }
+                                        }
+                                    }
+                                },
+                            ),
+                        ),
+                    )
+                    true
+                }
+            }
+            val poster = ImageView(this).apply {
+                scaleType = ImageView.ScaleType.CENTER_CROP
+                setBackgroundResource(R.drawable.bg_poster)
+                layoutParams = LinearLayout.LayoutParams(coverW, coverH)
+                clipToRoundedOutline(resources.getDimension(R.dimen.radius_sm))
+            }
+            Glide.with(poster)
+                .load(repository.posterFile(film.detail.mediaKey))
+                .placeholder(R.drawable.bg_poster)
+                .error(R.drawable.bg_poster)
+                .centerCrop()
+                .into(poster)
+            val info = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    marginStart = (11 * density).toInt()
+                    marginEnd = (8 * density).toInt()
+                }
+            }
+            info.addView(TextView(this).apply {
+                text = film.detail.title
+                textSize = 13.5f
+                setTextColor(getColor(R.color.text_primary))
+                setTypeface(typeface, android.graphics.Typeface.BOLD)
+                maxLines = 1
+                ellipsize = android.text.TextUtils.TruncateAt.END
+            })
+            info.addView(TextView(this).apply {
+                text = getString(
+                    R.string.download_library_summary,
+                    film.completed.size,
+                    Formatter.formatShortFileSize(this@DownloadsActivity, film.totalBytes),
+                )
+                textSize = 11.5f
+                setTextColor(getColor(R.color.text_secondary))
+                maxLines = 1
+                ellipsize = android.text.TextUtils.TruncateAt.END
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                ).apply { topMargin = (3 * density).toInt() }
+            })
+            val badge = TextView(this).apply {
+                text = getString(R.string.download_queue_completed_badge)
+                textSize = 10.5f
+                setTextColor(getColor(R.color.accent_text))
+                setTypeface(typeface, android.graphics.Typeface.BOLD)
+                setBackgroundResource(R.drawable.bg_mine_icon)
+                setPadding((8 * density).toInt(), (3 * density).toInt(), (8 * density).toInt(), (3 * density).toInt())
+            }
+            card.addView(poster)
+            card.addView(info)
+            card.addView(badge)
+            binding.recentCompletedContainer.addView(card)
+        }
     }
 
     private fun row(task: DownloadTask): DownloadRow {
@@ -187,20 +419,52 @@ class DownloadsActivity : AppCompatActivity() {
             state == LibraryEpisodeState.DOWNLOADING -> R.color.accent
             else -> R.color.text_secondary
         }
-        val percent = downloadPercent(task.bytesDownloaded, download.contentLength, task.percentDownloaded)
+        val percent = downloadPercent(task.bytesDownloaded, download.contentLength, task.percentDownloaded) ?: 0
         val running = state == LibraryEpisodeState.DOWNLOADING
-        val detail = when {
-            running && percent != null -> getString(R.string.download_row_percent, percent)
-            task.bytesDownloaded > 0 && state in listOf(LibraryEpisodeState.PAUSED, LibraryEpisodeState.DOWNLOADING) ->
-                getString(R.string.download_size_unknown, Formatter.formatShortFileSize(this, task.bytesDownloaded))
-            else -> ""
+        val failed = metadata == null || download.state == Download.STATE_FAILED
+        val queued = !running && !failed && state != LibraryEpisodeState.PAUSED
+        val badgeText = when {
+            failed -> getString(R.string.download_queue_badge_failed_full)
+            running -> getString(R.string.download_queue_badge_active)
+            state == LibraryEpisodeState.PAUSED -> getString(R.string.download_queue_badge_paused)
+            else -> getString(R.string.download_queue_badge_unstarted)
         }
-        return DownloadRow(task.id, metadata?.detail?.title ?: getString(R.string.download_unknown_title),
-            metadata?.episode?.episodeTitle.orEmpty(), getString(status), statusColor, detail,
-            percent.takeIf { running }, action,
-            metadata != null && task.id !in busy && download.state !in listOf(Download.STATE_REMOVING, Download.STATE_RESTARTING, Download.STATE_COMPLETED),
-            task.id !in busy && download.state != Download.STATE_REMOVING,
-            metadata?.detail?.mediaKey?.let(repository::posterFile), editing, task.id in selected)
+        val statusText = when {
+            failed -> "${getString(R.string.download_queue_badge_failed)} · ${getString(R.string.download_row_percent, percent)}"
+            running -> "${getString(status)} · ${getString(R.string.download_row_percent, percent)}"
+            state == LibraryEpisodeState.PAUSED -> "${getString(R.string.download_paused)} · ${getString(R.string.download_row_percent, percent)}"
+            else -> "${getString(status)} · ${getString(R.string.download_row_percent, percent)}"
+        }
+        val sizeText = when {
+            failed -> getString(status)
+            task.bytesDownloaded > 0 && download.contentLength > 0 ->
+                "${Formatter.formatShortFileSize(this, task.bytesDownloaded)} / ${Formatter.formatShortFileSize(this, download.contentLength)}"
+            task.bytesDownloaded > 0 -> Formatter.formatShortFileSize(this, task.bytesDownloaded)
+            else -> getString(R.string.download_queue_badge_unstarted)
+        }
+        val sizeColor = if (failed) R.color.destructive_text else R.color.text_secondary
+        val showPauseIcon = task.queueAction == DownloadQueueAction.PAUSE
+        return DownloadRow(
+            id = task.id,
+            title = metadata?.detail?.title ?: getString(R.string.download_unknown_title),
+            subtitle = metadata?.episode?.episodeTitle.orEmpty(),
+            status = statusText,
+            statusColor = statusColor,
+            size = sizeText,
+            sizeColor = sizeColor,
+            percent = percent,
+            action = action,
+            badgeText = badgeText,
+            isRunning = running,
+            isQueued = queued,
+            isFailed = failed,
+            showPauseIcon = showPauseIcon,
+            enabled = metadata != null && task.id !in busy && download.state !in listOf(Download.STATE_REMOVING, Download.STATE_RESTARTING, Download.STATE_COMPLETED),
+            canDelete = task.id !in busy && download.state != Download.STATE_REMOVING,
+            poster = metadata?.detail?.mediaKey?.let(repository::posterFile),
+            editing = editing,
+            selected = task.id in selected,
+        )
     }
 
     private fun performAction(id: String) {
@@ -210,6 +474,7 @@ class DownloadsActivity : AppCompatActivity() {
     }
 
     private fun setEditing(enabled: Boolean) {
+        activeAdapter.closeOpenSwipe()
         editing = enabled
         selected.clear()
         render()
@@ -241,6 +506,7 @@ class DownloadsActivity : AppCompatActivity() {
                 when (repository.get(id)?.download?.state) {
                     Download.STATE_FAILED -> operation(id) { repository.retry(id) }
                     Download.STATE_STOPPED -> operation(id) { repository.resume(id) }
+                    else -> Unit
                 }
             }
         }

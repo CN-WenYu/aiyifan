@@ -374,6 +374,9 @@ internal class RemoteCatalogRepository(
     override suspend fun episodeHistories(mediaKey: String): List<WatchHistory> =
         withContext(historyDispatcher) { historyStore.episodeHistories(mediaKey) }
 
+    override suspend fun episodeHistories(mediaKeys: Set<String>): List<WatchHistory> =
+        withContext(historyDispatcher) { historyStore.episodeHistories(mediaKeys) }
+
     override suspend fun getEpisodeHistory(mediaKey: String, episodeKey: String): WatchHistory? =
         withContext(historyDispatcher) { historyStore.getEpisodeHistory(mediaKey, episodeKey) }
 
@@ -603,14 +606,24 @@ internal class RemoteCatalogRepository(
                 val url = item.optionalRemoteText("mediaUrl")?.trim().orEmpty()
                 val resolution = item.optionalRemoteText("resolution")?.trim()
                 val uri = runCatching { java.net.URI(url) }.getOrNull()
-                if (resolution != null && url.isNotBlank() && uri?.scheme in setOf("http", "https") && !uri?.host.isNullOrBlank()) {
+                val scheme = uri?.scheme?.lowercase()
+                if (resolution != null && url.isNotBlank() && (scheme == "https" || scheme == "http") && !uri.host.isNullOrBlank()) {
                     add(item)
                 }
             }
         }
-        val chosen = playable.firstOrNull { it.optionalRemoteText("resolution") == requestedResolution }
-            ?: playable.firstOrNull { it.optBoolean("isDefault") }
-            ?: playable.firstOrNull()
+        val httpsPlayable = playable.filter {
+            runCatching { java.net.URI(it.getString("mediaUrl").trim()).scheme?.lowercase() == "https" }.getOrDefault(false)
+        }
+        val candidates = httpsPlayable.ifEmpty {
+            playable.filter { item ->
+                val host = runCatching { java.net.URI(item.getString("mediaUrl").trim()).host }.getOrNull()
+                !host.isNullOrBlank() && isCleartextPermitted(host)
+            }
+        }
+        val chosen = candidates.firstOrNull { it.optionalRemoteText("resolution") == requestedResolution }
+            ?: candidates.firstOrNull { it.optBoolean("isDefault") }
+            ?: candidates.firstOrNull()
             ?: throw IllegalStateException("No playable download source")
         return fallbackEpisode.copy(
             mediaUrl = chosen.getString("mediaUrl").trim(),
@@ -620,6 +633,10 @@ internal class RemoteCatalogRepository(
             epSecond = chosen.optionalRemoteSecond("epSecond") ?: fallbackEpisode.epSecond,
         )
     }
+
+    private fun isCleartextPermitted(host: String): Boolean = runCatching {
+        android.security.NetworkSecurityPolicy.getInstance().isCleartextTrafficPermitted(host)
+    }.getOrDefault(true)
 
     private suspend fun searchRemoteVideos(query: String): List<VideoSummary> {
         val baseUrl = configResolver.resolveBaseUrl()

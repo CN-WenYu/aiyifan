@@ -19,7 +19,7 @@ class HeaderPreviewOrderTest {
         assertEquals(before, state.snapshot())
     }
 
-    @Test fun `next round prefetch keeps the actual previous and next slides around the current page`() {
+    @Test fun `next round prefetch deduplicates slides already shown in history`() {
         val state = HeaderSlideshow(3, shuffle = { it })
         state.activate(0)
         state.loaded(0)
@@ -29,7 +29,7 @@ class HeaderPreviewOrderTest {
             state.completeTransition(450)
         }
         assertEquals(0, state.nextCandidate)
-        assertEquals(listOf(0, 1, 2, 0, 1), state.previewOrder())
+        assertEquals(listOf(0, 1, 2), state.previewOrder())
     }
 
     @Test fun `offline preview includes local choices and the cached current slide`() {

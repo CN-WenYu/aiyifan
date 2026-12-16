@@ -1,6 +1,7 @@
 package com.aiyifan.app.feature.search
 
 import android.content.Context
+import androidx.core.content.edit
 import org.json.JSONArray
 
 internal class SearchHistory(context: Context, anime: Boolean, shortDrama: Boolean = false) {
@@ -31,11 +32,11 @@ internal class SearchHistory(context: Context, anime: Boolean, shortDrama: Boole
     }
 
     fun clear() {
-        preferences.edit().remove(HISTORY_KEY).remove(LEGACY_HISTORY_KEY).apply()
+        preferences.edit { remove(HISTORY_KEY).remove(LEGACY_HISTORY_KEY) }
     }
 
     private fun write(keywords: List<String>) {
-        preferences.edit().putString(HISTORY_KEY, JSONArray(keywords).toString()).remove(LEGACY_HISTORY_KEY).apply()
+        preferences.edit { putString(HISTORY_KEY, JSONArray(keywords).toString()).remove(LEGACY_HISTORY_KEY) }
     }
 
     private companion object {

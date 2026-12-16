@@ -17,8 +17,13 @@ class HomeStatusAdapter(private val onRetry: () -> Unit) : RecyclerView.Adapter<
 
     fun submitStatus(status: HomeStatus) {
         if (this.status == status) return
+        val previous = this.status
         this.status = status
-        notifyDataSetChanged()
+        when {
+            previous == HomeStatus.CONTENT -> notifyItemInserted(0)
+            status == HomeStatus.CONTENT -> notifyItemRemoved(0)
+            else -> notifyItemChanged(0)
+        }
     }
 
     override fun getItemCount(): Int = if (status == HomeStatus.CONTENT) 0 else 1

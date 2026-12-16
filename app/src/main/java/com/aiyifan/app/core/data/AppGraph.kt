@@ -92,6 +92,12 @@ object AppGraph {
         AnimeCatalog(bangumiClient, xifanSource, online = animeSources)
     }
 
+    @androidx.annotation.VisibleForTesting
+    internal var animePlaybackSourcesOverride: com.aiyifan.app.core.data.anime.AnimePlaybackSources? = null
+
+    internal val animePlaybackSources: com.aiyifan.app.core.data.anime.AnimePlaybackSources
+        get() = animePlaybackSourcesOverride ?: animeCatalog
+
     internal val animeExplore by lazy { AnimeExploreRepository(HttpsAnimeTransport()) }
 
     val catalogRepository: CatalogRepository by lazy {
@@ -132,7 +138,7 @@ object AppGraph {
                 applicationContext = applicationContext,
                 repository = catalogRepository,
                 downloads = downloadRepository,
-                animeSources = animeCatalog,
+                animeSources = animePlaybackSources,
             )
         }
     }

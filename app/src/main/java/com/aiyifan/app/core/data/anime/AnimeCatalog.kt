@@ -108,7 +108,7 @@ internal class AnimeCatalog(
     /** Download has no retry UI of its own, so the URL must be a direct file before enqueueing. */
     suspend fun resolveDownload(detail: VideoDetail, episode: Episode): Episode {
         val resolved = resolvePlayback(detail, episode)
-        return resolved.copy(mediaUrl = requireDownloadableStream(resolved.mediaUrl))
+        return resolved.copy(mediaUrl = requireDownloadableStream(resolved.mediaUrl, resolved.playbackMimeType))
     }
 
     override suspend fun sites(): List<AnimePlaybackSite> =
@@ -133,12 +133,67 @@ internal class AnimeCatalog(
     override fun playedLine(mediaKey: String, episodeKey: String) = online?.playedLine(mediaKey, episodeKey)
 
     override fun savePlayedLine(mediaKey: String, episodeKey: String, line: AnimePlaybackLine) {
-        online?.savePlayedLine(mediaKey, episodeKey, line)
+        online?.savePlayedLine(mediaKey, episodeKey, line, explicit = false)
+    }
+
+    override fun savePlayedLine(
+        mediaKey: String,
+        episodeKey: String,
+        line: AnimePlaybackLine,
+        explicit: Boolean,
+    ) {
+        online?.savePlayedLine(mediaKey, episodeKey, line, explicit = explicit)
     }
 
     override fun forgetPlayedLine(mediaKey: String, episodeKey: String, line: AnimePlaybackLine) {
         online?.forgetPlayedLine(mediaKey, episodeKey, line)
     }
+
+    override fun clearPlayedLine(mediaKey: String, episodeKey: String, line: AnimePlaybackLine) {
+        online?.clearPlayedLine(mediaKey, episodeKey, line)
+    }
+
+    override fun recordPlaybackResult(siteId: String, succeeded: Boolean, explicit: Boolean) {
+        online?.recordPlaybackResult(siteId, succeeded, explicit)
+    }
+
+    override fun invalidateSiteCache(mediaKey: String, siteId: String?) {
+        online?.invalidateSiteCache(mediaKey, siteId)
+    }
+
+    override suspend fun episodeLines(
+        detail: VideoDetail,
+        siteId: String,
+        channel: String?,
+    ): Map<String, AnimePlaybackLine> {
+        val metadata = if (detail.mediaKey.startsWith(ANIME_KEY_PREFIX)) title(detail.mediaKey, requireFresh = false) else null
+        return (online ?: throw AnimeConfigMissing()).episodeLines(detail, metadata, siteId, channel)
+    }
+
+    override suspend fun searchSite(siteId: String, keyword: String, forceRefresh: Boolean): List<AnimeBrowseHit> =
+        (online ?: throw AnimeConfigMissing()).searchSite(siteId, keyword, forceRefresh)
+
+    override suspend fun browseSiteTitle(siteId: String, entryId: String, hint: AnimeBrowseHit?): AnimeBrowseDetail? =
+        (online ?: throw AnimeConfigMissing()).browseSiteTitle(siteId, entryId, hint)
+
+    override fun browseMemory(mediaKey: String): AnimeBrowseMemory? = online?.browseMemory(mediaKey)
+
+    override fun saveBrowseMemory(mediaKey: String, memory: AnimeBrowseMemory) {
+        online?.saveBrowseMemory(mediaKey, memory)
+    }
+
+    override fun clearBrowseMemory(mediaKey: String) {
+        online?.clearBrowseMemory(mediaKey)
+    }
+
+    override fun rememberBrowseSelectionEnabled(): Boolean = online?.rememberBrowseSelectionEnabled() ?: true
+
+    override fun setRememberBrowseSelectionEnabled(enabled: Boolean) {
+        online?.setRememberBrowseSelectionEnabled(enabled)
+    }
+
+    override suspend fun replayBrowseMemory(detail: VideoDetail, episode: Episode): AnimePlaybackLine? =
+        online?.replayBrowseMemory(detail, episode)
 
     private suspend fun title(key: String, refresh: Boolean = false, requireFresh: Boolean = true): BangumiTitle {
         val id = key.takeIf { it.startsWith(ANIME_KEY_PREFIX) }?.removePrefix(ANIME_KEY_PREFIX)
@@ -224,7 +279,15 @@ internal fun matchSourceEpisode(number: String, candidates: List<SourceEpisode>)
 internal class BangumiClient(private val transport: AnimeTransport) {
     private val headers = mapOf("User-Agent" to "Aiyifan/1.0 (Android; Bangumi catalog)")
 
-    suspend fun browse(query: AnimeBrowseQuery, page: Int) = browseBangumi(query, page, ::request)
+    suspend fun browse(query: AnimeBrowseQuery, page: Int) = try {
+        browseAnimeko(query, page) { path ->
+            JSONObject(transport.request("https://api.animeko.org$path", null, headers))
+        }
+    } catch (error: Exception) {
+        if (error !is IOException && error !is JSONException) throw error
+        currentCoroutineContext().ensureActive()
+        browseBangumi(query, page, ::request)
+    }
 
     suspend fun search(keyword: String): List<VideoSummary> {
         if (keyword.isBlank()) return emptyList()
@@ -282,7 +345,22 @@ internal class BangumiClient(private val transport: AnimeTransport) {
             val number = (row.text("ep") ?: row.text("sort")).episodeNumber() ?: return@mapNotNull null
             episode(episodeId, number, row.text("nameCn") ?: row.text("name"))
         }
-        return buildTitle(id, names, subject.text("imageLarge").orEmpty(), subject.text("summary"), date, episodes)
+        val score = subject.text("score")
+        val genres = extractAnimeGenres(subject.optJSONArray("metaTags"), subject.optJSONArray("tags"))
+        val director = subject.optJSONObject("infobox")?.optJSONArray("fields")?.objects()?.let { fields ->
+            fields.animekoCredit("导演") ?: fields.animekoCredit("总导演") ?: fields.animekoCredit("监督")
+        }
+        return buildTitle(
+            id = id,
+            names = names,
+            coverUrl = subject.text("imageLarge").orEmpty(),
+            summary = subject.text("summary"),
+            date = date,
+            rows = episodes,
+            score = score,
+            genres = genres,
+            director = director,
+        )
     }
 
     private suspend fun bangumiTitle(id: Int): BangumiTitle {
@@ -295,7 +373,21 @@ internal class BangumiClient(private val transport: AnimeTransport) {
             val number = row.text("ep").episodeNumber() ?: return@mapNotNull null
             episode(episodeId, number, row.text("name_cn") ?: row.text("name"))
         }
-        return buildTitle(id, names, cover(subject), subject.text("summary"), date, episodes)
+        val score = subject.optJSONObject("rating")?.text("score")
+        val genres = extractAnimeGenres(subject.optJSONArray("meta_tags"), subject.optJSONArray("tags"))
+        val infobox = subject.optJSONArray("infobox")?.objects().orEmpty()
+        val director = infobox.credit("导演") ?: infobox.credit("总导演") ?: infobox.credit("监督")
+        return buildTitle(
+            id = id,
+            names = names,
+            coverUrl = cover(subject),
+            summary = subject.text("summary"),
+            date = date,
+            rows = episodes,
+            score = score,
+            genres = genres,
+            director = director,
+        )
     }
 
     private fun episode(id: Int, number: BigDecimal, name: String?): Pair<Episode, String> {
@@ -310,19 +402,29 @@ internal class BangumiClient(private val transport: AnimeTransport) {
         summary: String?,
         date: String?,
         rows: List<Pair<Episode, String>>,
+        score: String? = null,
+        genres: List<String> = emptyList(),
+        director: String? = null,
     ): BangumiTitle {
         val episodes = rows.distinctBy { it.first.episodeKey }.sortedBy { it.second.toBigDecimal() }
+        val resolvedTitle = names.chinese ?: names.original ?: throw IOException("Missing Bangumi title")
         return BangumiTitle(
             names,
             VideoDetail(
                 mediaKey = key(id),
-                title = names.chinese ?: names.original ?: throw IOException("Missing Bangumi title"),
+                title = resolvedTitle,
                 coverUrl = coverUrl,
                 videoType = ANIMATION_TYPE,
+                typeName = "番剧",
+                score = score,
+                director = director,
                 introduce = summary,
                 publishTime = date,
+                totalEpisodes = episodes.size,
+                genres = genres,
                 commentEnabled = false,
                 episodes = episodes.map { it.first },
+                sourceOriginalTitle = names.original?.takeUnless { it == resolvedTitle },
             ),
             episodes.groupBy { it.second }.values.mapNotNull { it.singleOrNull() }
                 .associate { (episode, number) -> episode.episodeKey to number },
@@ -363,9 +465,48 @@ internal class BangumiClient(private val transport: AnimeTransport) {
             }
         }
 
+    private fun List<JSONObject>.animekoCredit(label: String): String? =
+        firstNotNullOfOrNull { entry ->
+            if (entry.text("key") != label) return@firstNotNullOfOrNull null
+            entry.optJSONArray("values")?.objects()?.mapNotNull { it.text("v") }?.distinct()
+                ?.joinToString("、")?.takeIf(String::isNotEmpty)
+        }
+
     private companion object {
         const val ANIMATION_TYPE = 2
     }
+}
+
+private val ANIME_YEAR_TAG = Regex("""^\d{4}(年(\d{1,2}月)?)?$""")
+private val ANIME_GENERIC_META_TAGS = setOf("TV", "WEB", "OVA", "OAD", "剧场版", "日本", "中国", "欧美", "美国", "动画", "番剧")
+
+internal fun extractAnimeGenres(metaTags: JSONArray?, tags: JSONArray?, limit: Int = 6): List<String> {
+    val result = linkedSetOf<String>()
+    fun addTag(raw: String?) {
+        val cleaned = raw?.trim()?.takeIf { it.isNotEmpty() && !ANIME_YEAR_TAG.matches(it) } ?: return
+        result += cleaned
+    }
+    if (metaTags != null) {
+        for (i in 0 until metaTags.length()) {
+            addTag(metaTags.opt(i) as? String)
+        }
+    }
+    if (tags != null) {
+        val ranked = mutableListOf<Pair<String, Int>>()
+        for (i in 0 until tags.length()) {
+            when (val item = tags.opt(i)) {
+                is JSONObject -> {
+                    val name = item.text("name") ?: continue
+                    ranked += name to item.optInt("count", 0)
+                }
+                is String -> ranked += item to 0
+            }
+        }
+        ranked.sortedByDescending { it.second }.forEach { (name, _) -> addTag(name) }
+    }
+    val preferred = result.filterNot { it in ANIME_GENERIC_META_TAGS }
+    val ordered = if (preferred.isNotEmpty()) preferred + result.filter { it in ANIME_GENERIC_META_TAGS } else result.toList()
+    return ordered.take(limit)
 }
 
 internal fun year(value: String?): String? =

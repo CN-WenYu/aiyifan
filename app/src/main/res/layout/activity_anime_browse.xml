@@ -10,7 +10,7 @@
         android:layout_width="match_parent"
         android:layout_height="@dimen/dp_56"
         android:gravity="center_vertical"
-        android:paddingEnd="@dimen/dp_16">
+        android:paddingStart="0dp" android:paddingEnd="@dimen/dp_16">
 
         <ImageButton
             android:id="@+id/animeBrowseBack"
@@ -45,7 +45,7 @@
         android:id="@+id/animeBrowseStatus"
         layout="@layout/view_content_status" />
 
-    <androidx.recyclerview.widget.RecyclerView
+    <com.aiyifan.app.core.ui.FadingVerticalRecyclerView
         android:id="@+id/animeBrowseList"
         android:layout_width="match_parent"
         android:layout_height="0dp"

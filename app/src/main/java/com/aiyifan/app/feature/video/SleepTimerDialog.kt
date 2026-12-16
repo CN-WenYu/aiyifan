@@ -6,14 +6,31 @@ import android.view.ContextThemeWrapper
 import android.widget.TextView
 import com.aiyifan.app.R
 import com.aiyifan.app.core.ui.AppBottomSheetDialog
-import com.aiyifan.app.core.ui.createOptionsSheet
-import com.aiyifan.app.core.ui.setOptionsContent
+import com.aiyifan.app.core.ui.RichOptionItem
+import com.aiyifan.app.core.ui.setRichOptionsContent
 import com.google.android.material.bottomsheet.BottomSheetDialog
 
 object SleepTimerDialog {
+    private val DISPLAY_ORDER = listOf(
+        SleepTimerOption.OFF,
+        SleepTimerOption.END_OF_EPISODE,
+        SleepTimerOption.MINUTES_15,
+        SleepTimerOption.MINUTES_30,
+        SleepTimerOption.MINUTES_60,
+    )
+
     fun label(context: Context, state: SleepTimerState): String = when (state.option) {
         SleepTimerOption.OFF -> context.getString(R.string.sleep_timer_title)
         SleepTimerOption.END_OF_EPISODE -> context.getString(R.string.sleep_timer_end_label)
+        else -> {
+            val seconds = ((state.remainingMs ?: 0L) + 999L) / 1_000L
+            context.getString(R.string.sleep_timer_countdown, seconds / 60L, seconds % 60L)
+        }
+    }
+
+    fun statusSummary(context: Context, state: SleepTimerState): String = when (state.option) {
+        SleepTimerOption.OFF -> context.getString(R.string.sleep_timer_off)
+        SleepTimerOption.END_OF_EPISODE -> context.getString(R.string.sleep_timer_end)
         else -> {
             val seconds = ((state.remainingMs ?: 0L) + 999L) / 1_000L
             context.getString(R.string.sleep_timer_countdown, seconds / 60L, seconds % 60L)
@@ -33,24 +50,34 @@ object SleepTimerDialog {
         present: (Dialog) -> Unit,
     ): Dialog {
         val themedContext = if (windowType == null) context else ContextThemeWrapper(context, R.style.AppTheme)
-        val labels = intArrayOf(R.string.sleep_timer_off, R.string.sleep_timer_15, R.string.sleep_timer_30,
-            R.string.sleep_timer_60, R.string.sleep_timer_end)
-        val options = SleepTimerOption.entries
+        val items = DISPLAY_ORDER.map { option ->
+            val (labelRes, descRes) = optionCopy(option)
+            RichOptionItem(context.getString(labelRes), context.getString(descRes))
+        }
         val title = label(context, controller.sleepTimerState)
-        val choices = labels.map(context::getString)
-        val selected = controller.sleepTimerState.option.ordinal
-        val select: (Int) -> Unit = { controller.setSleepTimer(options[it]) }
+        val subtitle = context.getString(R.string.sleep_timer_subtitle)
+        val selected = DISPLAY_ORDER.indexOf(controller.sleepTimerState.option).coerceAtLeast(0)
+        val select: (Int) -> Unit = { controller.setSleepTimer(DISPLAY_ORDER[it]) }
         val dialog = when {
             panel != null -> panel.apply {
-                setOptionsContent(title, choices, selected, compact = true, onChoose = ::dismissAfter, onSelected = select)
-            }
-            inPlayer -> AppBottomSheetDialog(themedContext).apply {
-                setOptionsContent(
-                    title, choices, selected, R.string.sleep_timer_close,
-                    compact = true, onSelected = select,
+                setRichOptionsContent(
+                    title = title,
+                    items = items,
+                    subtitle = subtitle,
+                    selectedIndex = selected,
+                    onChoose = ::dismissAfter,
+                    onSelected = select,
                 )
             }
-            else -> themedContext.createOptionsSheet(title, choices, selected, R.string.sleep_timer_close, onSelected = select)
+            else -> AppBottomSheetDialog(themedContext).apply {
+                setRichOptionsContent(
+                    title = title,
+                    items = items,
+                    subtitle = subtitle,
+                    selectedIndex = selected,
+                    onSelected = select,
+                )
+            }
         }
         windowType?.let { dialog.window?.setType(it) }
         val removeListener = controller.addStateListener {
@@ -65,5 +92,13 @@ object SleepTimerDialog {
             throw error
         }
         return dialog
+    }
+
+    private fun optionCopy(option: SleepTimerOption): Pair<Int, Int> = when (option) {
+        SleepTimerOption.OFF -> R.string.sleep_timer_off to R.string.sleep_timer_off_desc
+        SleepTimerOption.END_OF_EPISODE -> R.string.sleep_timer_end to R.string.sleep_timer_end_desc
+        SleepTimerOption.MINUTES_15 -> R.string.sleep_timer_15 to R.string.sleep_timer_15_desc
+        SleepTimerOption.MINUTES_30 -> R.string.sleep_timer_30 to R.string.sleep_timer_30_desc
+        SleepTimerOption.MINUTES_60 -> R.string.sleep_timer_60 to R.string.sleep_timer_60_desc
     }
 }
