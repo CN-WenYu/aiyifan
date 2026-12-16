@@ -45,9 +45,9 @@
 
 ## 未验证范围说明
 
-- Android `w600dp` 平板实体设备视觉截图（当前仅连接手机设备 Pixel 6；`#17` 已在 `TabletTest` `w600dp` API 35 模拟器补齐验证）。
+- Android `w600dp` 平板实体设备视觉截图（当前仅连接手机设备 Pixel 6；`#17`–`#21` 已在 `TabletTest` `w600dp` API 35 模拟器补齐浅/深色、横/竖屏全量截图验证）。
 - Android 播放页全屏横屏与右侧抽屉真机截图。
-- Android 24 个 Robolectric 沙箱单测（受本机失效 `~/.m2` 软链阻塞）。
+- Android 33 个依赖 API 35/36 Robolectric 镜像的沙箱单测（本机仅缓存了 API 28 `android-all-instrumented` jar，其余 695 项单测含新增 `StaggeredEntranceInterruptTest` 均通过）。
 - HarmonyOS HAP 编译打包与真机/模拟器运行（本机缺少 DevEco Studio / `hvigorw`）。
 
 ## #17 下载任务入口卡整槽上下翻滚与混合状态复验（2026-12-16）
@@ -62,3 +62,23 @@
   3. **1.35× 系统大字号、二级页跳转、未知长度暂停态与失败态**：开启 `font_scale=1.35` 后批量添加《火场追凶》9 集，`dark-font135-active.png` 确认顶栏与整槽进度条在大字号下无折行或裁切；点击入口卡进入 `DownloadsActivity`（`downloads-activity.png`）暂停后返回，`dark-paused-unmeasured.png` 确认尚未拿到总长度的任务保持 `3dp` 底轨定高且隐藏右侧虚假 `0%`；纯失败态 `dark-failed-only.png`（`[1 项失败]` + `失败 · 15%` + 红色进度轨）及活跃与失败并存态 `dark-mixed-failed.png`、`light-mixed-failed.png`（`[2 项进行中] [1 项失败]` + `1/2`）均验证通过；在 `360dp + 1.35×` 极端窄屏大字号下（`narrow-360dp-font135-mixed.png`），`ConstraintLayout + Flow` 自动将 `[1 项失败]` 换至次行左对齐，全部标题与角标完整可读零裁切。
   4. **平板 `w600dp` 浅/深色侧边 Rail 适配**：在 `TabletTest` 默认 2 任务并发下，深色 `artifacts/download-queue-ticker/tablet/tablet-dark-slot-{1,2}.png` 与浅色 `tablet-light-slot-{1,2}.png` 均确认 `1/2` → `2/2` 整槽翻滚、居左紧凑胶囊链与 `24dp` 宽屏列宽基线对齐。
   5. **无障碍与异常分支单测覆盖**：`DownloadQueueEntryPresentationTest` 额外验证了实时百分比刷新不重复触发 `contentDescription` 变更、`PageOnly` 下保留播报 `共 T 项` 及元数据损坏降级。
+
+## #18–#21 大画幅 3D 焦点轮播、1:1 骨架防滚动锁止、网格动效防错位与继续观看长按预览复验（2026-12-17）
+
+- **工具与设备说明**：当前会话未注册 `mobile-mcp`，按规则改用 `adb` + `uiautomator dump` + `screencap` 在本机已有模拟器 `PocketTools`（手机 `1080×2400 @ 420dpi`，API 35）与 `TabletTest`（平板 `1600×2560 @ 320dpi` / `w600dp`，API 35）走完真实用户路径并逐张核查截图；加载态防滚动锁止测试通过临时关闭虚拟 Wi-Fi、走蜂窝通道叠加 `adb emu network delay 15000` 在未缓存分类上执行大幅上滑验证，验证结束后已恢复网络配置并关闭模拟器释放资源。
+- **构建、单元测试与静态检查**：
+  - Android 编译与 Lint：`:app:assembleDebug`、`:app:lintDebug` **均 `BUILD SUCCESSFUL`（0 Error）**。
+  - Android 本地单测：`HomePosterSizePolicyTest`、`HomeLayoutContractTest`、`StaggeredEntranceInterruptTest`（Robolectric API 28 验证回收复位与触摸按压打断后 `translationY == 0f`）、`ThemeResourceContractTest`、`ThemeStyleContractTest`、`ResponsiveGridContractTest`、`VideoCardLayoutTest` 等 **695 项可离线执行单测全部通过**。
+  - HarmonyOS 单测：`node --test HarmonyOS/tests/*.test.cjs` **18/18 全部通过**（含 `personal-store.test.cjs` 继续观看隐藏与观看历史删除同步校验）。
+  - 正式预览网页同步：`/Users/admin/Desktop/Android Project/MovieScreen/` 已同步落地 `hero-carousel.js`、`render-skeletons.js`、`.is-skeleton-loading` 防滚锁止、规整同行齐平海报网格与继续观看长按 Peek 菜单。
+- **实机操作路径与视觉验收**：
+  1. **`#18` 三端大画幅 3D 焦点轮播**：
+     - 手机深/浅色、竖屏/横屏（`artifacts/hero-skeleton-peek/phone/phone-{dark,light}-{portrait,landscape}-home.png`）：居中主焦点卡画幅饱满，左右双侧 3D 透视斜翼对称且距屏边留白均衡，主卡内聚左上橙色状态胶囊、右上毛玻璃评分胶囊（无评分项自动隐藏）、左下片名与副标题、右下品牌橙圆钮配纯白播放图标，旧外置标题区已移除；点击主卡可正常进入播放详情页（`phone-dark-player-from-banner.png`）。
+     - 平板 `w600dp` 深/浅色、竖屏/横屏（`artifacts/hero-skeleton-peek/tablet/tablet-{dark,light}-{portrait,landscape}-home.png`）：左侧 Navigation Rail 正常，双侧 3D 斜翼外缘精准对齐 `24dp` 页面水平基线，主卡比例舒展清晰。
+  2. **`#19` 1:1 3D 轮播加载骨架屏与防上滑露空锁止**：
+     - 手机端冷启动与切分类骨架（`phone-dark-cold-skeleton.png`、`phone-dark-landscape-banner-skeleton.png`、`phone-dark-category-skeleton.png`、`phone-light-banner-skeleton.png`）及未缓存分类加载态大幅上滑后截图（`phone-dark-category-skeleton-after-swipe.png`、`phone-light-skeleton-swipe-locked.png`）：完整呈现居中主卡 + 左右 3D 斜翼 + 内嵌角标/双行标题/圆钮占位 + 5 点指示器 + 3 列海报网格骨架；大幅上滑后顶栏（「影幕 + 历史」）与分类胶囊栏零塌陷，内容区零纵向滚动、零露空。
+     - 平板端未缓存分类加载态大幅上滑后截图（`tablet-light-banner-skeleton.png` 竖屏「华人」频道、`tablet-dark-banner-skeleton-locked.png` 横屏「游戏」频道）：大画幅 3D 轮播骨架与下方 6 列 `2:3` 海报网格骨架 1:1 对位，大幅上滑后顶栏保持展开、列表严格置顶零露空。
+  3. **`#20` 全站视频海报网格同行水平齐平（根治动效打断错位）**：
+     - 手机端首页触摸打断后（`phone-dark-grid-after-interrupt.png`）、短剧页（`phone-dark-shortdrama.png`）、追番探索页（`phone-dark-anime-explore.png`、`phone-dark-anime-continue.png`）及平板 6 列网格（`tablet-{dark,light}-{portrait,landscape}-home.png`）：单行与双行片名混排时，每一行的 `2:3` 封面顶边与底边均 100% 严格水平齐平，无任何单卡下沉或 `+18dp` 位移残留。
+  4. **`#21` 继续观看移除右上角删除钮、长按 `PeekContextMenu` 与观看历史联动**：
+     - 手机端首页（`phone-dark-continue-rail.png`、`phone-dark-home-continue-peek.png`、`phone-light-home-continue-peek.png`）、追番页（`phone-dark-anime-continue.png`、`phone-dark-anime-continue-peek.png`）与平板端（`tablet-dark-continue-peek.png`、`tablet-light-continue-peek.png`）：所有继续观看卡片右上角均已移除 `×` 按钮；长按后全屏背景高斯模糊压暗、目标卡片原位圆角高清浮起、弹簧展开「继续播放」+ 红色「删除记录」上下文菜单；点击「删除记录」后首页继续观看与观看历史页（`phone-dark-history-synced.png`）同步移除对应影片。

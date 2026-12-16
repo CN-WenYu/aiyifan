@@ -18,6 +18,6 @@
    - 当列表由空变为非空，或切换分类/搜索关键词导致首项 `mediaKey` 变化时，调用 `entrance.reset()` 重新触发一轮交错入场。
    - 切换底部页面 / Tab 重新回到已有内容的列表（如 `onHiddenChanged(false)`）时，调用 `RecyclerView.replayStaggeredEntrance()` 对当前可见子项重播一轮交错弹性入场（不触发 Adapter 重绑，避免图片闪烁和丢失滚动位置）。
    - 加载更多分页追加时**不调用** `reset()`，新增位置自然接续入场。
-3. **回收安全**：在 `onViewRecycled` 中调用 `holder.itemView.animate().cancel()`，防止复用视图残留旧动画状态。
+3. **回收与触摸打断安全**：在 `onViewRecycled` 中统一调用 `holder.itemView.cancelStaggeredEntrance()`（取消动画、清零粘滞 `startDelay` 并立即复位 `alpha = 1f`、`translationY = 0f`、`scale = 1f`）；若入场途中被 `attachPressFeedback` 按下打断，按压反馈必须接管并收敛 `translationY = 0f` 与 `restingAlpha = 1f`，严禁残留纵向偏移导致网格同行错位。
 4. **减弱动画无障碍适配**：必须检查系统动画开关（`isMotionEnabled(context)`）；关闭动画时立即恢复 `alpha = 1`、`translationY = 0`、`scale = 1` 静止直出。
 5. **按压反馈配套**：可点击的视频卡片配套 `attachPressScaleFeedback`（海报卡 `0.96f`、横向列表卡 `0.97f`），同样遵循系统减弱动画设置。
