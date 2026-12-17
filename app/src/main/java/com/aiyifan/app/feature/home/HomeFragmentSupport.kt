@@ -149,5 +149,3 @@ internal suspend fun hasNavigationChannelsSafely(repository: ChannelNavigationRe
     Log.w("HomeFragment", "Navigation categories failed to load: ${error.javaClass.simpleName}")
     false
 }
-
-

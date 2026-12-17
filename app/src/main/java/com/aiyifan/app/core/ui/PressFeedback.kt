@@ -48,7 +48,7 @@ internal fun View.attachPressFeedback(tier: PressFeedbackTier = PressFeedbackTie
                     v.setTag(R.id.tag_stagger_animating, null)
                     interruptedEntrance = true
                     restingAlpha = 1f
-                } else if (!pressed) {
+                } else if (!pressed && !interruptedEntrance) {
                     restingAlpha = v.alpha
                 }
                 pressed = true
@@ -80,8 +80,6 @@ internal fun View.attachPressFeedback(tier: PressFeedbackTier = PressFeedbackTie
                     interruptedEntrance = true
                     restingAlpha = 1f
                 }
-                val restoreTranslation = interruptedEntrance
-                interruptedEntrance = false
                 v.animate().cancel()
                 if (isMotionEnabled(v.context)) {
                     val anim = v.animate()
@@ -91,12 +89,19 @@ internal fun View.attachPressFeedback(tier: PressFeedbackTier = PressFeedbackTie
                         .alpha(restingAlpha)
                         .setDuration(PRESS_DURATION_MS)
                         .setInterpolator(PRESS_EASE)
-                    if (restoreTranslation) {
-                        anim.translationY(0f).withEndAction { v.translationY = 0f }
+                    if (interruptedEntrance) {
+                        // 连按会取消回弹动画，下一次按压仍需接管未完成的位移和透明度恢复。
+                        anim.translationY(0f).withEndAction {
+                            v.translationY = 0f
+                            interruptedEntrance = false
+                        }
                     }
                     anim.start()
                 } else {
-                    if (restoreTranslation) v.translationY = 0f
+                    if (interruptedEntrance) {
+                        v.translationY = 0f
+                        interruptedEntrance = false
+                    }
                     v.scaleX = 1f
                     v.scaleY = 1f
                     v.alpha = restingAlpha

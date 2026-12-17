@@ -51,6 +51,30 @@ class StaggeredEntranceInterruptTest {
     }
 
     @Test
+    fun `second press before recovery finishes preserves original position and opacity`() {
+        val card = View(app).apply {
+            isClickable = true
+            attachPressFeedback(PressFeedbackTier.CARD)
+        }
+        animateStaggeredEntrance(card, 3)
+        repeat(2) {
+            val now = SystemClock.uptimeMillis()
+            for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_CANCEL)) {
+                val event = MotionEvent.obtain(now, now, action, 10f, 10f, 0)
+                try {
+                    card.dispatchTouchEvent(event)
+                } finally {
+                    event.recycle()
+                }
+            }
+        }
+        ShadowLooper.idleMainLooper(300, TimeUnit.MILLISECONDS)
+        assertEquals(0f, card.translationY, 0.01f)
+        assertEquals(1f, card.alpha, 0.01f)
+        assertNull(card.getTag(R.id.tag_stagger_animating))
+    }
+
+    @Test
     fun `touch interruption during staggered entrance converges translationY back to zero`() {
         val card = View(app).apply {
             isClickable = true

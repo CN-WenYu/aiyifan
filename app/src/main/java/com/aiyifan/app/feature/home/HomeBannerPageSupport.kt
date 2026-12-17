@@ -235,4 +235,3 @@ internal fun rebuildBannerIndicatorDots(
         })
     }
 }
-
