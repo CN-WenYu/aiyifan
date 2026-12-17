@@ -1,3 +1,4 @@
+import { hilog } from '@kit.PerformanceAnalysisKit';
 import { router } from '@kit.ArkUI';
 import { HomeRepository } from '../common/network/HomeRepository';
 import { HomeSection, HomeVideo, searchCatalog } from '../common/network/HomeCatalog';
@@ -25,6 +26,7 @@ struct MainPage {
   @State searchResults: HomeVideo[] = [];
   @State favorites: PersonalRecord[] = [];
   @State history: PersonalRecord[] = [];
+  @State failedRemovals: string[] = [];
   @State showTopFade: boolean = false;
   @State showCatLeftFade: boolean = false;
   private repository: HomeRepository = new HomeRepository();
@@ -34,6 +36,27 @@ struct MainPage {
   aboutToAppear() { this.loadHome(); }
   onPageShow() { this.reloadPersonal(); }
   private theme(): ThemePalette { return paletteFor(this.darkMode); }
+
+  private showCatalogSkeleton(): boolean {
+    return this.selectedTab !== 2 && this.query.trim().length === 0 &&
+      this.status === '正在加载…' && this.sections.length === 0;
+  }
+
+  private async removeHistory(key: string): Promise<void> {
+    this.failedRemovals = this.failedRemovals.filter((item: string) => item !== key);
+    try {
+      await PersonalStore.removeHistory(key);
+    } catch (_) {
+      hilog.warn(0x0000, 'MainPage', 'Unable to remove watch history');
+      if (!this.failedRemovals.includes(key)) this.failedRemovals.push(key);
+      return;
+    }
+    await this.reloadPersonal();
+  }
+
+  private failedHistory(): PersonalRecord[] {
+    return this.history.filter((record: PersonalRecord) => this.failedRemovals.includes(record.mediaKey));
+  }
 
   private async reloadPersonal(): Promise<void> {
     const records = await PersonalStore.readPersonal();
@@ -336,7 +359,7 @@ struct MainPage {
                   }
                 });
               } else {
-                if (this.status === '正在加载…' && this.sections.length === 0) {
+                if (this.showCatalogSkeleton()) {
                   if (this.selectedTab === 0) {
                     HeroSpotlightSkeleton({ darkMode: this.darkMode });
                   }
@@ -389,6 +412,18 @@ struct MainPage {
                         });
                     }.width('100%');
 
+                    ForEach(this.failedHistory(), (record: PersonalRecord) => {
+                      Row({ space: SPACE.sm }) {
+                        Text('删除《' + record.title + '》记录失败')
+                          .layoutWeight(1)
+                          .fontColor(this.theme().danger);
+                        Button('重试删除')
+                          .backgroundColor(this.theme().danger)
+                          .fontColor('#FFFFFF')
+                          .onClick(() => { this.removeHistory(record.mediaKey); });
+                      }.width('100%');
+                    }, (record: PersonalRecord) => 'retry_' + record.mediaKey);
+
                     Scroll() {
                       Row({ space: SPACE.md }) {
                         ForEach(this.history.slice(0, 8), (record: PersonalRecord) => {
@@ -396,9 +431,7 @@ struct MainPage {
                             darkMode: this.darkMode,
                             record: record,
                             onSelect: (key: string) => this.openVideo(key),
-                            onRemove: (key: string) => {
-                              PersonalStore.removeHistory(key).then(() => this.reloadPersonal(), () => { this.status = '删除记录失败，请重试'; });
-                            }
+                            onRemove: (key: string) => { this.removeHistory(key); }
                           });
                         }, (record: PersonalRecord) => 'cw_' + record.mediaKey);
                       };
@@ -438,7 +471,7 @@ struct MainPage {
           }
           .width('100%')
           .height('100%')
-          .scrollable(this.status === '正在加载…' && this.sections.length === 0 ? ScrollDirection.None : ScrollDirection.Vertical)
+          .scrollable(this.showCatalogSkeleton() ? ScrollDirection.None : ScrollDirection.Vertical)
           .scrollBar(BarState.Off)
           .onDidScroll(() => {
             this.showTopFade = this.contentScroller.currentOffset().yOffset > 8;
