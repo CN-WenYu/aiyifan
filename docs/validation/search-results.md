@@ -2,6 +2,8 @@
 
 [需求清单](../requirements/search-results.md) · [设计规格](../design/search-results.md)
 
+> 本页截图与录屏路径指向验收时的本地产物目录 `artifacts/search-results/`，产物不随仓库提供，仅以路径文本保留记录。
+
 ## #1 复验步骤
 
 1. 从追番进入搜索，选择「稀饭动漫 NEXT」，搜索「钢之炼金术师」。
@@ -22,8 +24,8 @@ adb shell am instrument -w -e class "'com.aiyifan.app.feature.anime.AnimeSources
 
 | 配置 | 浅色截图 | 深色截图 |
 | --- | --- | --- |
-| 手机 | [2009 版](../../artifacts/search-results/pixel-7a-api37/phone/light/anime-search-2009.png) · [2003 版](../../artifacts/search-results/pixel-7a-api37/phone/light/anime-search-2003.png) · [爱壹帆源](../../artifacts/search-results/pixel-7a-api37/phone/light/aiyifan-search.png) | [2009 版](../../artifacts/search-results/pixel-7a-api37/phone/dark/anime-search-2009.png) · [2003 版](../../artifacts/search-results/pixel-7a-api37/phone/dark/anime-search-2003.png) · [爱壹帆源](../../artifacts/search-results/pixel-7a-api37/phone/dark/aiyifan-search.png) |
-| 平板布局 | [2009 版](../../artifacts/search-results/pixel-7a-api37/tablet-layout/light/anime-search-2009.png) · [2003 版](../../artifacts/search-results/pixel-7a-api37/tablet-layout/light/anime-search-2003.png) · [爱壹帆源](../../artifacts/search-results/pixel-7a-api37/tablet-layout/light/aiyifan-search.png) | [2009 版](../../artifacts/search-results/pixel-7a-api37/tablet-layout/dark/anime-search-2009.png) · [2003 版](../../artifacts/search-results/pixel-7a-api37/tablet-layout/dark/anime-search-2003.png) · [爱壹帆源](../../artifacts/search-results/pixel-7a-api37/tablet-layout/dark/aiyifan-search.png) |
+| 手机 | `artifacts/search-results/pixel-7a-api37/phone/light/`：2009 版 `anime-search-2009.png` · 2003 版 `anime-search-2003.png` · 爱壹帆源 `aiyifan-search.png` | `artifacts/search-results/pixel-7a-api37/phone/dark/`：2009 版 `anime-search-2009.png` · 2003 版 `anime-search-2003.png` · 爱壹帆源 `aiyifan-search.png` |
+| 平板布局 | `artifacts/search-results/pixel-7a-api37/tablet-layout/light/`：2009 版 `anime-search-2009.png` · 2003 版 `anime-search-2003.png` · 爱壹帆源 `aiyifan-search.png` | `artifacts/search-results/pixel-7a-api37/tablet-layout/dark/`：2009 版 `anime-search-2009.png` · 2003 版 `anime-search-2003.png` · 爱壹帆源 `aiyifan-search.png` |
 
 ## 2. 追番搜索自动换源
 
@@ -41,8 +43,8 @@ adb shell am instrument -w -e class "'com.aiyifan.app.feature.anime.AnimeSources
 
 | 配置 | 浅色截图 | 深色截图 |
 | --- | --- | --- |
-| 手机 | [等待换源](../../artifacts/search-results/auto-source/pixel-7a-api37/phone/light/anime-search-fallback-loading.png) · [命中结果](../../artifacts/search-results/auto-source/pixel-7a-api37/phone/light/anime-search-fallback-hit.png) · [最新结果](../../artifacts/search-results/auto-source/pixel-7a-api37/phone/light/anime-search-fallback-latest.png) | [等待换源](../../artifacts/search-results/auto-source/pixel-7a-api37/phone/dark/anime-search-fallback-loading.png) · [命中结果](../../artifacts/search-results/auto-source/pixel-7a-api37/phone/dark/anime-search-fallback-hit.png) · [最新结果](../../artifacts/search-results/auto-source/pixel-7a-api37/phone/dark/anime-search-fallback-latest.png) |
-| 平板布局 | [等待换源](../../artifacts/search-results/auto-source/pixel-7a-api37/tablet-layout/light/anime-search-fallback-loading.png) · [命中结果](../../artifacts/search-results/auto-source/pixel-7a-api37/tablet-layout/light/anime-search-fallback-hit.png) · [最新结果](../../artifacts/search-results/auto-source/pixel-7a-api37/tablet-layout/light/anime-search-fallback-latest.png) | [等待换源](../../artifacts/search-results/auto-source/pixel-7a-api37/tablet-layout/dark/anime-search-fallback-loading.png) · [命中结果](../../artifacts/search-results/auto-source/pixel-7a-api37/tablet-layout/dark/anime-search-fallback-hit.png) · [最新结果](../../artifacts/search-results/auto-source/pixel-7a-api37/tablet-layout/dark/anime-search-fallback-latest.png) |
+| 手机 | `artifacts/search-results/auto-source/pixel-7a-api37/phone/light/`：等待换源 `anime-search-fallback-loading.png` · 命中结果 `anime-search-fallback-hit.png` · 最新结果 `anime-search-fallback-latest.png` | `artifacts/search-results/auto-source/pixel-7a-api37/phone/dark/`：等待换源 `anime-search-fallback-loading.png` · 命中结果 `anime-search-fallback-hit.png` · 最新结果 `anime-search-fallback-latest.png` |
+| 平板布局 | `artifacts/search-results/auto-source/pixel-7a-api37/tablet-layout/light/`：等待换源 `anime-search-fallback-loading.png` · 命中结果 `anime-search-fallback-hit.png` · 最新结果 `anime-search-fallback-latest.png` | `artifacts/search-results/auto-source/pixel-7a-api37/tablet-layout/dark/`：等待换源 `anime-search-fallback-loading.png` · 命中结果 `anime-search-fallback-hit.png` · 最新结果 `anime-search-fallback-latest.png` |
 
 ## 3. 加载中同步片源标签
 
@@ -54,20 +56,20 @@ adb shell am instrument -w -e class "'com.aiyifan.app.feature.anime.AnimeSources
 
 | 配置 | 浅色截图 | 深色截图 |
 | --- | --- | --- |
-| 手机 | [搜索稀饭动漫 NEXT](../../artifacts/search-results/active-source/aiyifan-pip-api37/phone/light/anime-search-fallback-loading.png) · [搜索 Bangumi](../../artifacts/search-results/active-source/aiyifan-pip-api37/phone/light/anime-search-fallback-reverse-loading.png) | [搜索稀饭动漫 NEXT](../../artifacts/search-results/active-source/aiyifan-pip-api37/phone/dark/anime-search-fallback-loading.png) · [搜索 Bangumi](../../artifacts/search-results/active-source/aiyifan-pip-api37/phone/dark/anime-search-fallback-reverse-loading.png) |
-| 平板布局 | [搜索稀饭动漫 NEXT](../../artifacts/search-results/active-source/aiyifan-pip-api37/tablet-layout/light/anime-search-fallback-loading.png) · [搜索 Bangumi](../../artifacts/search-results/active-source/aiyifan-pip-api37/tablet-layout/light/anime-search-fallback-reverse-loading.png) | [搜索稀饭动漫 NEXT](../../artifacts/search-results/active-source/aiyifan-pip-api37/tablet-layout/dark/anime-search-fallback-loading.png) · [搜索 Bangumi](../../artifacts/search-results/active-source/aiyifan-pip-api37/tablet-layout/dark/anime-search-fallback-reverse-loading.png) |
+| 手机 | `artifacts/search-results/active-source/aiyifan-pip-api37/phone/light/`：搜索稀饭动漫 NEXT `anime-search-fallback-loading.png` · 搜索 Bangumi `anime-search-fallback-reverse-loading.png` | `artifacts/search-results/active-source/aiyifan-pip-api37/phone/dark/`：搜索稀饭动漫 NEXT `anime-search-fallback-loading.png` · 搜索 Bangumi `anime-search-fallback-reverse-loading.png` |
+| 平板布局 | `artifacts/search-results/active-source/aiyifan-pip-api37/tablet-layout/light/`：搜索稀饭动漫 NEXT `anime-search-fallback-loading.png` · 搜索 Bangumi `anime-search-fallback-reverse-loading.png` | `artifacts/search-results/active-source/aiyifan-pip-api37/tablet-layout/dark/`：搜索稀饭动漫 NEXT `anime-search-fallback-loading.png` · 搜索 Bangumi `anime-search-fallback-reverse-loading.png` |
 
 ## 4. 片源面板与切换动画
 
-在 Android Studio 已有的 Aiyifan PiP API37 模拟器上，搜索页通过手机和 720dp 平板布局的浅色、深色验收。复用 #2 的受控用例，核对自动换源、弹层选中态、手动切到 Bangumi 后重新搜索，以及弹层滑入滑出和按钮淡入。播放页的浅色、深色片源面板及切换回归通过。 [换源录屏](../../artifacts/search-results/source-sheet/aiyifan-pip-api37/phone/light/source-switch-motion.mp4)
+在 Android Studio 已有的 Aiyifan PiP API37 模拟器上，搜索页通过手机和 720dp 平板布局的浅色、深色验收。复用 #2 的受控用例，核对自动换源、弹层选中态、手动切到 Bangumi 后重新搜索，以及弹层滑入滑出和按钮淡入。播放页的浅色、深色片源面板及切换回归通过。换源录屏 `artifacts/search-results/source-sheet/aiyifan-pip-api37/phone/light/source-switch-motion.mp4`
 
 调试包和设备测试包构建通过。29 项相关单测通过。Android Lint 为 0 个错误、231 个警告。
 
 | 配置 | 浅色截图 | 深色截图 |
 | --- | --- | --- |
-| 搜索手机 | [片源入口](../../artifacts/search-results/source-sheet/aiyifan-pip-api37/phone/light/anime-search-fallback-loading.png) · [选择面板](../../artifacts/search-results/source-sheet/aiyifan-pip-api37/phone/light/anime-search-source-sheet.png) | [片源入口](../../artifacts/search-results/source-sheet/aiyifan-pip-api37/phone/dark/anime-search-fallback-loading.png) · [选择面板](../../artifacts/search-results/source-sheet/aiyifan-pip-api37/phone/dark/anime-search-source-sheet.png) |
-| 搜索平板 | [片源入口](../../artifacts/search-results/source-sheet/aiyifan-pip-api37/tablet-layout/light/anime-search-fallback-loading.png) · [选择面板](../../artifacts/search-results/source-sheet/aiyifan-pip-api37/tablet-layout/light/anime-search-source-sheet.png) | [片源入口](../../artifacts/search-results/source-sheet/aiyifan-pip-api37/tablet-layout/dark/anime-search-fallback-loading.png) · [选择面板](../../artifacts/search-results/source-sheet/aiyifan-pip-api37/tablet-layout/dark/anime-search-source-sheet.png) |
-| 播放手机 | [片源面板](../../artifacts/search-results/source-sheet/aiyifan-pip-api37/phone/light/anime-source-sheet-light.png) | [片源面板](../../artifacts/search-results/source-sheet/aiyifan-pip-api37/phone/dark/anime-source-sheet-dark.png) |
+| 搜索手机 | `artifacts/search-results/source-sheet/aiyifan-pip-api37/phone/light/`：片源入口 `anime-search-fallback-loading.png` · 选择面板 `anime-search-source-sheet.png` | `artifacts/search-results/source-sheet/aiyifan-pip-api37/phone/dark/`：片源入口 `anime-search-fallback-loading.png` · 选择面板 `anime-search-source-sheet.png` |
+| 搜索平板 | `artifacts/search-results/source-sheet/aiyifan-pip-api37/tablet-layout/light/`：片源入口 `anime-search-fallback-loading.png` · 选择面板 `anime-search-source-sheet.png` | `artifacts/search-results/source-sheet/aiyifan-pip-api37/tablet-layout/dark/`：片源入口 `anime-search-fallback-loading.png` · 选择面板 `anime-search-source-sheet.png` |
+| 播放手机 | `artifacts/search-results/source-sheet/aiyifan-pip-api37/phone/light/`：片源面板 `anime-source-sheet-light.png` | `artifacts/search-results/source-sheet/aiyifan-pip-api37/phone/dark/`：片源面板 `anime-source-sheet-dark.png` |
 
 ## #5 搜索重建与 #6 面板实时刷新
 
@@ -79,5 +81,5 @@ adb shell am instrument -w -e class "'com.aiyifan.app.feature.anime.AnimeSources
 
 | 配置 | 浅色截图 | 深色截图 |
 | --- | --- | --- |
-| 手机 | [加载](../../artifacts/search-results/state-restoration/aiyifan-pip-api37/phone/light/anime-search-fallback-loading.png) · [命中](../../artifacts/search-results/state-restoration/aiyifan-pip-api37/phone/light/anime-search-fallback-hit.png) · [空结果](../../artifacts/search-results/state-restoration/aiyifan-pip-api37/phone/light/anime-search-recreated-empty.png) · [失败](../../artifacts/search-results/state-restoration/aiyifan-pip-api37/phone/light/anime-search-recreated-failure.png) · [片源面板](../../artifacts/search-results/state-restoration/aiyifan-pip-api37/phone/light/anime-search-source-sheet-first-load.png) | [加载](../../artifacts/search-results/state-restoration/aiyifan-pip-api37/phone/dark/anime-search-fallback-loading.png) · [命中](../../artifacts/search-results/state-restoration/aiyifan-pip-api37/phone/dark/anime-search-fallback-hit.png) · [空结果](../../artifacts/search-results/state-restoration/aiyifan-pip-api37/phone/dark/anime-search-recreated-empty.png) · [失败](../../artifacts/search-results/state-restoration/aiyifan-pip-api37/phone/dark/anime-search-recreated-failure.png) · [片源面板](../../artifacts/search-results/state-restoration/aiyifan-pip-api37/phone/dark/anime-search-source-sheet-first-load.png) |
-| 平板布局 | [加载](../../artifacts/search-results/state-restoration/aiyifan-pip-api37/tablet-layout/light/anime-search-fallback-loading.png) · [命中](../../artifacts/search-results/state-restoration/aiyifan-pip-api37/tablet-layout/light/anime-search-fallback-hit.png) · [空结果](../../artifacts/search-results/state-restoration/aiyifan-pip-api37/tablet-layout/light/anime-search-recreated-empty.png) · [失败](../../artifacts/search-results/state-restoration/aiyifan-pip-api37/tablet-layout/light/anime-search-recreated-failure.png) · [片源面板](../../artifacts/search-results/state-restoration/aiyifan-pip-api37/tablet-layout/light/anime-search-source-sheet-first-load.png) | [加载](../../artifacts/search-results/state-restoration/aiyifan-pip-api37/tablet-layout/dark/anime-search-fallback-loading.png) · [命中](../../artifacts/search-results/state-restoration/aiyifan-pip-api37/tablet-layout/dark/anime-search-fallback-hit.png) · [空结果](../../artifacts/search-results/state-restoration/aiyifan-pip-api37/tablet-layout/dark/anime-search-recreated-empty.png) · [失败](../../artifacts/search-results/state-restoration/aiyifan-pip-api37/tablet-layout/dark/anime-search-recreated-failure.png) · [片源面板](../../artifacts/search-results/state-restoration/aiyifan-pip-api37/tablet-layout/dark/anime-search-source-sheet-first-load.png) |
+| 手机 | `artifacts/search-results/state-restoration/aiyifan-pip-api37/phone/light/`：加载 `anime-search-fallback-loading.png` · 命中 `anime-search-fallback-hit.png` · 空结果 `anime-search-recreated-empty.png` · 失败 `anime-search-recreated-failure.png` · 片源面板 `anime-search-source-sheet-first-load.png` | `artifacts/search-results/state-restoration/aiyifan-pip-api37/phone/dark/`：加载 `anime-search-fallback-loading.png` · 命中 `anime-search-fallback-hit.png` · 空结果 `anime-search-recreated-empty.png` · 失败 `anime-search-recreated-failure.png` · 片源面板 `anime-search-source-sheet-first-load.png` |
+| 平板布局 | `artifacts/search-results/state-restoration/aiyifan-pip-api37/tablet-layout/light/`：加载 `anime-search-fallback-loading.png` · 命中 `anime-search-fallback-hit.png` · 空结果 `anime-search-recreated-empty.png` · 失败 `anime-search-recreated-failure.png` · 片源面板 `anime-search-source-sheet-first-load.png` | `artifacts/search-results/state-restoration/aiyifan-pip-api37/tablet-layout/dark/`：加载 `anime-search-fallback-loading.png` · 命中 `anime-search-fallback-hit.png` · 空结果 `anime-search-recreated-empty.png` · 失败 `anime-search-recreated-failure.png` · 片源面板 `anime-search-source-sheet-first-load.png` |

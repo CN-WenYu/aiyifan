@@ -29,7 +29,7 @@
 3. **Android 本地单元测试**：
    - UI / 主题 / 布局契约单测（`com.aiyifan.app.core.ui.*`、`HomeLayoutContractTest`、`DownloadLayoutContractTest`、`MineLayoutTest` 等非 Robolectric 用例）：**84/84 全部通过**（含更新后的悬浮舱深色 Token、3 列海报网格、悬浮舱底栏与详情页 WCAG 对比度契约）。
    - 全量 `:app:testDebugUnitTest` 中，24 个依赖 Robolectric Android SDK 沙箱的用例因本机 `/Users/admin/.m2` 指向不存在的外置盘路径（`/Volumes/Mobile-Hard-Disk/Applications/工具目录/.m2`）且未配置 `ROBOLECTRIC_DEPS_DIR` 而抛出 `MavenDependencyResolver` `FileAlreadyExistsException`，属本机环境阻塞，非本次代码回归。
-4. **HarmonyOS 单元测试**：`node --test "HarmonyOS/tests/*.test.cjs"` → **5/5 通过**（含新增 `theme.test.cjs` 校验浅/深色 Token 与悬浮舱配置）。
+4. **HarmonyOS 单元测试**：`node --test "HarmonyOS/tests/*.test.cjs"` → **通过**（当时 5 个测试文件共 5 项；含新增 `theme.test.cjs` 校验浅/深色 Token 与悬浮舱配置）。
 5. **Android 真机浅/深色全路径视觉验收（Pixel 6, API 35）**：
    - **深色模式路径**：启动进入首页 → 底部悬浮舱切换短剧 → 追番 → 下载 → 我的 → 点击右上「主题」胶囊呼出弹簧底栏弹层。
      - 首页：暖色微光 3D 透视轮播、统一顶栏与横向渐隐分类 Tabs、3 列海报卡片（右上评分胶囊+左下状态胶囊）、深色独立材质悬浮舱 + 橙色搜索 FAB 均与原型一致。
@@ -48,7 +48,7 @@
      - 顶栏与全站微动效：全部分类图标按钮升级为圆形表面+1dp 描边按钮；海报封面补齐 1dp 边框；列表交错弹性上浮入场（含切换分类重置）、悬浮舱/FAB/卡片按压缩放反馈、Tab 切换淡入与分类折叠 `TransitionManager` 过渡均已接入并复检通过。
      - 番剧探索页：新增 `1.35:1` 双快捷入口卡（新番时间表 / 热度排行）与 `224×138dp` 横向宽图热门番剧卡（带右上渐隐、左上橙色精选角标与底部渐变标题），浅/深色均验收通过。
      - 我的页与底部弹层：剧照画框暂停钮升级为品牌橙圆钮；`AppBottomSheet` 通用单选/操作底栏全面升级为 `38×4dp` 顶部拖拽把手 + 标题分割线 + `10dp` 圆角选项卡片（选中态品牌橙淡底与描边），浅色主题弹层实机截图验收通过。
-     - UI 契约单测 8 个测试套件（`ThemeResourceContractTest`、`ThemePolishContractTest`、`ThemeStyleContractTest`、`ResponsiveGridContractTest`、`VideoCardLayoutTest`、`HomeLayoutContractTest`、`DownloadLayoutContractTest`、`MineLayoutTest`）全部通过，`:app:lintDebug` 与 HarmonyOS 5/5 单测全部通过。
+     - UI 契约单测 8 个测试套件（`ThemeResourceContractTest`、`ThemePolishContractTest`、`ThemeStyleContractTest`、`ResponsiveGridContractTest`、`VideoCardLayoutTest`、`HomeLayoutContractTest`、`DownloadLayoutContractTest`、`MineLayoutTest`）全部通过，`:app:lintDebug` 与 HarmonyOS 单测全部通过（当前测试目录为 8 个文件 20 项）。
 
 ## 未验证范围说明
 
@@ -76,7 +76,7 @@
 - **构建、单元测试与静态检查**：
   - Android 编译与 Lint：`:app:assembleDebug`、`:app:lintDebug` **均 `BUILD SUCCESSFUL`（0 Error）**。
   - Android 本地单测：`HomePosterSizePolicyTest`、`HomeLayoutContractTest`、`StaggeredEntranceInterruptTest`（Robolectric API 28 验证回收复位与触摸按压打断后 `translationY == 0f`）、`ThemeResourceContractTest`、`ThemeStyleContractTest`、`ResponsiveGridContractTest`、`VideoCardLayoutTest` 等 **695 项可离线执行单测全部通过**。
-  - HarmonyOS 单测：`node --test HarmonyOS/tests/*.test.cjs` **18/18 全部通过**（含 `personal-store.test.cjs` 继续观看隐藏与观看历史删除同步校验）。
+  - HarmonyOS 单测：`node --test HarmonyOS/tests/*.test.cjs` **全部通过**（当时 7 个文件 18 项；2026-12-17 复测为 8 个文件 20/20 通过；含 `personal-store.test.cjs` 继续观看隐藏与观看历史删除同步校验）。
   - 正式预览网页同步：`/Users/admin/Desktop/Android Project/MovieScreen/` 已同步落地 `hero-carousel.js`、`render-skeletons.js`、`.is-skeleton-loading` 防滚锁止、规整同行齐平海报网格与继续观看长按 Peek 菜单。
 - **实机操作路径与视觉验收**：
   1. **`#18` 三端大画幅 3D 焦点轮播**：

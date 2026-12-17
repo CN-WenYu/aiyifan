@@ -19,5 +19,5 @@
   - 垂直列表使用 `FadingVerticalRecyclerView`（网格海报列表使用复用同一引擎的 `PosterGridView`）；
   - 垂直滚动容器使用 `FadingNestedScrollView`；
   - 仅嵌套在 `FadingNestedScrollView` 内部且设置 `android:nestedScrollingEnabled="false"` 的子列表（不独立滚动）以及非滚动骨架占位列表可保留普通 `RecyclerView`。
-- **透明遮罩与高度规范**：统一由 [VerticalEdgeFade.kt](../../../app/src/main/java/com/aiyifan/app/core/ui/VerticalEdgeFade.kt) 使用 `PorterDuff.Mode.DST_OUT` 透明遮罩绘制，自动适配浅色/深色主题及页面底色/弹层底色，绝不使用硬编码底色的渐变遮挡块。顶部收口渐隐取 `vertical_fade_top`（20dp）；底部消隐对带悬浮舱的根 Tab 调用 `setRootDockBottomFade(true)` 取 `vertical_fade_bottom_root`（56dp），二级页与弹层默认取 `vertical_fade_bottom_subpage`（24dp）。
+- **透明遮罩与高度规范**：统一由 [VerticalEdgeFade.kt](../../../app/src/main/java/com/aiyifan/app/core/ui/VerticalEdgeFade.kt) 使用 `PorterDuff.Mode.DST_OUT` 透明遮罩绘制，自动适配浅色/深色主题及页面底色/弹层底色，绝不使用硬编码底色的渐变遮挡块。顶部收口渐隐取 `vertical_fade_top`（20dp）；底部消隐对带悬浮舱的根 Tab 调用 `setRootDockBottomFade(true)` 取 `vertical_fade_bottom_root`（手机 104dp，平板 `w600dp` 覆写为 24dp），二级页与弹层默认取 `vertical_fade_bottom_subpage`（24dp）。
 - **折叠顶栏可见视口约束**：在 `CoordinatorLayout` + `AppBarLayout`（`appbar_scrolling_view_behavior`）下，滚动子视图会被整体向下平移 `AppBarLayout` 高度。绘制边缘渐隐必须以 `viewport.getLocalVisibleRect(...)` 计算实际可见上下边界，并在可见底边小于视图底边时保持底部渐隐可见，避免底部渐隐落到屏幕可视区之外。

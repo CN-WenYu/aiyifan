@@ -55,7 +55,7 @@
 
 - **播放详情页**：
   - 竖屏 16:9 播放器：左上角仅保留返回按钮（无标题），右上角为耳机 + 小窗（画中画）+ 菜单按钮（`...`），中央纯净无大按钮；底部由「时间戳 + 进度条 + 总时长」与「播放/暂停 + 全屏」构成；内部圆形图标按钮统一采用 `34dp` 可见圆与 `16dp` 居中图标（`scaleType="fitCenter"`）确保内容与边框留白充足。下方依次为标题元信息、三键等宽操作胶囊行（收藏 / 分享采用 `surface` + `1dp outline`，下载采用品牌橙主钮）、番剧专属数据源摘要卡（同为 `surface` + `1dp outline`，置于三键行下方、仅番剧展示）、横向选集主轨与 3 列相关推荐。
-  - 全屏横屏：左上返回 + 剧集标题；右上听视频图标按钮 + 菜单按钮（`...`）；右侧垂直居中锁屏/解锁按钮；底部上方为「当前时间 + 进度条 + 总时长」，下方为「播放/暂停 + 下一集 | 倍速 / 选集 / 字幕 / 定时关闭 / 退出全屏」；全面屏横屏两侧按 `displayCutout` / 系统栏安全区预留至少 `24dp` 水平内边距。所有全屏面板采用右侧深色影院毛玻璃抽屉（`PlayerSidePanel` 保留 Activity Window Token，内容视图通过夜间配置上下文渲染），含播放菜单、倍速、选集、定时关闭、手动跳过与番剧数据源。
+  - 全屏横屏：左上返回 + 剧集标题；右上听视频图标按钮 + 小窗（画中画）图标按钮 + 菜单按钮（`...`）；右侧垂直居中锁屏/解锁按钮；底部上方为「当前时间 + 进度条 + 总时长」，下方为「播放/暂停 + 下一集 | 倍速 / 选集 / 字幕 / 定时关闭 / 退出全屏」；全面屏横屏两侧按 `displayCutout` / 系统栏安全区预留至少 `24dp` 水平内边距。所有全屏面板采用右侧深色影院毛玻璃抽屉（`PlayerSidePanel` 保留 Activity Window Token，内容视图通过夜间配置上下文渲染），含播放菜单、倍速、选集、定时关闭、手动跳过与番剧数据源。
   - 播放菜单与子弹窗：播放菜单按「播放倍速（10dp 胶囊）」「连播与跳过（独立 10dp 卡片，8dp 间距）」「画面与定时（定时关闭入口 + 画面尺寸行内右侧分段选项）」分组；定时关闭与播放倍速弹层采用带标题、副标题说明与右侧「当前/选择」徽章的 `10dp` 选项卡片。
 - **二级页统一顶栏**：所有二级页顶栏采用横向布局（圆形返回钮 → 间距 → **居左标题** `weight=1` → 右侧操作胶囊），禁止居中标题。
 - **封面圆角与底部渐变遮罩**：封面与缩略图容器必须通过 `OutlineClip.kt` 的 `clipToRoundedOutline(radiusPx)` 显式裁剪圆角（列表内小封面 `radius_sm` = `10dp`，海报封面 `radius_md` = `14dp`，卡片容器 `radius_lg` = `18dp`）；凡在封面底部叠印状态徽章或时长标签时，必须放置 `bg_cover_bottom_scrim` 柔和渐变遮罩确保可读性。
@@ -120,4 +120,4 @@
 | 统一线性进度条 | `res/values/styles.xml`（`Widget.Aiyifan.LinearProgress` / `.Thin`） | 替代裸 `ProgressBar` 或未去停靠点的 `LinearProgressIndicator` |
 | 弹簧底部抽屉与选项卡片 | `core/ui/AppBottomSheetDialog.kt`（`setRichOptionsContent`、`setOptionsContent`） | 临界阻尼弹簧（`ζ = 1.0`）+ `10dp` 选项卡片；普通主钮 `#FF7A1A`，破坏性确认 `#EF4444` |
 | 封面显式圆角裁剪 | `core/ui/OutlineClip.kt`（`clipToRoundedOutline`） | 所有封面与缩略图容器按 `radius_sm`（10dp）/ `radius_md`（14dp）/ `radius_lg`（18dp）显式裁剪 |
-| 列表交错弹性入场 | `core/ui/StaggeredEntranceAnimator.kt`（`StaggeredEntranceAnimator`、`replayStaggeredEntrance`） | `420ms` 弹性上滑、逐项 `38ms`、封顶前 10 项；切页可见时调用 `replayStaggeredEntrance()` 重放 |
+| 列表交错弹性入场 | `core/ui/StaggeredEntrance.kt`（`StaggeredEntranceAnimator`、`replayStaggeredEntrance`） | `420ms` 弹性上滑、逐项 `38ms`、封顶前 10 项；切页可见时调用 `replayStaggeredEntrance()` 重放 |

@@ -191,7 +191,7 @@ Pixel 6（API 36，420 dpi 手机及 260 dpi 模拟平板宽度）浅深色检�
 - `systemPipContainsOnlyVideoAndReturnsToDetail` 在小窗中主动重建播放页，核对新页面的详情区隐藏且播放器铺满窗口。`systemPipFromFullscreenContainsOnlyVideo` 核对展开后回到横屏。两项都通过系统菜单暂停、继续并展开，检查剧集和进度。
 - 手机的重复布局回调与关闭系统画中画权限回归通过。调试包、设备测试包、Android Lint 和 12 项播放器布局及生命周期单测通过。
 
-## Android 播放详情移除相关推荐（#56）
+## Android 播放详情移除相关推荐（#82，原编号 #56）
 
 - Pixel 7a（API 37）在手机默认配置（1080×2400、420 dpi）和平板模拟配置（1600×2560、320 dpi）下分别通过浅色、深色复验。使用 `PlayerExperienceDeviceTest#episodeRailCentersSelectionFromEitherSideAndPreservesUserScroll` 打开 30 集的普通影片详情，核对评论为空时正文在选集轨后仅保留 24dp 底部内边距，并验证横滑、切集及从全部集数面板回到当前集。截图存于 `artifacts/detail-page/remove-related-recommendations/` 下的 `phone-light`、`phone-dark`、`tablet-light` 和 `tablet-dark`。
 - 在同一真机上用 `persistedDownloadPlaysInFreshProcess` 的 `seed` 阶段于修改前版本（`d5a9b63`）完成下载，覆盖安装修改后版本，再用 `play` 阶段确认已下载影片能在新进程中离线续播、跳转进度且无播放错误。截图为 `artifacts/detail-page/remove-related-recommendations/downloads-cold-offline.png`。
@@ -221,7 +221,7 @@ rtk proxy bash gradlew :app:connectedDebugAndroidTest \
 - 鸿蒙目录番剧先匹配完整标题，再匹配等价季数。当第一季排在第二季前面时，第二季仍使用自己的条目查询。仅找到第一季时保留前作，跳过其他季的条目级请求。当前季的等价标题从两个区块排除。
 - 鸿蒙 `VideoPageSession` 保存当前请求标识。用 Node 提取播放页方法并模拟详情请求超时，按 A → B → C → 重试 → 返回 B → 重试操作，C 和返回后的 B 各失败一次。实际请求顺序为 A、B、C、C、B、B，两次重试后回退栈分别为 [A, B] 和 [A]。
 - Android 新增 Robolectric 测试，从 `PlayerFeedbackController.showTransient` 入口核对 `TextView.postDelayed`。默认延时为注入的 2800 ms，显式指定 900 ms 时按该值调度，传入 `null` 时不调度。
-- Android 调试构建、Lint 和下列 6 个测试类共 37 项通过，未跳过用例。HarmonyOS 的 7 个测试文件共 18 项通过。本轮未做设备和视觉复验。当前环境无 DevEco Studio 与 Hvigor，鸿蒙原生构建和设备验收仍待完成。
+- Android 调试构建、Lint 和下列 6 个测试类共 37 项通过，未跳过用例。HarmonyOS 的 7 个测试文件共 18 项通过（2026-12-17 复测：8 个文件 20 项通过）。本轮未做设备和视觉复验。当前环境无 DevEco Studio 与 Hvigor，鸿蒙原生构建和设备验收仍待完成。
 
 ```bash
 rtk proxy bash gradlew :app:assembleDebug :app:lintDebug :app:testDebugUnitTest \

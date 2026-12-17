@@ -43,8 +43,8 @@ Robolectric 运行时要下载 `android-all-instrumented` jar，合计约 400MB�
 会对这类大文件按来源 IP 限流（返回 429），一旦触发，整套单测会有大量用例以
 `Failed to fetch maven artifact` 失败——那不是代码问题。
 
-准备步骤：先在本机把三个 jar 放到同一目录（版本见 `app/build.gradle.kts` 的
-`robolectricRuntime` 依赖或失败信息里的版本号），然后指定目录：
+准备步骤：先在本机把三个 jar 放到同一目录（需要的 SDK 版本见测试代码中的
+`@Config(sdk = [...])` 注解，如 28、34、35，或失败信息里的版本号），然后指定目录：
 
 ```bash
 export ROBOLECTRIC_DEPS_DIR=/path/to/jars   # 或 -ProbolectricDepsDir=/path/to/jars
