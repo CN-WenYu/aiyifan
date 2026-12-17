@@ -35,7 +35,7 @@ android
 
 ## Evidence on Hand
 
-- 真机截图：`docs/app-replica-v1/screenshots/player.png`（竖屏详情页）、`anime.png`、`downloads-queue-controls.png`。
+- 界面截图见 [README 界面预览](README.md#界面预览)，包括[追番](docs/app-replica-v1/screenshots/cartoon.png)、[播放详情](docs/app-replica-v1/screenshots/player.png)和[全屏播放](docs/app-replica-v1/screenshots/player_detail.png)。
 - 布局与逻辑：`activity_video_player.xml`、`item_episode.xml`、`sheet_download_selection.xml`、`VideoPlayerActivity.kt`、`DownloadSelectionDialog.kt`。
 - 剧集标题为上游真实数据；预览中一律使用真实截图与上游命名的示例标题，不编造播放量或评分。
 

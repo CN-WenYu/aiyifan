@@ -35,11 +35,23 @@
 
 ## 界面预览
 
-| 首页 | 追番 | 播放器 |
-| :---: | :---: | :---: |
-| [<img src="docs/app-replica-v1/screenshots/home.png" width="220" alt="首页的影视分类、推荐横幅和封面列表">](docs/app-replica-v1/screenshots/home.png) | [<img src="docs/app-replica-v1/screenshots/anime.png" width="220" alt="追番探索页的热门番剧、新番时间表入口和推荐">](docs/app-replica-v1/screenshots/anime.png) | [<img src="docs/app-replica-v1/screenshots/player.png" width="220" alt="竖屏播放器中的在线视频、全屏按钮和选集区">](docs/app-replica-v1/screenshots/player.png) |
+<p align="center">
+  <strong>首页 · 短剧 · 追番</strong><br>
+  <a href="docs/app-replica-v1/screenshots/home.png"><img src="docs/app-replica-v1/screenshots/home.png" width="220" alt="首页的影视分类、推荐轮播和继续观看记录"></a>
+  <a href="docs/app-replica-v1/screenshots/drama.png"><img src="docs/app-replica-v1/screenshots/drama.png" width="220" alt="短剧页的题材筛选和三列海报"></a>
+  <a href="docs/app-replica-v1/screenshots/cartoon.png"><img src="docs/app-replica-v1/screenshots/cartoon.png" width="220" alt="追番页的新番时间表、热度排行和热门番剧"></a>
+</p>
 
-<sub>Pixel 7a 真机实拍 · Android API 37 预览版 · 深色主题</sub>
+<p align="center">
+  <strong>搜索 · 播放详情</strong><br>
+  <a href="docs/app-replica-v1/screenshots/search.png"><img src="docs/app-replica-v1/screenshots/search.png" width="220" alt="搜索页的分类筛选、搜索历史和热门结果"></a>
+  <a href="docs/app-replica-v1/screenshots/player.png"><img src="docs/app-replica-v1/screenshots/player.png" width="220" alt="竖屏播放详情页的片源切换、选集和系列作品"></a>
+</p>
+
+<p align="center">
+  <strong>全屏播放</strong><br>
+  <a href="docs/app-replica-v1/screenshots/player_detail.png"><img src="docs/app-replica-v1/screenshots/player_detail.png" width="720" alt="横屏播放器的进度条、倍速、选集和定时关闭控件"></a>
+</p>
 
 ## 快速开始
 
