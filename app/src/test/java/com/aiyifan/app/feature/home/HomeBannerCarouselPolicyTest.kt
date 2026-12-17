@@ -8,6 +8,17 @@ import org.junit.Test
 class HomeBannerCarouselPolicyTest {
 
     @Test
+    fun `progress follows elapsed time through the first frame at or after five seconds`() {
+        with(HomeBannerCarouselPolicy) {
+            assertEquals(0f, cycleProgress(0))
+            assertEquals(0.5f, cycleProgress(2500))
+            assertTrue(cycleProgress(4999) < 1f)
+            assertEquals(1f, cycleProgress(5000))
+            assertEquals(1f, cycleProgress(5016))
+        }
+    }
+
+    @Test
     fun `next page wraps to first page after the final page`() {
         with(HomeBannerCarouselPolicy) {
             val last = centerPosition(4, 5)
@@ -53,5 +64,14 @@ class HomeBannerCarouselPolicyTest {
     fun `a stationary finger or a settling pager blocks automatic scrolling`() {
         assertFalse(HomeBannerCarouselPolicy.canAutoScroll(5, isVisible = true, isTouching = true, isIdle = true))
         assertFalse(HomeBannerCarouselPolicy.canAutoScroll(5, isVisible = true, isTouching = false, isIdle = false))
+        assertFalse(
+            HomeBannerCarouselPolicy.canAutoScroll(
+                5,
+                isVisible = true,
+                isTouching = false,
+                isIdle = true,
+                motionEnabled = false,
+            ),
+        )
     }
 }

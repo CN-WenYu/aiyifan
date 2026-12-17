@@ -1,15 +1,23 @@
 package com.aiyifan.app.feature.home
 
+import android.animation.ValueAnimator
 import android.app.Activity
 import android.content.ContextWrapper
+import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.view.View
 import android.view.ViewGroup
+import android.view.animation.PathInterpolator
+import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
+import androidx.core.view.isVisible
+import androidx.recyclerview.widget.RecyclerView
 import com.aiyifan.app.R
 import com.aiyifan.app.core.model.VideoSummary
+import com.aiyifan.app.core.ui.clipToRoundedOutline
+import com.aiyifan.app.databinding.ItemHomeBannerBinding
 import com.bumptech.glide.Priority
 import com.bumptech.glide.RequestManager
 import com.bumptech.glide.load.engine.DiskCacheStrategy
@@ -99,11 +107,6 @@ internal fun applyBannerPageTransform(
     page.findViewById<View>(R.id.bannerPageHud)?.apply {
         alpha = centerWeight
         translationY = (1f - centerWeight) * 6f * density
-    }
-    page.findViewById<View>(R.id.bannerPagePlay)?.apply {
-        val playScale = 0.84f + 0.16f * centerWeight
-        scaleX = playScale
-        scaleY = playScale
     }
 }
 
@@ -212,9 +215,12 @@ internal fun rebuildBannerIndicatorDots(
     accentColor: Int,
     inactiveColor: Int,
     inactiveAlpha: Int,
+    activeTrackAlpha: Int,
+    staticFill: Boolean,
     onSelect: (Int) -> Unit,
 ) {
     container.removeAllViews()
+    val cornerRadius = dotSize / 2f
     for (index in 0 until count) {
         val isSelected = index == currentPage
         val params = LinearLayout.LayoutParams(
@@ -223,15 +229,144 @@ internal fun rebuildBannerIndicatorDots(
         ).apply {
             if (index < count - 1) marginEnd = dotMargin
         }
-        container.addView(View(container.context).apply {
+        container.addView(FrameLayout(container.context).apply {
             layoutParams = params
             background = GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE
-                cornerRadius = dotSize / 2f
-                setColor(if (isSelected) accentColor else inactiveColor)
-                alpha = if (isSelected) 255 else inactiveAlpha
+                this.cornerRadius = cornerRadius
+                setColor(inactiveColor)
+                alpha = if (isSelected) activeTrackAlpha else inactiveAlpha
             }
+            clipToRoundedOutline(cornerRadius)
+            addView(View(container.context).apply {
+                layoutParams = FrameLayout.LayoutParams(selectedWidth, dotSize)
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.RECTANGLE
+                    this.cornerRadius = cornerRadius
+                    setColor(accentColor)
+                }
+                alpha = if (isSelected) 1f else 0f
+                translationX = if (isSelected && staticFill) 0f else -selectedWidth.toFloat()
+            })
             setOnClickListener { onSelect(index) }
         })
     }
+}
+
+internal fun syncBannerIndicatorDots(
+    container: LinearLayout,
+    count: Int,
+    currentPage: Int,
+    dotSize: Int,
+    selectedWidth: Int,
+    inactiveColor: Int,
+    inactiveAlpha: Int,
+    activeTrackAlpha: Int,
+    staticFill: Boolean,
+    animate: Boolean,
+    dotAnimators: MutableMap<View, ValueAnimator>,
+) {
+    val easeOut = PathInterpolator(0.23f, 1f, 0.32f, 1f)
+    for (index in 0 until count) {
+        val dot = container.getChildAt(index) as? ViewGroup ?: continue
+        val isSelected = index == currentPage
+        val targetWidth = if (isSelected) selectedWidth else dotSize
+        (dot.background as? GradientDrawable)?.apply {
+            setColor(inactiveColor)
+            alpha = if (isSelected) activeTrackAlpha else inactiveAlpha
+        }
+        dot.getChildAt(0)?.apply {
+            alpha = if (isSelected) 1f else 0f
+            translationX = if (isSelected && staticFill) 0f else -selectedWidth.toFloat()
+        }
+        val startWidth = dot.layoutParams.width
+        if (startWidth != targetWidth) {
+            dotAnimators.remove(dot)?.cancel()
+            if (animate) {
+                dotAnimators[dot] = ValueAnimator.ofInt(startWidth, targetWidth).apply {
+                    duration = 240L
+                    interpolator = easeOut
+                    addUpdateListener { anim ->
+                        dot.layoutParams = (dot.layoutParams as LinearLayout.LayoutParams).apply {
+                            width = anim.animatedValue as Int
+                        }
+                        dot.invalidateOutline()
+                    }
+                    start()
+                }
+            } else {
+                dot.layoutParams = (dot.layoutParams as LinearLayout.LayoutParams).apply {
+                    width = targetWidth
+                }
+                dot.invalidateOutline()
+            }
+        }
+    }
+}
+
+internal fun resetBannerIndicatorProgress(
+    container: LinearLayout,
+    selectedIndex: Int,
+    selectedWidth: Int,
+    staticFill: Boolean,
+): View? {
+    var activeFill: View? = null
+    for (index in 0 until container.childCount) {
+        val dot = container.getChildAt(index) as? ViewGroup ?: continue
+        val fill = dot.getChildAt(0) ?: continue
+        val isSelected = index == selectedIndex
+        fill.alpha = if (isSelected) 1f else 0f
+        fill.translationX = if (isSelected && staticFill) 0f else -selectedWidth.toFloat()
+        if (isSelected) activeFill = fill
+    }
+    return activeFill
+}
+
+internal fun computeBannerLayoutSpec(root: View, containerWidthPx: Int): HomeBannerLayoutSpec {
+    val res = root.resources
+    val widthPx = containerWidthPx.takeIf { it > 0 } ?: res.displayMetrics.widthPixels
+    return HomePosterSizePolicy.bannerLayout(
+        containerWidthPx = widthPx,
+        windowHeightDp = res.configuration.screenHeightDp,
+        pageInsetPx = res.getDimensionPixelSize(R.dimen.page_content_inset),
+        density = res.displayMetrics.density,
+    )
+}
+
+internal fun applyBannerContainerSpec(binding: ItemHomeBannerBinding, spec: HomeBannerLayoutSpec) {
+    if (binding.bannerStageContainer.layoutParams.height != spec.stageHeightPx) {
+        binding.bannerStageContainer.layoutParams = binding.bannerStageContainer.layoutParams.apply {
+            height = spec.stageHeightPx
+        }
+    }
+    (binding.bannerPager.getChildAt(0) as? RecyclerView)?.let { recycler ->
+        if (recycler.paddingLeft != spec.sideInsetPx || recycler.paddingRight != spec.sideInsetPx) {
+            recycler.setPadding(spec.sideInsetPx, 0, spec.sideInsetPx, 0)
+        }
+    }
+    applyBannerSkeletonSpec(
+        stage = binding.bannerSkeletonStage,
+        centerCard = binding.bannerSkeletonCenterCard,
+        leftWing = binding.bannerSkeletonLeftWing,
+        rightWing = binding.bannerSkeletonRightWing,
+        spec = spec,
+    )
+}
+
+internal fun applyBannerFrameAura(
+    binding: ItemHomeBannerBinding,
+    hasVideos: Boolean,
+    accentColor: Int,
+    fallbackWidthPx: Int,
+    spec: HomeBannerLayoutSpec,
+) {
+    if (binding.homeBannerSkeleton.isVisible || !hasVideos) {
+        binding.bannerFrame.background = null
+        return
+    }
+    val res = binding.root.resources
+    val night = (res.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+    val w = binding.bannerFrame.width.takeIf { it > 0 } ?: fallbackWidthPx.takeIf { it > 0 } ?: res.displayMetrics.widthPixels
+    val h = binding.bannerFrame.height.takeIf { it > 0 } ?: (spec.stageHeightPx + 96)
+    binding.bannerFrame.background = buildBannerAuraDrawable(accentColor, night, w, h)
 }

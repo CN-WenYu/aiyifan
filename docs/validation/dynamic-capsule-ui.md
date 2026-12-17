@@ -9,6 +9,13 @@
 - 离线真机上用测试下载源解除网络要求，在等待 Wi-Fi 与允许下载之间切换并验证调度。分别以 `orderPhase=seed`、`orderPhase=verify` 启动两个测试进程，验证跨影片分批添加、去重、暂停状态和顺序持久化。
 - 默认调试构建及 47 项相关单测通过，Android Lint 0 错误、143 警告。完整设备测试集因既有的控件资源及辅助函数引用失效而编译失败，本次用独立应用 ID 单独构建并运行排序设备用例。
 
+<a id="banner-23"></a>
+## 2026-12-17 首页轮播 #23 计时与静态指示器
+
+- Android API 35 模拟器离线，使用临时设备测试将本地样本交给实际的 `HomeBannerAdapter`。单张显示一枚满格胶囊。切至两张后，系统动画倍率为 0.5×、1×、2× 时，从周期开始计时，2.5 秒进度为 50%（容差 ±8 个百分点），5.4 秒已前进一页。倍率为 0 时进度满格且未翻页。截图位于本机 `/tmp/aiyi-22-final-{0.5,1,2,0}.png`，抓取时刻不同，仅用于外观检查。
+- Android 首页 42 项单测、Debug 构建与 Lint 通过。全量设备测试因其他页面测试引用已不存在的资源而无法编译，本次仅单独运行轮播用例。
+- HarmonyOS 的 `hero-spotlight.test.cjs` 验证单张满格、触摸重计时及减弱动画切换和取消监听。普通应用从 API 23 起可用[减弱动画查询与监听接口](https://github.com/openharmony/interface_sdk-js/blob/master/api/@ohos.accessibility.d.ts)，API 12–22 保留原有多张轮播。未完成 HAP 编译和设备验收。
+
 ## 2026-12-16 首页轮播 #5 与详情操作栏 #9
 
 - Pixel 6（API 36，1080×2400），手机 420 dpi，临时调至 260 dpi 模拟 665dp 平板宽度，已恢复。浅深色首页截图位于 `artifacts/banner-player/{phone,tablet}-{light,dark}-home.png`。详情操作栏见[播放详情复验](player-detail.md)。
