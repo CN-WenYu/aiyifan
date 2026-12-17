@@ -44,6 +44,7 @@ internal class DownloadRuntime private constructor(context: Context) {
     private val database = StandaloneDatabaseProvider(context)
     val cache = SimpleCache(File(context.filesDir, "offline_downloads"), NoOpCacheEvictor(), database)
     val snapshots = DownloadSnapshotStore(File(context.filesDir, "offline_download_metadata"))
+    val downloadCache = DownloadCache(cache, snapshots)
     val mutations = java.util.concurrent.ConcurrentHashMap<String, Mutex>()
     private val removalScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val pendingRemovals = MutableStateFlow<Set<String>>(emptySet())
@@ -57,9 +58,11 @@ internal class DownloadRuntime private constructor(context: Context) {
         val createDownloader: (DownloadRequest) -> Downloader = { prepared ->
             val decoded = DownloadMetadata.decode(prepared.data)
             val headers = decoded?.episode?.playbackHeaders.orEmpty()
+            val upstream = upstreamFor(request.id, headers, prepared.uri.toString())
+            val keys = if (isDeferred(request)) snapshots.source(request.id)?.keys else null
             val cacheSource = CacheDataSource.Factory().setCache(cache)
-                .setUpstreamDataSourceFactory(upstreamFor(request.id, headers, prepared.uri.toString()))
-                .setCacheKeyFactory(taskCacheKeys(request.id))
+                .setUpstreamDataSourceFactory(validatingUpstream(cache, upstream, prepared.isHls()))
+                .setCacheKeyFactory(taskCacheKeys(request.id, keys))
             val version = decoded?.hlsAdFilterVersion
             if (version != null) {
                 HlsDownloader(
@@ -73,12 +76,15 @@ internal class DownloadRuntime private constructor(context: Context) {
         if (isDeferred(request)) DeferredDownloader(request, snapshots,
             { queued -> requireNotNull(preparers[queued.id] ?: defaultPreparer).invoke(queued) },
             createDownloader,
-            { cache.keys.filter { it.startsWith(taskCachePrefix(request.id)) }.forEach(cache::removeResource) })
+            downloadCache)
         else createDownloader(request)
     }).apply {
         maxParallelDownloads = policy.prefs.getInt("parallel_downloads", 2).coerceIn(1, 4)
         minRetryCount = 4
-        policy.attach(this)
+    }
+    val queue = DownloadQueue(manager, policy).also {
+        manager.addListener(it)
+        policy.attach(manager, it)
     }
 
     fun removeCompleted(targets: List<DownloadTask>, remove: suspend (DownloadTask) -> Unit): Deferred<Boolean> {
@@ -116,8 +122,9 @@ internal class DownloadRuntime private constructor(context: Context) {
     }
 }
 
-internal fun taskCacheKeys(id: String) = CacheKeyFactory { spec ->
-    "${taskCachePrefix(id)}${CacheKeyFactory.DEFAULT.buildCacheKey(spec)}"
+internal fun taskCacheKeys(id: String, keys: DownloadCacheKeys? = null) = CacheKeyFactory { spec ->
+    val key = CacheKeyFactory.DEFAULT.buildCacheKey(spec)
+    taskCachePrefix(id) + (keys?.resolve(key) ?: key)
 }
 
 internal fun taskCachePrefix(id: String) = "${id.length}:$id:"

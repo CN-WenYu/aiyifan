@@ -213,7 +213,7 @@ object DownloadSelectionDialog {
         @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
         private fun prepare() {
             subPageBackCallback.isEnabled = false
-            val keys = detail.episodes.map { it.episodeKey }.filter { it in selected }
+            val keys = DownloadBatch.orderedKeys(detail.episodes, selected)
             val episodes = detail.episodes.associateBy { it.episodeKey }
             val reports = mutableListOf<DownloadPreparation>()
             stage = Stage.PREPARING

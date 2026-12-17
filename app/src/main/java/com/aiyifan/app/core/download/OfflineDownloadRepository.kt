@@ -87,7 +87,7 @@ class OfflineDownloadRepository(
     val parallelDownloads get() = manager.maxParallelDownloads
     fun setParallelDownloads(count: Int) {
         require(count in 1..4)
-        manager.maxParallelDownloads = count
+        runtime.queue.setParallelDownloads(count)
         preferences.edit { putInt("parallel_downloads", count) }
     }
 
@@ -97,12 +97,12 @@ class OfflineDownloadRepository(
 
     internal fun clearOnce(ids: Collection<String>) {
         ids.forEach { runtime.policy.grantOnce(it, false) }
-        runtime.policy.reconcile(manager)
+        runtime.policy.reconcile(runtime.queue)
     }
 
     internal fun allowOnce(ids: Collection<String>) {
         ids.forEach { runtime.policy.grantOnce(it, true) }
-        runtime.policy.reconcile(manager)
+        runtime.policy.reconcile(runtime.queue)
     }
 
     init {
@@ -136,12 +136,12 @@ class OfflineDownloadRepository(
         }
     }
 
-    internal fun reconcileNetwork() = runtime.policy.reconcile(manager)
+    internal fun reconcileNetwork() = runtime.policy.reconcile(runtime.queue)
 
     fun setMobileDataAllowed(allowed: Boolean) {
         checkMainThread()
         preferences.edit { putBoolean("mobile_data_allowed", allowed) }
-        runtime.policy.reconcile(manager)
+        runtime.policy.reconcile(runtime.queue)
         refresh()
     }
 
@@ -150,15 +150,19 @@ class OfflineDownloadRepository(
             initialized.await()
             val id = downloadId(detail.mediaKey, episode.episodeKey)
             if (readDownload(id) != null) return@withContext id
-            val metadata = DownloadMetadata(detail, episode, detail.episodes.indexOfFirst { it.episodeKey == episode.episodeKey }.coerceAtLeast(0), java.util.UUID.randomUUID().toString())
             runtime.filmMutation(detail.mediaKey).withLock {
                 withContext(Dispatchers.IO) { runtime.snapshots.saveFilm(detail) }
+                val metadata = DownloadMetadata(
+                    detail, episode, detail.episodes.indexOfFirst { it.episodeKey == episode.episodeKey }.coerceAtLeast(0),
+                    generation = java.util.UUID.randomUUID().toString(),
+                    queueOrder = runtime.queue.nextOrder(),
+                )
                 val request = deferredRequest(id, metadata)
                 runtime.preparers[id] = ::resolveAndPrepare
                 withContext(NonCancellable) {
                     startService()
                     runtime.policy.grantOnce(id, allowMobileOnce)
-                    manager.addDownload(request, runtime.policy.stopReason(id))
+                    manager.addDownload(request, runtime.queue.waitingReason(id))
                     manager.resumeDownloads()
                     awaitDownload(id) { it != null }
                     refreshNow()
@@ -184,9 +188,12 @@ class OfflineDownloadRepository(
         if (resume) startService()
         targets.forEach {
             if (!resume) runtime.policy.grantOnce(it.request.id, false)
-            manager.setStopReason(it.request.id, if (resume) runtime.policy.stopReason(it.request.id) else STOP_REASON_USER)
+            runtime.queue.setReason(it, if (resume) runtime.queue.waitingReason(it.request.id) else STOP_REASON_USER)
         }
-        if (resume) manager.resumeDownloads()
+        if (resume) {
+            runtime.queue.reconcile()
+            manager.resumeDownloads()
+        }
         // The manager listener publishes the resulting states, including downloads waiting for Wi-Fi.
     }
 
@@ -199,13 +206,27 @@ class OfflineDownloadRepository(
                 ?: throw IOException(context.getString(R.string.download_error_metadata))
             // Preserve the previous resolved request/cache until fresh resolution succeeds.
             if (!isDeferred(previous.request)) withContext(Dispatchers.IO) { runtime.snapshots.saveSource(null, previous.request) }
-            val request = deferredRequest(id, metadata.copy(generation = java.util.UUID.randomUUID().toString(), estimatedTotalBytes = null))
+            val failure = failureNotes.getString(id, null)
+            val reuse = failure == DownloadFailure.NETWORK.name || failure == DownloadFailure.NO_SPACE.name
+            val lastPercent = when {
+                previous.contentLength > 0 -> 100f * previous.bytesDownloaded / previous.contentLength
+                previous.bytesDownloaded > 0 -> previous.percentDownloaded
+                else -> metadata.retryPercent
+            }
+            val request = deferredRequest(id, metadata.copy(
+                generation = metadata.generation?.takeIf { reuse } ?: java.util.UUID.randomUUID().toString(),
+                estimatedTotalBytes = null,
+                queueOrder = metadata.queueOrder ?: previous.startTimeMs,
+                retryBytes = previous.bytesDownloaded.takeIf { it > 0 } ?: metadata.retryBytes,
+                retryPercent = lastPercent,
+            ))
             runtime.preparers[id] = ::resolveAndPrepare
             withContext(NonCancellable) {
                 startService()
-                manager.addDownload(request, runtime.policy.stopReason(id))
+                manager.addDownload(request, runtime.queue.waitingReason(id))
                 manager.resumeDownloads()
-                awaitDownload(id) { it != null && it.request.data.contentEquals(request.data) && it.state != Download.STATE_REMOVING }
+                awaitDownload(id) { it != null && it.request.data.contentEquals(request.data) &&
+                    it.state != Download.STATE_REMOVING && (it.state != Download.STATE_FAILED || it.updateTimeMs != previous.updateTimeMs) }
                 refreshNow()
             }
         }
@@ -280,7 +301,7 @@ class OfflineDownloadRepository(
     /** No upstream and no writer: missing cache data fails locally without any network fallback. */
     fun offlineDataSourceFactory(downloadId: String): DataSource.Factory = CacheDataSource.Factory()
         .setCache(runtime.cache)
-        .setCacheKeyFactory(taskCacheKeys(downloadId))
+        .setCacheKeyFactory(taskCacheKeys(downloadId, runtime.snapshots.source(downloadId)?.keys))
         .setUpstreamDataSourceFactory(null)
         .setCacheWriteDataSinkFactory(null)
 
@@ -384,7 +405,7 @@ class OfflineDownloadRepository(
     suspend fun recoverFromForeground() = withContext(Dispatchers.Main.immediate) {
         awaitLoaded()
         if (tasks.value.any {
-                it.download.stopReason == Download.STOP_REASON_NONE &&
+                it.download.stopReason == STOP_REASON_QUEUE || it.download.stopReason == Download.STOP_REASON_NONE &&
                     it.download.state in listOf(Download.STATE_QUEUED, Download.STATE_DOWNLOADING, Download.STATE_REMOVING, Download.STATE_RESTARTING)
             }) {
             startService()
@@ -397,9 +418,9 @@ class OfflineDownloadRepository(
         // Global pause suppresses helper restart immediately; per-item reasons survive process death.
         manager.pauseDownloads()
         manager.currentDownloads.filter {
-            it.stopReason == Download.STOP_REASON_NONE &&
+            it.stopReason == STOP_REASON_QUEUE || it.stopReason == Download.STOP_REASON_NONE &&
                 (it.state == Download.STATE_QUEUED || it.state == Download.STATE_DOWNLOADING)
-        }.forEach { manager.setStopReason(it.request.id, STOP_REASON_TIMEOUT) }
+        }.forEach { runtime.queue.setReason(it, STOP_REASON_TIMEOUT) }
         refresh()
     }
 
@@ -422,11 +443,16 @@ class OfflineDownloadRepository(
                     ?.takeIf { it.generation == original?.generation }?.request else download.request
                 val metadata = prepared?.let { DownloadMetadata.decode(it.data) } ?: original
                 metadata?.detail?.mediaKey?.let(runtime.snapshots::film)
+                val retry = original?.takeIf {
+                    it.retryBytes > 0 && download.bytesDownloaded == 0L && download.contentLength <= 0 &&
+                        download.state != Download.STATE_COMPLETED
+                }
                 DownloadTask(download, metadata,
-                    percentDownloaded = if (prepared == null) -1f else download.percentDownloaded,
+                    bytesDownloaded = retry?.retryBytes ?: download.bytesDownloaded,
+                    percentDownloaded = retry?.retryPercent ?: download.percentDownloaded,
                     failure = failureNotes.getString(download.request.id, null)
                     ?.let { name -> DownloadFailure.entries.firstOrNull { it.name == name } },
-                    preparing = prepared == null && download.state == Download.STATE_DOWNLOADING)
+                    preparing = retry == null && prepared == null && download.state == Download.STATE_DOWNLOADING)
             }.sortedByDescending { it.download.startTimeMs }
         }
     }
@@ -466,10 +492,8 @@ class OfflineDownloadRepository(
         try {
             runtime.policy.enforce(request.id)
             val resolved = catalog.resolveDownload(original.detail, original.episode)
-            val prepared = prepareRequest(request.id, original.copy(episode = resolved))
-            runtime.policy.enforce(request.id)
             cachePoster(original.detail)
-            prepared
+            prepareRequest(request.id, original.copy(episode = resolved))
         } catch (error: kotlinx.coroutines.CancellationException) { throw error }
         catch (error: DownloadPreparationException) { throw error }
         catch (error: Exception) { throw DownloadPreparationException(error) }
@@ -532,6 +556,29 @@ class OfflineDownloadRepository(
         val item = MediaItem.Builder().setUri(uri).apply {
             if (type == C.CONTENT_TYPE_HLS) setMimeType(MimeTypes.APPLICATION_M3U8)
         }.build()
+        val upstream = runtime.upstreamFor(id, resolved.episode.playbackHeaders, mediaUrl)
+        return withContext(Dispatchers.IO) {
+            val previous = runtime.snapshots.source(id)
+            val candidate = DownloadRequest.Builder(id, uri)
+                .setMimeType(item.localConfiguration?.mimeType)
+                .setStreamKeys(previous?.request?.streamKeys.orEmpty())
+                .setData(metadata.encode()).build()
+            runtime.downloadCache.prepare(candidate, upstream) { source ->
+                withContext(Dispatchers.Main.immediate) {
+                    selectTracks(id, metadata, item, type, source).also { runtime.policy.enforce(id) }
+                }
+            }
+        }
+    }
+
+    private suspend fun selectTracks(
+        id: String,
+        metadata: DownloadMetadata,
+        item: MediaItem,
+        type: Int,
+        upstream: DataSource.Factory,
+    ): DownloadRequest {
+        val filterVersion = metadata.hlsAdFilterVersion
         val parameters = DownloadHelper.getDefaultTrackSelectorParameters(context).buildUpon()
             .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
             .setForceHighestSupportedBitrate(true)
@@ -540,7 +587,6 @@ class OfflineDownloadRepository(
             .setExceedAudioConstraintsIfNecessary(true)
             .build()
         // Also prepare progressive sources so encrypted MP4 tracks are rejected before enqueueing.
-        val upstream = runtime.upstreamFor(id, resolved.episode.playbackHeaders, mediaUrl)
         val loadPolicy = DefaultLoadErrorHandlingPolicy(3)
         val source = if (filterVersion != null) {
             HlsMediaSource.Factory(upstream)

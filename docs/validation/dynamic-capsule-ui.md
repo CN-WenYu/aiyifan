@@ -2,6 +2,13 @@
 
 关联需求清单：[dynamic-capsule-ui.md](../requirements/dynamic-capsule-ui.md) · 设计基准：[dynamic-capsule-ui.md](../design/dynamic-capsule-ui.md)
 
+## 2026-12-17 · #22 下载任务顺序
+
+- Pixel 6（API 36）与 soloRootAndroid11（API 30，1080px、260dpi，约 665dp 宽）运行 `DownloadOrderDeviceTest`。设置 `queueScreenshots=true` 采集下载任务页，截图见 `artifacts/download-order/{phone,tablet}/queue-{failed,retry}-{light,dark}.png`。浅深色下第 1 集失败和重试排队时均保持首行，第 2、3 集继续准备。
+- 倒序提供 20 集，用受控的下载源模拟失败，记录 Media3 进入下载中的任务。首次启动按 1–20 排列。并发 2 时让第 1 集失败，第 3 集接替，重试第 1 集后释放第 2 集的空位，第 1 集优先启动。验证 1–4 个并发位、暂停及批量恢复、删除重加排末尾。
+- 离线真机上用测试下载源解除网络要求，在等待 Wi-Fi 与允许下载之间切换并验证调度。分别以 `orderPhase=seed`、`orderPhase=verify` 启动两个测试进程，验证跨影片分批添加、去重、暂停状态和顺序持久化。
+- 默认调试构建及 47 项相关单测通过，Android Lint 0 错误、143 警告。完整设备测试集因既有的控件资源及辅助函数引用失效而编译失败，本次用独立应用 ID 单独构建并运行排序设备用例。
+
 ## 2026-12-16 首页轮播 #5 与详情操作栏 #9
 
 - Pixel 6（API 36，1080×2400），手机 420 dpi，临时调至 260 dpi 模拟 665dp 平板宽度，已恢复。浅深色首页截图位于 `artifacts/banner-player/{phone,tablet}-{light,dark}-home.png`。详情操作栏见[播放详情复验](player-detail.md)。

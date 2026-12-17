@@ -23,6 +23,16 @@ object EpisodeTitles {
     /** 画质串：「576P」「1080P」「4K」这类是分辨率，不是集号。 */
     private val RESOLUTION = Regex("""^\s*(?:\d{3,4}\s*p|\d{1,4}\s*k)\s*$""", RegexOption.IGNORE_CASE)
 
+    /** 排序时保留番剧小数集号，沿用选集界面的标题前缀和画质判定。 */
+    fun sortNumber(title: String): java.math.BigDecimal? {
+        if (RESOLUTION.matches(title)) return null
+        val digits = ORDINAL_PREFIX.find(title)?.groups?.get(1) ?: return null
+        val suffix = title.substring(digits.range.last + 1)
+        val fraction = if (suffix.startsWith('.')) suffix.drop(1).takeWhile(Char::isDigit) else ""
+        return if (fraction.isEmpty()) digits.value.toBigDecimalOrNull()
+        else "${digits.value}.$fraction".toBigDecimalOrNull()
+    }
+
     /**
      * 集号：优先取标题里的数字；标题里没有时用条目在列表中的位置 [position]。
      *

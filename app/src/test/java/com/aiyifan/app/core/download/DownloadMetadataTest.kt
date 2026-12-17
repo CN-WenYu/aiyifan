@@ -33,9 +33,29 @@ class DownloadMetadataTest {
         assertNull(DownloadMetadata.decode("{\"version\":1}".toByteArray()))
     }
 
-    @Test fun `retry compares full signed uri and never strips query parameters`() {
-        assertFalse(requiresDownloadReplacement("https://c/v?token=one", "https://c/v?token=one"))
-        assertTrue(requiresDownloadReplacement("https://c/v?token=one", "https://c/v?token=two"))
+    @Test fun `original queue order survives retries and older snapshots can omit it`() {
+        val legacy = DownloadMetadata(detail, episode, 1)
+        assertNull(DownloadMetadata.decode(legacy.encode())!!.queueOrder)
+        val retry = legacy.copy(queueOrder = 1_800_000_000_001L).copy(generation = "retry")
+        assertEquals(retry.queueOrder, DownloadMetadata.decode(retry.encode())!!.queueOrder)
+    }
+
+    @Test fun `signed url refresh still requires the original episode source and quality`() {
+        val old = DownloadMetadata(detail, episode, 0, retryBytes = 150, retryPercent = 50f)
+        assertEquals(old, DownloadMetadata.decode(old.encode()))
+        assertTrue(sameDownloadSource(old, old.copy(episode = episode.copy(mediaUrl = "https://cdn.example/video.m3u8?token=new"))))
+        assertFalse(sameDownloadSource(old, old.copy(episode = episode.copy(resolution = "720p"))))
+        assertFalse(sameDownloadSource(old, old.copy(episode = episode.copy(playbackSourceId = "other"))))
+        assertFalse(sameDownloadSource(old, old.copy(hlsAdFilterVersion = 2)))
+    }
+
+    @Test fun `resume requires strong ETag and matching full range length`() {
+        val headers = mapOf("etag" to listOf("\"v1\""), "content-range" to listOf("bytes 50-99/100"))
+        assertEquals(ResourceVersion("\"v1\"", 100), headers.resourceVersion(50))
+        assertNull(headers.resourceVersion(40))
+        assertNull((headers + ("etag" to listOf("W/\"v1\""))).resourceVersion(50))
+        assertNull((headers + ("content-length" to listOf("40"))).resourceVersion(50))
+        assertNull(mapOf("Content-Length" to listOf("100")).resourceVersion(0))
     }
 
     @Test fun `persists anime source binding fields mime type and anti-hotlink headers`() {

@@ -213,7 +213,7 @@ class DownloadLibraryFragment : Fragment(R.layout.fragment_download_library) {
         val binding = views ?: return
         val context = requireContext()
         val pending = repository.pendingCompletedRemovals.value
-        val queue = repository.tasks.value.filter { it.inQueue && it.id !in pending }
+        val queue = repository.tasks.value.orderedQueue().filterNot { it.id in pending }
         val ordered = sortedFilms()
         adapter.submitList(ordered.map {
             val key = it.detail.mediaKey

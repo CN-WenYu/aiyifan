@@ -585,7 +585,7 @@ class OfflineDownloadDeviceTest {
                     val film = (0 until films.childCount).map(films::getChildAt).first { row ->
                         row.findViewById<TextView>(R.id.title).text == "离线下载验证"
                     }
-                    film.performClick()
+                    film.findViewById<View>(R.id.filmCard).performClick()
                 }
                 fun visibleCollection() = ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED)
                     .filterIsInstance<DownloadCollectionActivity>().singleOrNull()
@@ -593,7 +593,7 @@ class OfflineDownloadDeviceTest {
                     withContext(Dispatchers.Main) {
                         val rows = visibleCollection()?.findViewById<androidx.recyclerview.widget.RecyclerView>(R.id.episodes)
                         val row = rows?.findViewHolderForAdapterPosition(1)?.itemView ?: return@withContext false
-                        row.performClick()
+                        row.findViewById<View>(R.id.episodeCard).performClick()
                     }
                 }
                 await {
@@ -661,7 +661,10 @@ class OfflineDownloadDeviceTest {
                     assertEquals(3, repository.manager.maxParallelDownloads)
                     it.findViewById<View>(R.id.startAllButton).performClick()
                 }
-                await { ids.all { repository.get(it)?.download?.stopReason == Download.STOP_REASON_NONE } }
+                await {
+                    ids.count { repository.get(it)?.download?.stopReason == Download.STOP_REASON_NONE } == 3 &&
+                        repository.get(ids.last())?.download?.stopReason == com.aiyifan.app.core.download.STOP_REASON_QUEUE
+                }
                 suspend fun awaitBatchLabel(label: Int) = await {
                     var matches = false
                     scenario.onActivity {
@@ -681,7 +684,7 @@ class OfflineDownloadDeviceTest {
                         val statuses = (0 until list.childCount).map { list.getChildAt(it).findViewById<android.widget.TextView>(R.id.status) }
                         verified = title.layout?.getEllipsisCount(0)?.let { it > 0 } == true &&
                             episode.width > 0 && episode.layout?.getEllipsisCount(0) == 0 &&
-                            statuses.any { it.text == "排队中" && it.currentTextColor == activity.getColor(R.color.download_queued_text) }
+                            statuses.any { it.text.startsWith("排队中") && it.currentTextColor == activity.getColor(R.color.download_queued_text) }
                     }
                     verified
                 }
@@ -767,6 +770,82 @@ class OfflineDownloadDeviceTest {
     }
 
     @Test(timeout = 120_000)
+    fun interruptedMp4RetriesOnlyMissingBytesAndRejectsChangedVersion() = runBlocking {
+        val server = FixtureServer(instrumentation.context)
+        var resolutions = 0
+        val repository = withContext(Dispatchers.Main) {
+            OfflineDownloadRepository(context, object : CatalogRepository by FakeCatalogRepository() {
+                override suspend fun resolveDownload(detail: VideoDetail, episode: Episode): Episode {
+                    resolutions++
+                    return episode.copy(mediaUrl = server.url("/playback-test.mp4?token=$resolutions"))
+                }
+            })
+        }
+        val runtime = withContext(Dispatchers.Main) { DownloadRuntime.get(context) }
+        val episode = Episode("mp4", "1", 1, null)
+        val detail = VideoDetail("mp4-resume", "续传", "", 1, episodes = listOf(episode))
+        val id = downloadId(detail.mediaKey, episode.episodeKey)
+        val previousNetwork = repository.mobileDataAllowed
+        val requirements = withContext(Dispatchers.Main) { repository.manager.requirements }
+        val previousRetries = withContext(Dispatchers.Main) { repository.manager.minRetryCount }
+        val bytes = instrumentation.context.assets.open("playback-test.mp4").use { it.readBytes() }
+        val half = bytes.size / 2
+        try {
+            withContext(Dispatchers.Main) {
+                repository.manager.requirements = Requirements(0)
+                repository.manager.minRetryCount = 0
+                repository.setMobileDataAllowed(true)
+                repository.remove(id)
+            }
+            for (mode in listOf("network", "expired", "changed", "ignoredRange")) {
+                resolutions = 0
+                server.ignoreRange = false
+                server.mp4Version = "v1"
+                server.cutMp4 = { runtime.snapshots.source(id) != null }
+                withContext(Dispatchers.Main) { repository.enqueue(detail, episode) }
+                await { repository.get(id)?.download?.state == Download.STATE_FAILED }
+                assertEquals(half.toLong(), repository.get(id)!!.bytesDownloaded)
+                server.cutMp4 = null
+                val refresh = mode == "expired" || mode == "changed"
+                if (refresh) {
+                    server.rejectMp4 = true
+                    withContext(Dispatchers.Main) { repository.retry(id) }
+                    await { repository.get(id)?.download?.state == Download.STATE_FAILED }
+                    assertEquals(com.aiyifan.app.core.download.DownloadFailure.EXPIRED, repository.get(id)?.failure)
+                    server.rejectMp4 = false
+                }
+                if (mode == "changed") server.mp4Version = "v2"
+                server.ignoreRange = mode == "ignoredRange"
+                server.transfers.clear()
+                withContext(Dispatchers.Main) { repository.retry(id) }
+                await { repository.get(id)?.download?.state == Download.STATE_COMPLETED }
+                val transfers = server.transfers.toList()
+                assertEquals(if (refresh) 2 else 1, resolutions)
+                if (mode == "changed" || mode == "ignoredRange") {
+                    assertTrue(transfers.toString(), transfers.contains(0 to bytes.size))
+                } else {
+                    assertTrue(transfers.toString(), transfers.contains(half to (bytes.size - half)))
+                    assertTrue(transfers.toString(), transfers.sumOf { it.second } <= bytes.size - half + 1)
+                }
+                val request = repository.offlineRequest(id)
+                val input = androidx.media3.datasource.DataSourceInputStream(
+                    repository.offlineDataSourceFactory(id).createDataSource(), androidx.media3.datasource.DataSpec(request.uri))
+                assertArrayEquals(bytes, input.use { it.readBytes() })
+                withContext(Dispatchers.Main) { repository.remove(id) }
+                assertFalse(runtime.cache.keys.any { it.startsWith(com.aiyifan.app.core.download.taskCachePrefix(id)) })
+            }
+        } finally {
+            withContext(Dispatchers.Main) {
+                repository.remove(id)
+                repository.setMobileDataAllowed(previousNetwork)
+                repository.manager.requirements = requirements
+                repository.manager.minRetryCount = previousRetries
+            }
+            server.close()
+        }
+    }
+
+    @Test(timeout = 120_000)
     fun failedSegmentsRetryWithFreshUrlAndLiveSourcesFailWithExplicitReason() = runBlocking {
         val server = FixtureServer(instrumentation.context)
         var freshUrl = server.url("/download/aes/index.m3u8?version=old")
@@ -783,29 +862,64 @@ class OfflineDownloadDeviceTest {
         val episode = Episode("retry", "失败重试验证", 0, freshUrl)
         val detail = VideoDetail("offline-errors-fixture", "下载错误验证", "", 1, episodes = listOf(episode))
         val id = downloadId(detail.mediaKey, episode.episodeKey)
+        val requirements = withContext(Dispatchers.Main) { repository.manager.requirements }
+        val retries = withContext(Dispatchers.Main) { repository.manager.minRetryCount }
         try {
-            withContext(Dispatchers.Main) { repository.setMobileDataAllowed(true) }
+            withContext(Dispatchers.Main) {
+                repository.manager.requirements = Requirements(0)
+                repository.manager.minRetryCount = 1
+                repository.setMobileDataAllowed(true)
+            }
+            server.segmentToken = "first"
             server.rejectLaterSegments = true
             withContext(Dispatchers.Main) { repository.enqueue(detail, episode) }
             await { repository.get(id)?.download?.state == Download.STATE_FAILED }
             assertEquals(com.aiyifan.app.core.download.DownloadFailure.EXPIRED, repository.get(id)?.failure)
+            val savedBytes = repository.get(id)!!.bytesDownloaded
+            assertTrue(savedBytes > 0)
+            val firstSegments = server.requests.count { it.endsWith("index0.ts") }
+            assertTrue(firstSegments > 0)
             resolveFails = true
             withContext(Dispatchers.Main) { repository.retry(id) }
             await { repository.get(id)?.download?.state == Download.STATE_FAILED }
             assertEquals(com.aiyifan.app.core.download.DownloadFailure.PREPARATION, repository.get(id)?.failure)
+            assertEquals(savedBytes, repository.get(id)!!.bytesDownloaded)
             resolveFails = false
             server.rejectLaterSegments = false
+            server.segmentToken = "next"
             freshUrl = server.url("/download/aes/index.m3u8?version=new")
             withContext(Dispatchers.Main) { repository.retry(id) }
             await { repository.get(id)?.download?.state == Download.STATE_COMPLETED }
             assertEquals(freshUrl, withContext(Dispatchers.Main) { repository.offlineRequest(id).uri.toString() })
+            assertEquals(firstSegments, server.requests.count { it.endsWith("index0.ts") })
+            assertTrue(server.segmentRanges.toString(), server.segmentRanges.contains("/download/aes/index1.ts" to "bytes=0-0"))
+            assertEquals(1, server.segmentRanges.count { it.first.endsWith("index1.ts") && it.second == null })
+            assertTrue(server.segmentRanges.count { it.first.endsWith("index3.ts") && it.second == null } >= 2)
+            val engine = withContext(Dispatchers.Main) {
+                Media3PlaybackEngine(ExoPlayer.Builder(context).build(), repository, context)
+            }
+            try {
+                withContext(Dispatchers.Main) {
+                    engine.setOfflineMedia(id)
+                    engine.prepare()
+                    engine.seekTo(2_500)
+                }
+                await { withContext(Dispatchers.Main) { engine.isReady && !engine.hasPlaybackError } }
+            } finally {
+                withContext(Dispatchers.Main) { engine.release() }
+            }
             withContext(Dispatchers.Main) { repository.remove(id) }
             freshUrl = server.url("/download/live.m3u8")
             withContext(Dispatchers.Main) { repository.enqueue(detail, episode) }
             await { repository.get(id)?.download?.state == Download.STATE_FAILED }
             assertEquals(com.aiyifan.app.core.download.DownloadFailure.LIVE, repository.get(id)?.failure)
         } finally {
-            withContext(Dispatchers.Main) { repository.remove(id); repository.setMobileDataAllowed(previousNetwork) }
+            withContext(Dispatchers.Main) {
+                repository.remove(id)
+                repository.setMobileDataAllowed(previousNetwork)
+                repository.manager.requirements = requirements
+                repository.manager.minRetryCount = retries
+            }
             server.close()
         }
     }
@@ -953,6 +1067,13 @@ internal class FixtureServer(
     val firstPreviewRangeDisconnected = CountDownLatch(1)
     @Volatile private var closed = false
     @Volatile var rejectLaterSegments = false
+    @Volatile var segmentToken: String? = null
+    val segmentRanges = CopyOnWriteArrayList<Pair<String, String?>>()
+    @Volatile var cutMp4: (() -> Boolean)? = null
+    @Volatile var rejectMp4 = false
+    @Volatile var ignoreRange = false
+    @Volatile var mp4Version = "v1"
+    val transfers = CopyOnWriteArrayList<Pair<Int, Int>>()
     init {
         workers.execute {
             while (!closed) {
@@ -974,12 +1095,21 @@ internal class FixtureServer(
             if (line.startsWith("Range:", true)) range = line.substringAfter(':').trim()
         }
         requests += path
-        if (rejectLaterSegments && path.endsWith("index2.ts")) {
+        if (ignoreRange) range = null
+        if (path.endsWith(".ts")) segmentRanges.add(path to range)
+        val rejectedSegment = if (segmentToken != null) "index6.ts" else "index2.ts"
+        if ((rejectLaterSegments && path.endsWith(rejectedSegment)) || (rejectMp4 && path.endsWith(".mp4"))) {
             client.getOutputStream().write("HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".toByteArray())
             return
         }
         if (path.endsWith(".ts") && segmentDelayMs > 0) Thread.sleep(segmentDelayMs)
         val bytes = when (path) {
+            "/download/aes/index.m3u8" -> assetsContext.assets.open("download/aes/index.m3u8")
+                .bufferedReader().use { it.readText() }.let { manifest ->
+                    val token = segmentToken ?: return@let manifest
+                    manifest.replace("index1.ts", "index1.ts?token=$token")
+                        .replace("index3.ts", "index3.ts?expires=$token")
+                }.toByteArray()
             "/download/ad-master.m3u8" -> """
                 #EXTM3U
                 #EXT-X-STREAM-INF:BANDWIDTH=150000,RESOLUTION=320x180
@@ -1015,6 +1145,9 @@ internal class FixtureServer(
         val headers = buildString {
             append("HTTP/1.1 $status\r\nContent-Type: $type\r\nContent-Length: ${end - start + 1}\r\nAccept-Ranges: bytes\r\n")
             if (range != null) append("Content-Range: bytes $start-$end/${bytes.size}\r\n")
+            if (path.endsWith(".mp4")) append("ETag: \"$mp4Version\"\r\n")
+            if (path.endsWith("index1.ts")) append("ETag: \"same\"\r\n")
+            if (path.endsWith("index3.ts")) append("ETag: \"$segmentToken\"\r\n")
             append("Connection: close\r\n\r\n")
         }
         val output = client.getOutputStream()
@@ -1030,7 +1163,9 @@ internal class FixtureServer(
             if (disconnected) firstPreviewRangeDisconnected.countDown()
             return
         }
-        output.write(bytes, start, end - start + 1)
+        val count = if (path.endsWith(".mp4") && cutMp4?.invoke() == true) bytes.size / 2 else end - start + 1
+        if (path.endsWith(".mp4")) transfers.add(start to count)
+        output.write(bytes, start, count)
         output.flush()
     }
     override fun close() { closed = true; runCatching { socket.close() }; workers.shutdownNow() }

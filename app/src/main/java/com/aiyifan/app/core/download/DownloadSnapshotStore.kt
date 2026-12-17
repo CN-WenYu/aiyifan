@@ -17,7 +17,7 @@ import java.util.concurrent.ConcurrentHashMap
 internal class DownloadSnapshotStore(private val directory: File) {
     private val requests = ConcurrentHashMap<String, PreparedSource>()
     private val films = ConcurrentHashMap<String, VideoDetail>()
-    data class PreparedSource(val generation: String?, val request: DownloadRequest)
+    data class PreparedSource(val generation: String?, val request: DownloadRequest, val keys: DownloadCacheKeys)
 
     @Synchronized fun source(id: String): PreparedSource? = requests[id] ?: runCatching {
         val json = JSONObject(AtomicFile(file("source", id)).readFully().toString(Charsets.UTF_8))
@@ -29,16 +29,21 @@ internal class DownloadSnapshotStore(private val directory: File) {
             .setStreamKeys(List(keys.length()) { index -> keys.getJSONArray(index).let { StreamKey(it.getInt(0), it.getInt(1), it.getInt(2)) } })
             .setData(json.getString("metadata").toByteArray(Charsets.UTF_8)).build()
         require(DownloadMetadata.decode(request.data) != null)
-        PreparedSource(json.optionalText("generation"), request).also { requests[id] = it }
+        val aliases = json.optJSONObject("aliases")
+        val cacheKeys = DownloadCacheKeys(json.optString("scope", ""), buildMap {
+            aliases?.keys()?.forEach { put(it, aliases.getString(it)) }
+        })
+        PreparedSource(json.optionalText("generation"), request, cacheKeys).also { requests[id] = it }
     }.getOrNull()
 
-    @Synchronized fun saveSource(generation: String?, request: DownloadRequest) {
+    @Synchronized fun saveSource(generation: String?, request: DownloadRequest, keys: DownloadCacheKeys = DownloadCacheKeys()) {
         val json = JSONObject().put("version", 1).put("generation", generation)
+            .put("scope", keys.scope).put("aliases", JSONObject(keys.aliases))
             .put("uri", request.uri.toString()).put("mime", request.mimeType).put("cacheKey", request.customCacheKey)
             .put("metadata", request.data.toString(Charsets.UTF_8))
             .put("keys", JSONArray().apply { request.streamKeys.forEach { put(JSONArray(listOf(it.periodIndex, it.groupIndex, it.streamIndex))) } })
         write(file("source", request.id), json.toString().toByteArray(Charsets.UTF_8))
-        requests[request.id] = PreparedSource(generation, request)
+        requests[request.id] = PreparedSource(generation, request, keys)
     }
 
     @Synchronized fun removeSource(id: String) {

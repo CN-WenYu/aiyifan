@@ -83,4 +83,4 @@ class WifiDownloadJob : JobService(), DownloadManager.Listener {
 
 private val Download.needsNetworkRecovery: Boolean
     get() = state == Download.STATE_QUEUED || state == Download.STATE_DOWNLOADING ||
-        (state == Download.STATE_STOPPED && stopReason == STOP_REASON_WIFI)
+        (state == Download.STATE_STOPPED && (stopReason == STOP_REASON_WIFI || stopReason == STOP_REASON_QUEUE))

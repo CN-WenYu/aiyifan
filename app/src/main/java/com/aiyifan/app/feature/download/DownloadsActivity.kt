@@ -23,6 +23,7 @@ import androidx.activity.OnBackPressedCallback
 import com.aiyifan.app.core.download.DownloadQueueAction
 import com.aiyifan.app.core.download.DownloadTask
 import com.aiyifan.app.core.download.OfflineDownloadRepository
+import com.aiyifan.app.core.download.STOP_REASON_QUEUE
 import com.aiyifan.app.core.ui.PeekMenuAction
 import com.aiyifan.app.core.ui.SwipeRevealLayout
 import com.aiyifan.app.core.ui.PressFeedbackTier
@@ -211,7 +212,7 @@ class DownloadsActivity : AppCompatActivity() {
     }
 
     private fun render() {
-        val active = repository.tasks.value.filter { it.inQueue }
+        val active = repository.tasks.value.orderedQueue()
         val ids = selectableIds()
         if (loaded) selected.retainAll(ids)
         exitEdit.isEnabled = editing
@@ -494,19 +495,31 @@ class DownloadsActivity : AppCompatActivity() {
         get() = queueAction != null || (metadata != null && download.state == Download.STATE_FAILED)
 
     private val DownloadTask.canStart: Boolean
-        get() = metadata != null && download.state in listOf(Download.STATE_FAILED, Download.STATE_STOPPED)
+        get() = metadata != null && download.stopReason != STOP_REASON_QUEUE &&
+            download.state in listOf(Download.STATE_FAILED, Download.STATE_STOPPED)
 
     private fun startTasks(ids: Set<String>) {
         fun startable(id: String) = id !in busy && repository.get(id)?.canStart == true
         val targets = ids.filterTo(linkedSetOf(), ::startable)
         confirmDownloadNetwork(targets, ::startable) { once ->
             val current = targets.filter(::startable)
-            if (once) repository.allowOnce(current)
-            current.forEach { id ->
-                when (repository.get(id)?.download?.state) {
-                    Download.STATE_FAILED -> operation(id) { repository.retry(id) }
-                    Download.STATE_STOPPED -> operation(id) { repository.resume(id) }
-                    else -> Unit
+            busy.addAll(current)
+            render()
+            lifecycleScope.launch {
+                try {
+                    // A retry reads the index asynchronously. Finish submitting it before later resumes.
+                    for (id in current) {
+                        if (once) repository.allowOnce(listOf(id))
+                        runOperation {
+                            when (repository.get(id)?.download?.state) {
+                                Download.STATE_FAILED -> repository.retry(id)
+                                Download.STATE_STOPPED -> repository.resume(id)
+                            }
+                        }
+                    }
+                } finally {
+                    busy.removeAll(current.toSet())
+                    render()
                 }
             }
         }
@@ -516,14 +529,18 @@ class DownloadsActivity : AppCompatActivity() {
         if (!busy.add(id)) return
         render()
         lifecycleScope.launch {
-            try { block() }
-            catch (error: CancellationException) { throw error }
-            catch (_: com.aiyifan.app.core.download.DownloadNetworkUnavailableException) {
-                Toast.makeText(this@DownloadsActivity, R.string.download_retry_network_unavailable, Toast.LENGTH_LONG).show()
-            }
-            catch (_: Exception) { showOperationFailure() }
+            try { runOperation(block) }
             finally { busy.remove(id); render() }
         }
+    }
+
+    private suspend fun runOperation(block: suspend () -> Unit) {
+        try { block() }
+        catch (error: CancellationException) { throw error }
+        catch (_: com.aiyifan.app.core.download.DownloadNetworkUnavailableException) {
+            Toast.makeText(this, R.string.download_retry_network_unavailable, Toast.LENGTH_LONG).show()
+        }
+        catch (_: Exception) { showOperationFailure() }
     }
 
     private fun showOperationFailure() {

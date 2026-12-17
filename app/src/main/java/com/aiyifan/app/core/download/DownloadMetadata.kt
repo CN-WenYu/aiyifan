@@ -11,9 +11,6 @@ import org.json.JSONObject
 fun downloadId(mediaKey: String, episodeKey: String): String =
     "${mediaKey.length}:$mediaKey${episodeKey.length}:$episodeKey"
 
-internal fun requiresDownloadReplacement(previousUrl: String, resolvedUrl: String): Boolean =
-    previousUrl != resolvedUrl
-
 data class DownloadTask(
     val download: Download,
     val metadata: DownloadMetadata?,
@@ -24,6 +21,7 @@ data class DownloadTask(
     val preparing: Boolean = false,
 ) {
     val id: String get() = download.request.id
+    internal val queueOrder: Long get() = metadata?.queueOrder ?: download.startTimeMs
     internal val usableEstimatedTotalBytes: Long?
         get() = metadata?.estimatedTotalBytes?.takeIf { it > bytesDownloaded.coerceAtLeast(0) }
 
@@ -43,7 +41,10 @@ internal enum class DownloadQueueAction {
     companion object {
         fun forDownload(download: Download): DownloadQueueAction? = when (download.state) {
             Download.STATE_QUEUED, Download.STATE_DOWNLOADING -> PAUSE
-            Download.STATE_STOPPED -> if (download.stopReason == STOP_REASON_WIFI) PAUSE else RESUME
+            Download.STATE_STOPPED -> when (download.stopReason) {
+                STOP_REASON_WIFI, STOP_REASON_QUEUE -> PAUSE
+                else -> RESUME
+            }
             else -> null
         }
     }
@@ -51,7 +52,11 @@ internal enum class DownloadQueueAction {
 
 /** Only an offline playback snapshot is stored; favorites, history and unrelated episodes stay out. */
 data class DownloadMetadata(val detail: VideoDetail, val episode: Episode, val episodeOrder: Int,
-    val generation: String? = null, val estimatedTotalBytes: Long? = null, val hlsAdFilterVersion: Int? = null) {
+    val generation: String? = null, val estimatedTotalBytes: Long? = null, val hlsAdFilterVersion: Int? = null,
+    val queueOrder: Long? = null,
+    val retryBytes: Long = 0,
+    val retryPercent: Float = -1f,
+) {
     fun encode(): ByteArray = JSONObject().apply {
         put("version", 2)
         put("generation", generation)
@@ -62,6 +67,11 @@ data class DownloadMetadata(val detail: VideoDetail, val episode: Episode, val e
         put("coverUrl", detail.coverUrl)
         put("videoType", detail.videoType)
         put("episodeOrder", episodeOrder)
+        put("queueOrder", queueOrder)
+        if (retryBytes > 0) {
+            put("retryBytes", retryBytes)
+            put("retryPercent", retryPercent)
+        }
         put("episode", JSONObject().apply {
             put("episodeKey", episode.episodeKey)
             put("episodeTitle", episode.episodeTitle)
@@ -121,7 +131,8 @@ data class DownloadMetadata(val detail: VideoDetail, val episode: Episode, val e
                 (generation != null || !episode.mediaUrl.isNullOrBlank()))
             DownloadMetadata(detail, episode, json.getInt("episodeOrder"), generation,
                 json.optionalLong("estimatedTotalBytes")?.takeIf { it > 0 },
-                json.optInt("hlsAdFilterVersion").takeIf { it > 0 })
+                json.optInt("hlsAdFilterVersion").takeIf { it > 0 }, json.optionalLong("queueOrder"),
+                json.optLong("retryBytes", 0), json.optDouble("retryPercent", -1.0).toFloat())
         }.getOrNull()
 
         private fun JSONObject.optionalString(key: String): String? =

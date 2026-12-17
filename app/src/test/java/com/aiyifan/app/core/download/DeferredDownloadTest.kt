@@ -1,6 +1,11 @@
 package com.aiyifan.app.core.download
 
 import android.net.Uri
+import androidx.media3.datasource.DataSource
+import androidx.media3.datasource.cache.NoOpCacheEvictor
+import androidx.media3.datasource.cache.SimpleCache
+import androidx.media3.database.StandaloneDatabaseProvider
+import org.junit.After
 import androidx.media3.exoplayer.offline.DownloadRequest
 import androidx.media3.exoplayer.offline.Downloader
 import androidx.media3.common.StreamKey
@@ -19,6 +24,11 @@ import org.robolectric.annotation.Config
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 class DeferredDownloadTest {
     @get:Rule val temporary = TemporaryFolder()
+    private val cache by lazy {
+        SimpleCache(temporary.newFolder(), NoOpCacheEvictor(),
+            StandaloneDatabaseProvider(org.robolectric.RuntimeEnvironment.getApplication()))
+    }
+    @After fun release() = cache.release()
     private val episode = Episode("one", "01", 1, null)
     private val detail = VideoDetail("film", "影片", "", 1, episodes = listOf(episode, episode.copy(episodeKey = "two", episodeTitle = "02")))
     private val metadata = DownloadMetadata(detail, episode, 0, "generation1")
@@ -34,10 +44,12 @@ class DeferredDownloadTest {
         val dir = temporary.newFolder()
         val store = DownloadSnapshotStore(dir)
         val request = source("one", filterVersion = 1)
-        store.saveSource("generation1", request)
+        val mapping = DownloadCacheKeys("fresh:", mapOf("part?new" to "old:part?old"))
+        store.saveSource("generation1", request, mapping)
         store.saveFilm(detail)
         val restored = DownloadSnapshotStore(dir)
         val persisted = restored.source("task")!!.request
+        assertEquals(mapping, restored.source("task")!!.keys)
         assertEquals(request, persisted)
         assertEquals(1, DownloadMetadata.decode(persisted.data)!!.hlsAdFilterVersion)
         assertEquals(listOf("one", "two"), restored.film("film")!!.episodes.map { it.episodeKey })
@@ -56,11 +68,12 @@ class DeferredDownloadTest {
         assertEquals("第一集", restored.episodes.first().episodeTitle)
     }
 
-    @Test fun `failed fresh resolution preserves old snapshot and bytes then changed url clears cache`() {
+    @Test fun `failed refresh retains the old mapping then publishes a new source and resumes it`() {
         val store = DownloadSnapshotStore(temporary.newFolder())
         store.saveSource("older", source("old"))
         val outer = DownloadRequest.Builder("task", Uri.parse("offline-task://queued/task")).setData(metadata.encode()).build()
-        var cleared = 0
+        val downloads = DownloadCache(cache, store)
+        val upstream = DataSource.Factory { error("No network expected") }
         var delegated = false
         val delegate = object : Downloader {
             override fun download(progressListener: Downloader.ProgressListener?) { delegated = true }
@@ -68,34 +81,28 @@ class DeferredDownloadTest {
             override fun remove() = Unit
         }
         try {
-            DeferredDownloader(outer, store, { throw java.io.IOException("expired") }, { delegate }, { cleared++ }).download(null)
+            DeferredDownloader(outer, store, {
+                downloads.prepare(source("new"), upstream) { throw java.io.IOException("expired") }
+            }, { delegate }, downloads).download(null)
             fail("resolution should fail")
         } catch (_: java.io.IOException) { }
         assertEquals("https://example.test/old.m3u8", store.source("task")!!.request.uri.toString())
-        assertEquals(0, cleared)
-        DeferredDownloader(outer, store, { source("new") }, { delegate }, { cleared++ }).download(null)
+        assertEquals("", store.source("task")!!.keys.scope)
+        DeferredDownloader(outer, store, {
+            downloads.prepare(source("new"), upstream) { source("new") }
+        }, { delegate }, downloads).download(null)
         assertTrue(delegated)
-        assertEquals(1, cleared)
+        assertTrue(store.source("task")!!.keys.scope.isNotEmpty())
         assertEquals("generation1", store.source("task")!!.generation)
-        DeferredDownloader(outer, store, { error("resume must reuse source") }, { delegate }, { cleared++ }).download(null)
-        assertEquals(1, cleared)
+        DeferredDownloader(outer, store, { error("resume must reuse source") }, { delegate }, downloads).download(null)
     }
 
-    @Test fun `same url fresh resolution retains bytes and removal never resolves`() {
+    @Test fun `removal never resolves or creates a delegate`() {
         val store = DownloadSnapshotStore(temporary.newFolder())
         store.saveSource("older", source("same"))
         val outer = DownloadRequest.Builder("task", Uri.parse("offline-task://queued/task")).setData(metadata.encode()).build()
-        var cleared = 0
-        val delegate = object : Downloader {
-            override fun download(progressListener: Downloader.ProgressListener?) = Unit
-            override fun cancel() = Unit
-            override fun remove() = Unit
-        }
-        val downloader = DeferredDownloader(outer, store, { source("same") }, { delegate }, { cleared++ })
-        downloader.download(null)
-        assertEquals(0, cleared)
-        DeferredDownloader(outer, store, { error("remove must not resolve") }, { error("remove must not create delegate") }, { cleared++ }).remove()
-        assertEquals(1, cleared)
+        DeferredDownloader(outer, store, { error("remove must not resolve") },
+            { error("remove must not create delegate") }, DownloadCache(cache, store)).remove()
         assertNull(store.source("task"))
     }
 

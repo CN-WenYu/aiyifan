@@ -29,7 +29,8 @@ internal class DownloadNetworkPolicy(private val context: Context) {
 
     val needsConsent get() = caps()?.let { !trustedTransport(it) } == true
     fun authorized(id: String) = always || prefs.getBoolean("once:$id", false)
-    fun stopReason(id: String): Int = if (authorized(id) || trustedTransport(caps())) Download.STOP_REASON_NONE else STOP_REASON_WIFI
+    fun isTrustedNetwork() = trustedTransport(caps())
+    fun stopReason(id: String): Int = if (authorized(id) || isTrustedNetwork()) Download.STOP_REASON_NONE else STOP_REASON_WIFI
 
     fun grantOnce(id: String, allowed: Boolean) {
         prefs.edit {
@@ -47,6 +48,9 @@ internal class DownloadNetworkPolicy(private val context: Context) {
         val delegate = source.createDataSource()
         object : DataSource by delegate {
             private var checkedRevision = -1L
+            // Kotlin delegation inherits DataSource's empty Java default for response headers.
+            override fun getResponseHeaders() = delegate.responseHeaders
+
             override fun open(dataSpec: DataSpec): Long {
                 checkedRevision = revision
                 enforce(id)
@@ -63,22 +67,15 @@ internal class DownloadNetworkPolicy(private val context: Context) {
         }
     }
 
-    fun reconcile(manager: DownloadManager) {
+    fun reconcile(queue: DownloadQueue) {
         revision++
-        manager.currentDownloads.forEach { task ->
-            val reason = stopReason(task.request.id)
-            if (task.stopReason != reason && (task.stopReason == STOP_REASON_WIFI ||
-                    task.state == Download.STATE_QUEUED || task.state == Download.STATE_DOWNLOADING)) {
-                manager.setStopReason(task.request.id, reason)
-            }
-        }
+        queue.reconcile()
     }
 
-    fun attach(manager: DownloadManager) {
+    fun attach(manager: DownloadManager, queue: DownloadQueue) {
         manager.requirements = Requirements(Requirements.NETWORK)
         manager.addListener(object : DownloadManager.Listener {
             override fun onInitialized(downloadManager: DownloadManager) {
-                reconcile(downloadManager)
                 WifiDownloadJob.update(context, downloadManager.currentDownloads)
             }
             override fun onDownloadRemoved(downloadManager: DownloadManager, download: Download) {
@@ -87,16 +84,10 @@ internal class DownloadNetworkPolicy(private val context: Context) {
             override fun onDownloadChanged(downloadManager: DownloadManager, download: Download, finalException: Exception?) {
                 WifiDownloadJob.update(context, downloadManager.currentDownloads)
                 if (download.state == Download.STATE_COMPLETED) grantOnce(download.request.id, false)
-                if (download.state in listOf(Download.STATE_QUEUED, Download.STATE_DOWNLOADING, Download.STATE_STOPPED)) {
-                    val reason = stopReason(download.request.id)
-                    if (reason != download.stopReason && (download.stopReason == STOP_REASON_WIFI || download.stopReason == 0)) {
-                        manager.setStopReason(download.request.id, reason)
-                    }
-                }
             }
         })
         val main = Handler(Looper.getMainLooper())
-        val update = Runnable { reconcile(manager) }
+        val update = Runnable { reconcile(queue) }
         network.registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
             private fun changed() {
                 main.removeCallbacks(update)
