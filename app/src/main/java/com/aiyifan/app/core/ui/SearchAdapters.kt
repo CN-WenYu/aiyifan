@@ -137,11 +137,7 @@ class SearchResultAdapter(
     }
 
     override fun onViewRecycled(holder: ResultViewHolder) {
-        holder.itemView.animate().cancel()
-        holder.itemView.alpha = 1f
-        holder.itemView.translationY = 0f
-        holder.itemView.scaleX = 1f
-        holder.itemView.scaleY = 1f
+        holder.itemView.cancelStaggeredEntrance()
         super.onViewRecycled(holder)
     }
 

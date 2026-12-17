@@ -83,7 +83,7 @@ internal class VideoPosterAdapter(
     }
 
     override fun onViewRecycled(holder: Holder) {
-        holder.binding.root.animate().cancel()
+        holder.binding.root.cancelStaggeredEntrance()
         images.clear(holder.binding.cardPoster)
         super.onViewRecycled(holder)
     }

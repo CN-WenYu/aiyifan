@@ -30,17 +30,6 @@
             android:background="@drawable/bg_continue_scrim"
             android:importantForAccessibility="no" />
 
-        <ImageButton
-            android:id="@+id/clearButton"
-            android:layout_width="@dimen/dp_48"
-            android:layout_height="@dimen/dp_48"
-            android:layout_gravity="top|end"
-            android:background="@android:color/transparent"
-            android:contentDescription="@string/continue_clear_record"
-            android:padding="@dimen/dp_14"
-            android:src="@drawable/ic_delete"
-            app:tint="@color/white" />
-
         <TextView
             android:id="@+id/time"
             android:layout_width="wrap_content"

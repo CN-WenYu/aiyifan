@@ -11,6 +11,7 @@ import com.aiyifan.app.core.model.VideoSummary
 import com.aiyifan.app.core.ui.PressFeedbackTier
 import com.aiyifan.app.core.ui.StaggeredEntranceAnimator
 import com.aiyifan.app.core.ui.attachPressFeedback
+import com.aiyifan.app.core.ui.cancelStaggeredEntrance
 import com.aiyifan.app.core.ui.clipToRoundedOutline
 import com.aiyifan.app.databinding.ItemRelatedSeriesVideoBinding
 import com.bumptech.glide.RequestManager
@@ -71,7 +72,7 @@ internal class RelatedSeriesAdapter(
     }
 
     override fun onViewRecycled(holder: Holder) {
-        holder.binding.root.animate().cancel()
+        holder.binding.root.cancelStaggeredEntrance()
         images.clear(holder.binding.seriesCardPoster)
         super.onViewRecycled(holder)
     }

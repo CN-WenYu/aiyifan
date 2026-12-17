@@ -11,6 +11,7 @@ import com.aiyifan.app.R
 import com.aiyifan.app.core.model.WatchHistory
 import com.aiyifan.app.core.ui.StaggeredEntranceAnimator
 import com.aiyifan.app.core.ui.SwipeRevealCoordinator
+import com.aiyifan.app.core.ui.cancelStaggeredEntrance
 import com.aiyifan.app.core.ui.clipToRoundedOutline
 import com.aiyifan.app.databinding.ItemWatchHistoryBinding
 import com.aiyifan.app.databinding.ItemWatchHistoryHeaderBinding
@@ -75,7 +76,7 @@ internal class WatchHistoryAdapter(
     }
 
     override fun onViewRecycled(holder: RecyclerView.ViewHolder) {
-        holder.itemView.animate().cancel()
+        holder.itemView.cancelStaggeredEntrance()
         if (holder is RecordHolder) {
             swipeCoordinator.recycle(holder.binding.swipeLayout)
         }

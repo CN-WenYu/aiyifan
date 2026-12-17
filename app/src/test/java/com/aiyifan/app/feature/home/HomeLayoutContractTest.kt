@@ -12,25 +12,44 @@ class HomeLayoutContractTest {
 
     @Test
     fun `home banner reserves a 3d perspective carousel frame with pager controls`() {
-        val root = root(layout("item_home_banner"))
+        val bannerFile = layout("item_home_banner")
+        val root = root(bannerFile)
 
         assertEquals("@+id/bannerFrame", root.getAttribute("android:id"))
+        assertEquals("@dimen/home_banner_negative_margin", root.getAttribute("android:layout_marginHorizontal"))
+        assertEquals("@+id/bannerStageContainer", view(root, "bannerStageContainer").getAttribute("android:id"))
         assertEquals("@+id/bannerPager", view(root, "bannerPager").getAttribute("android:id"))
-        assertEquals("@+id/bannerCaptionTitle", view(root, "bannerCaptionTitle").getAttribute("android:id"))
+        assertEquals("@+id/homeBannerSkeleton", view(root, "homeBannerSkeleton").getAttribute("android:id"))
+        assertEquals("@+id/bannerSkeletonStage", view(root, "bannerSkeletonStage").getAttribute("android:id"))
+        assertEquals("@+id/bannerSkeletonLeftWing", view(root, "bannerSkeletonLeftWing").getAttribute("android:id"))
+        assertEquals("@+id/bannerSkeletonRightWing", view(root, "bannerSkeletonRightWing").getAttribute("android:id"))
+        assertEquals("@+id/bannerSkeletonCenterCard", view(root, "bannerSkeletonCenterCard").getAttribute("android:id"))
+        assertEquals("@+id/bannerSkeletonIndicator", view(root, "bannerSkeletonIndicator").getAttribute("android:id"))
         assertEquals(
             "@+id/bannerPageIndicator",
             view(root, "bannerPageIndicator").getAttribute("android:id"),
         )
         assertEquals("LinearLayout", view(root, "bannerPageIndicator").tagName)
+        assertFalse(bannerFile.readText().contains("bannerCaptionTitle"))
     }
 
     @Test
     fun `home banner carousel page contains a poster and title`() {
-        val root = root(layout("item_home_banner_page"))
+        val pageFile = layout("item_home_banner_page")
+        val root = root(pageFile)
 
+        assertEquals("@+id/bannerCardRoot", root.getAttribute("android:id"))
         assertEquals("@+id/bannerPagePoster", view(root, "bannerPagePoster").getAttribute("android:id"))
+        assertEquals("@+id/bannerPageTopRow", view(root, "bannerPageTopRow").getAttribute("android:id"))
+        assertEquals("@color/text_on_accent", view(root, "bannerPageBadge").getAttribute("android:textColor"))
+        assertEquals("@drawable/bg_banner_score_pill", view(root, "bannerPageScore").getAttribute("android:background"))
+        assertEquals("@+id/bannerPageHud", view(root, "bannerPageHud").getAttribute("android:id"))
         assertEquals("@+id/bannerPageTitle", view(root, "bannerPageTitle").getAttribute("android:id"))
-        assertTrue(layout("item_home_banner_page").readText().contains("@drawable/bg_home_banner_scrim"))
+        assertEquals("@+id/bannerPageSubtitle", view(root, "bannerPageSubtitle").getAttribute("android:id"))
+        assertEquals("@+id/bannerPageDesc", view(root, "bannerPageDesc").getAttribute("android:id"))
+        assertEquals("@color/text_on_accent", view(root, "bannerPagePlay").getAttribute("app:tint"))
+        assertTrue(pageFile.readText().contains("@drawable/bg_home_banner_scrim"))
+        assertTrue(pageFile.readText().contains("@drawable/bg_home_banner_card_stroke"))
         assertTrue(drawable("bg_home_banner_scrim").readText().contains("android:startColor=\"#E6000000\""))
     }
 
@@ -116,13 +135,32 @@ class HomeLayoutContractTest {
         assertEquals("9", posterFrame.getAttribute("app:ratioHeight"))
         assertEquals("@dimen/continue_card_width", card.getAttribute("android:layout_width"))
         assertEquals("ImageView", view(card, "poster").tagName)
-        assertEquals("ImageButton", view(card, "clearButton").tagName)
-        assertEquals("@dimen/dp_48", view(card, "clearButton").getAttribute("android:layout_width"))
-        assertEquals("@string/continue_clear_record", view(card, "clearButton")
-            .getAttribute("android:contentDescription"))
+        assertFalse(layout("item_continue_card").readText().contains("clearButton"))
         assertFalse(adapter.contains("PopupMenu"))
-        assertTrue(adapter.contains("clearButton.setOnClickListener { onHide(record) }"))
+        assertFalse(adapter.contains("clearButton"))
+        assertTrue(adapter.contains("showPeekContextMenu"))
+        assertTrue(adapter.contains("R.string.history_peek_continue"))
+        assertTrue(adapter.contains("R.string.history_peek_delete"))
         assertTrue(layout("item_continue_card").readText().contains("@drawable/bg_continue_scrim"))
+    }
+
+    @Test
+    fun `home skeleton locks vertical scroll and anime continue watching shares peek context menu`() {
+        val home = source("feature/home/HomeFragment.kt").readText()
+        val homeSupport = source("feature/home/HomeFragmentSupport.kt").readText()
+        val animeAdapters = source("feature/anime/AnimeExploreAdapters.kt").readText()
+        val pressFeedback = source("core/ui/PressFeedback.kt").readText()
+        val stagger = source("core/ui/StaggeredEntrance.kt").readText()
+
+        assertTrue(home.contains("currentFeedStatus != HomeStatus.LOADING && super.canScrollVertically()"))
+        assertTrue(home.contains("repository.removeHistory(setOf(record.mediaKey))"))
+        assertTrue(homeSupport.contains("homeAppBar.setCollapsingEnabled(!isFullNotice && !showSkeleton)"))
+        assertTrue(homeSupport.contains("videoRecycler.scrollToPosition(0)"))
+        assertTrue(animeAdapters.contains("showPeekContextMenu"))
+        assertTrue(animeAdapters.contains("R.string.history_peek_delete"))
+        assertTrue(pressFeedback.contains("R.id.tag_stagger_animating"))
+        assertTrue(pressFeedback.contains("translationY(0f)"))
+        assertTrue(stagger.contains("fun View.cancelStaggeredEntrance()"))
     }
 
     @Test

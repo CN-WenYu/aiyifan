@@ -17,9 +17,11 @@ test('reading personal records waits for queued commits and keeps prior data on 
   const renameStarted = Promise.withResolvers();
   const finishRename = Promise.withResolvers();
   let failWrites = false;
+  let failReads = false;
   const fileIo = {
     OpenMode: { WRITE_ONLY: 1, CREATE: 2, TRUNC: 4 },
     readTextSync(filePath) {
+      if (failReads) throw new Error('read io failed');
       if (!files.has(filePath)) throw { code: 13900002 };
       return files.get(filePath);
     },
@@ -70,4 +72,16 @@ test('reading personal records waits for queued commits and keeps prior data on 
   const afterFailure = await store.readPersonal();
   await failedWrite;
   assert.equal(afterFailure.favorites[0].mediaKey, 'film');
+
+  failWrites = false;
+  await store.history({ ...record, mediaKey: 'film2', updatedAt: 2 });
+  failReads = true;
+  await assert.rejects(store.removeHistory('film'), /read io failed/);
+  failReads = false;
+  const afterReadFailure = await store.readPersonal();
+  assert.deepEqual([...afterReadFailure.history].map(item => item.mediaKey), ['film2', 'film']);
+
+  await store.removeHistory('film');
+  const afterRemove = await store.readPersonal();
+  assert.deepEqual([...afterRemove.history].map(item => item.mediaKey), ['film2']);
 });

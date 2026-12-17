@@ -89,6 +89,16 @@
     <dimen name="action_bar_label_edge_compensation">-12dp</dimen>
 
     <dimen name="mine_header_height">320dp</dimen>
+    <dimen name="home_banner_negative_margin">-11dp</dimen>
+    <dimen name="home_banner_stage_height">212dp</dimen>
+    <dimen name="home_banner_card_radius">20dp</dimen>
+    <dimen name="home_banner_scrim_pad_h">13dp</dimen>
+    <dimen name="home_banner_scrim_pad_top">11dp</dimen>
+    <dimen name="home_banner_scrim_pad_bottom">12dp</dimen>
+    <dimen name="home_banner_title_size">17sp</dimen>
+    <dimen name="home_banner_subtitle_size">11.5sp</dimen>
+    <dimen name="home_banner_play_size">34dp</dimen>
+    <dimen name="home_banner_play_pad">9dp</dimen>
 
     <!-- 网格条目最小宽度：手机 3 列（~108dp），平板 5 列 -->
     <dimen name="home_video_card_min_width">108dp</dimen>

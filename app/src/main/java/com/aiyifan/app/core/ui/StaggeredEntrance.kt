@@ -3,6 +3,7 @@ package com.aiyifan.app.core.ui
 import android.view.View
 import android.view.animation.PathInterpolator
 import androidx.recyclerview.widget.RecyclerView
+import com.aiyifan.app.R
 
 /**
  * 视频列表交错入场动效：
@@ -24,11 +25,7 @@ internal class StaggeredEntranceAnimator {
 
     fun animateIfNeeded(view: View, position: Int) {
         if (!enabled || position <= maxAnimatedPosition || !isMotionEnabled(view.context)) {
-            view.animate().cancel()
-            view.alpha = 1f
-            view.translationY = 0f
-            view.scaleX = 1f
-            view.scaleY = 1f
+            view.cancelStaggeredEntrance()
             if (position > maxAnimatedPosition) maxAnimatedPosition = position
             return
         }
@@ -45,18 +42,25 @@ internal class StaggeredEntranceAnimator {
     }
 }
 
+internal fun View.cancelStaggeredEntrance() {
+    animate().cancel()
+    animate().setStartDelay(0L)
+    setTag(R.id.tag_stagger_animating, null)
+    alpha = 1f
+    translationY = 0f
+    scaleX = 1f
+    scaleY = 1f
+}
+
 internal fun animateStaggeredEntrance(view: View, index: Int) {
     if (!isMotionEnabled(view.context)) {
-        view.animate().cancel()
-        view.alpha = 1f
-        view.translationY = 0f
-        view.scaleX = 1f
-        view.scaleY = 1f
+        view.cancelStaggeredEntrance()
         return
     }
     val offsetPx = 18f * view.resources.displayMetrics.density
     val delay = (index.coerceAtMost(StaggeredEntranceAnimator.MAX_STAGGER_INDEX) * StaggeredEntranceAnimator.STAGGER_STEP_MS).toLong()
     view.animate().cancel()
+    view.setTag(R.id.tag_stagger_animating, true)
     view.alpha = 0f
     view.translationY = offsetPx
     view.scaleX = StaggeredEntranceAnimator.START_SCALE
@@ -69,6 +73,11 @@ internal fun animateStaggeredEntrance(view: View, index: Int) {
         .setStartDelay(delay)
         .setDuration(StaggeredEntranceAnimator.DURATION_MS)
         .setInterpolator(StaggeredEntranceAnimator.ELASTIC_OUT)
+        .withEndAction {
+            view.setTag(R.id.tag_stagger_animating, null)
+            view.animate().setStartDelay(0L)
+            view.translationY = 0f
+        }
         .start()
 }
 

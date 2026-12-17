@@ -45,6 +45,8 @@ class PosterGridView(context: Context, attrs: AttributeSet) : RecyclerView(conte
         layoutManager = object : GridLayoutManager(context, minColumns) {
             override fun canScrollVertically() = false
         }
+        isNestedScrollingEnabled = false
+        overScrollMode = OVER_SCROLL_NEVER
         itemAnimator = null
         adapter = PosterSkeletonAdapter(itemLayout, resources.getDimensionPixelSize(cardMargin), extraRowHeight)
     }

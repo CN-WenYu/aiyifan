@@ -1,3 +1,4 @@
+import { hilog } from '@kit.PerformanceAnalysisKit';
 import { router } from '@kit.ArkUI';
 import { HomeRepository } from '../common/network/HomeRepository';
 import { HomeSection, HomeVideo, searchCatalog } from '../common/network/HomeCatalog';
@@ -6,7 +7,7 @@ import { PersonalRecord } from '../common/storage/RecordPolicy';
 import { paletteFor, RADIUS, SPACE, ThemePalette } from '../common/theme/CapsuleTheme';
 import { CapsuleDock } from '../components/CapsuleDock';
 import { ContinueWatchCard, SkeletonCardGrid } from '../components/VideoCards';
-import { HeroSpotlightCard, SearchResultCard, VideoPosterGrid } from '../components/MainSections';
+import { HeroSpotlightCard, HeroSpotlightSkeleton, SearchResultCard, VideoPosterGrid } from '../components/MainSections';
 import { MineProfilePanel } from '../components/MineProfilePanel';
 
 AppStorage.setOrCreate('darkMode', true);
@@ -25,6 +26,7 @@ struct MainPage {
   @State searchResults: HomeVideo[] = [];
   @State favorites: PersonalRecord[] = [];
   @State history: PersonalRecord[] = [];
+  @State failedRemovals: string[] = [];
   @State showTopFade: boolean = false;
   @State showCatLeftFade: boolean = false;
   private repository: HomeRepository = new HomeRepository();
@@ -34,6 +36,27 @@ struct MainPage {
   aboutToAppear() { this.loadHome(); }
   onPageShow() { this.reloadPersonal(); }
   private theme(): ThemePalette { return paletteFor(this.darkMode); }
+
+  private showCatalogSkeleton(): boolean {
+    return this.selectedTab !== 2 && this.query.trim().length === 0 &&
+      this.status === '正在加载…' && this.sections.length === 0;
+  }
+
+  private async removeHistory(key: string): Promise<void> {
+    this.failedRemovals = this.failedRemovals.filter((item: string) => item !== key);
+    try {
+      await PersonalStore.removeHistory(key);
+    } catch (_) {
+      hilog.warn(0x0000, 'MainPage', 'Unable to remove watch history');
+      if (!this.failedRemovals.includes(key)) this.failedRemovals.push(key);
+      return;
+    }
+    await this.reloadPersonal();
+  }
+
+  private failedHistory(): PersonalRecord[] {
+    return this.history.filter((record: PersonalRecord) => this.failedRemovals.includes(record.mediaKey));
+  }
 
   private async reloadPersonal(): Promise<void> {
     const records = await PersonalStore.readPersonal();
@@ -116,45 +139,29 @@ struct MainPage {
 
       Blank();
 
-      if (this.selectedTab === 2) {
-        Row({ space: 6 }) {
-          Text(this.darkMode ? '☾' : '☀')
-            .fontSize(13)
-            .fontColor(this.theme().accentText);
-          Text(this.darkMode ? '深色' : '浅色')
-            .fontSize(13)
-            .fontWeight(FontWeight.Medium)
-            .fontColor(this.theme().textPrimary);
-        }
-        .height(36)
-        .padding({ left: 12, right: 12 })
-        .borderRadius(RADIUS.pill)
-        .backgroundColor(this.theme().surface)
-        .border({ width: 1, color: this.theme().outline })
-        .onClick(() => {
+      Row({ space: 6 }) {
+        Text(this.selectedTab === 2 ? (this.darkMode ? '☾' : '☀') : '◷')
+          .fontSize(13)
+          .fontColor(this.theme().accentText);
+        Text(this.selectedTab === 2 ? (this.darkMode ? '深色' : '浅色') : '历史')
+          .fontSize(13)
+          .fontWeight(FontWeight.Medium)
+          .fontColor(this.theme().textPrimary);
+      }
+      .height(36)
+      .padding({ left: 12, right: 12 })
+      .borderRadius(RADIUS.pill)
+      .backgroundColor(this.theme().surface)
+      .border({ width: 1, color: this.theme().outline })
+      .onClick(() => {
+        if (this.selectedTab === 2) {
           this.darkMode = !this.darkMode;
-        });
-      } else {
-        Row({ space: 6 }) {
-          Text('◷')
-            .fontSize(13)
-            .fontColor(this.theme().accentText);
-          Text('历史')
-            .fontSize(13)
-            .fontWeight(FontWeight.Medium)
-            .fontColor(this.theme().textPrimary);
-        }
-        .height(36)
-        .padding({ left: 12, right: 12 })
-        .borderRadius(RADIUS.pill)
-        .backgroundColor(this.theme().surface)
-        .border({ width: 1, color: this.theme().outline })
-        .onClick(() => {
+        } else {
           this.resetSearch();
           this.selectedTab = 2;
           this.reloadPersonal();
-        });
-      }
+        }
+      });
     }
     .width('100%')
     .padding({ left: SPACE.pageX, right: SPACE.pageX, top: 10, bottom: 8 })
@@ -352,7 +359,10 @@ struct MainPage {
                   }
                 });
               } else {
-                if (this.status === '正在加载…' && this.sections.length === 0) {
+                if (this.showCatalogSkeleton()) {
+                  if (this.selectedTab === 0) {
+                    HeroSpotlightSkeleton({ darkMode: this.darkMode });
+                  }
                   SkeletonCardGrid({ darkMode: this.darkMode });
                 } else if (this.status) {
                   Column({ space: SPACE.sm }) {
@@ -379,7 +389,7 @@ struct MainPage {
 
                 if (this.selectedTab === 0 && this.spotlightVideos().length > 0) {
                   HeroSpotlightCard({
-                    darkMode: this.darkMode,
+                    darkMode: this.darkMode, sectionName: this.visibleSections()[0]?.name || '',
                     items: this.spotlightVideos(),
                     onSelect: (key: string) => this.openVideo(key)
                   });
@@ -402,13 +412,26 @@ struct MainPage {
                         });
                     }.width('100%');
 
+                    ForEach(this.failedHistory(), (record: PersonalRecord) => {
+                      Row({ space: SPACE.sm }) {
+                        Text('删除《' + record.title + '》记录失败')
+                          .layoutWeight(1)
+                          .fontColor(this.theme().danger);
+                        Button('重试删除')
+                          .backgroundColor(this.theme().danger)
+                          .fontColor('#FFFFFF')
+                          .onClick(() => { this.removeHistory(record.mediaKey); });
+                      }.width('100%');
+                    }, (record: PersonalRecord) => 'retry_' + record.mediaKey);
+
                     Scroll() {
                       Row({ space: SPACE.md }) {
                         ForEach(this.history.slice(0, 8), (record: PersonalRecord) => {
                           ContinueWatchCard({
                             darkMode: this.darkMode,
                             record: record,
-                            onSelect: (key: string) => this.openVideo(key)
+                            onSelect: (key: string) => this.openVideo(key),
+                            onRemove: (key: string) => { this.removeHistory(key); }
                           });
                         }, (record: PersonalRecord) => 'cw_' + record.mediaKey);
                       };
@@ -448,6 +471,7 @@ struct MainPage {
           }
           .width('100%')
           .height('100%')
+          .scrollable(this.showCatalogSkeleton() ? ScrollDirection.None : ScrollDirection.Vertical)
           .scrollBar(BarState.Off)
           .onDidScroll(() => {
             this.showTopFade = this.contentScroller.currentOffset().yOffset > 8;
