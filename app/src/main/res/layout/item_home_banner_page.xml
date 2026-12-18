@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:id="@+id/bannerCardRoot"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
@@ -72,65 +71,44 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_gravity="bottom"
-        android:gravity="bottom"
-        android:orientation="horizontal"
+        android:orientation="vertical"
         android:paddingHorizontal="@dimen/home_banner_scrim_pad_h"
         android:paddingBottom="@dimen/home_banner_scrim_pad_bottom">
 
-        <LinearLayout
-            android:layout_width="@dimen/dp_0"
+        <TextView
+            android:id="@+id/bannerPageTitle"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginEnd="@dimen/dp_10"
-            android:layout_weight="1"
-            android:orientation="vertical">
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:shadowColor="@color/banner_title_shadow"
+            android:shadowDy="2"
+            android:shadowRadius="6"
+            android:textColor="@color/white"
+            android:textSize="@dimen/home_banner_title_size"
+            android:textStyle="bold" />
 
-            <TextView
-                android:id="@+id/bannerPageTitle"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:ellipsize="end"
-                android:maxLines="1"
-                android:shadowColor="@color/banner_title_shadow"
-                android:shadowDy="2"
-                android:shadowRadius="6"
-                android:textColor="@color/white"
-                android:textSize="@dimen/home_banner_title_size"
-                android:textStyle="bold" />
+        <TextView
+            android:id="@+id/bannerPageSubtitle"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/dp_2"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:textColor="@color/banner_hud_sub"
+            android:textSize="@dimen/home_banner_subtitle_size"
+            android:visibility="gone" />
 
-            <TextView
-                android:id="@+id/bannerPageSubtitle"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="@dimen/dp_2"
-                android:ellipsize="end"
-                android:maxLines="1"
-                android:textColor="@color/banner_hud_sub"
-                android:textSize="@dimen/home_banner_subtitle_size"
-                android:visibility="gone" />
-
-            <TextView
-                android:id="@+id/bannerPageDesc"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="@dimen/dp_2"
-                android:ellipsize="end"
-                android:maxLines="1"
-                android:textColor="@color/banner_hud_desc"
-                android:textSize="@dimen/sp_12"
-                android:visibility="gone" />
-        </LinearLayout>
-
-        <ImageView
-            android:id="@+id/bannerPagePlay"
-            android:layout_width="@dimen/home_banner_play_size"
-            android:layout_height="@dimen/home_banner_play_size"
-            android:background="@drawable/bg_accent_circle"
-            android:contentDescription="@null"
-            android:importantForAccessibility="no"
-            android:padding="@dimen/home_banner_play_pad"
-            android:scaleType="fitCenter"
-            android:src="@drawable/ic_play"
-            app:tint="@color/text_on_accent" />
+        <TextView
+            android:id="@+id/bannerPageDesc"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/dp_2"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:textColor="@color/banner_hud_desc"
+            android:textSize="@dimen/sp_12"
+            android:visibility="gone" />
     </LinearLayout>
 
     <View

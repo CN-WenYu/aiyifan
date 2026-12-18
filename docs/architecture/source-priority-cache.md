@@ -67,10 +67,10 @@
 - `availableWithInitialization()`：**刻意保持原配置顺序**，供搜索回退使用。
 
 ### 上报信号的时机
-- `rememberLine(mediaKey, line)` → `recordSuccess(line.siteId, explicit = true)`（用户显式选源）。
-- `savePlayedLine(mediaKey, line)` → `recordSuccess(line.siteId, explicit = false)`（线路实际播放成功）。
-- `resolve(...)` 取流成功 → `recordSuccess(resolved.sourceId, explicit = false)`；取流失败抛出 `AnimeSourceUnavailable` 前 → `recordFailure(sourceId)`。
-- `forgetPlayedLine(mediaKey, line)` → `recordFailure(line.siteId)`（已记线路失效）。
+- 用户显式选源：`rememberLine(mediaKey, key)` 仅保存线路偏好，不直接写优先级；随后由调用方（`VideoPlaybackController` 手动选源/记住选择，`VideoPlaybackController.kt:894-899`）调用 `recordPlaybackResult(siteId, succeeded = true, explicit = true)` → `recordSuccess(siteId, explicit = true)`。
+- 线路实际播放成功：首帧渲染后 `rememberRenderedAnimeLine()` 调用 `savePlayedLine(mediaKey, episodeKey, line, explicit = played.explicit)` → `recordSuccess(line.siteId, explicit = 传入的 explicit)`（默认 `false`，手动选的线路以 `explicit = true` 计入）。
+- `resolve(...)` 取流成功 → `recordSuccess(siteId, explicit = false)`；`recordPlaybackResult(siteId, succeeded = false)`（如源解析/播放失败）→ `recordFailure(siteId)`；取流失败抛出 `AnimeSourceUnavailable` 前 → `recordFailure(siteId)`。
+- `forgetPlayedLine(mediaKey, episodeKey, line)` → 清除已播线路并 `recordFailure(line.siteId)`（已记线路失效）。
 
 ## 复用指南
 

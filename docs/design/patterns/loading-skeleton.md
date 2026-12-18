@@ -13,7 +13,7 @@
 - 首页、短剧、追番、热门、搜索及分类导航复用 [view_content_status](../../../app/src/main/res/layout/view_content_status.xml) 和 [renderContentStatus](../../../app/src/main/java/com/aiyifan/app/core/ui/ContentStatus.kt)。状态出现在当前数据区域。首页保留继续观看，追番热门与推荐分别显示各自的状态。搜索历史和联想沿用搜索流程。
 - 完整状态面板水平内边距 24dp，垂直内边距 16dp。状态图标用 Material Symbols Rounded，置于 52dp 方形、18dp 圆角底座。失败使用警示图标和暖色底座，断网使用 Wi-Fi 断开图标，空态使用影片库图标。图标下方间隔 12dp 放置 16sp 加粗标题，使用 `text_primary`。读屏朗读标题。
 - 请求失败时，按 Android 当前默认网络是否已验证可访问互联网选择反馈。无可用网络时显示「暂无网络，请检查网络连接」并保留重试动作。搜索缺少追番源配置时保留配置提示，服务错误继续使用对应页面的失败文案。
-- 可恢复错误提供独立的「重试」按钮，距标题 16dp。按钮最小尺寸 96dp × 48dp，24dp 圆角，使用品牌橙与深色文字。重试和刷新使用 18dp 刷新图标，与文字间隔 8dp。保留已有内容的分页失败使用紧凑版，标题与动作间隔 8dp。
+- 可恢复错误提供独立的「重试」按钮，距标题 16dp。按钮最小尺寸 96dp × 48dp，24dp 圆角，使用品牌橙与纯白文字。重试和刷新使用 18dp 刷新图标，与文字间隔 8dp。保留已有内容的分页失败使用紧凑版，标题与动作间隔 8dp。
 - 请求正常返回空列表时显示当前内容的空态。短剧和热门提供「刷新」，热门刷新会重新请求数据。搜索允许修改关键词，追番单个区块为空时其余区块继续可用。状态文字支持读屏更新。
 - 全页状态覆盖层（首页、短剧、追番、分类详情等带 `AppBarLayout` 的列表页）在展示加载失败或空态时，必须禁用顶栏折叠滚动（`setCollapsingEnabled(false)`）并通过可见视口居中补偿（`syncStatusViewportPadding` 抵消 `AppBarLayout` 高度），保证状态视图始终在屏幕可视区垂直居中且不可上下滚动。
 - 已有列表的后台请求继续保留可浏览的数据。短剧和追番分页失败在列表尾部提供重试，短剧刷新失败时在原列表下提供重试。
@@ -21,8 +21,8 @@
 
 ## 共享实现
 
-- 使用 [SkeletonLayout](../../../app/src/main/java/com/aiyifan/app/core/ui/SkeletonLayout.kt) 包住同一内容区的占位块。占位块使用 [bg_loading_block](../../../app/src/main/res/drawable/bg_loading_block.xml)，主题色为 `outline`（浅色 #D6D9DE、深色 #2B323D），圆角 4dp。
-- 整组透明度在 1.0 和 0.65 之间往返，每段 850ms，沿用 Android 的加减速插值。区域隐藏或离开窗口时停止并还原透明度。系统关闭动画时使用原色静态占位。
+- 使用 [SkeletonLayout](../../../app/src/main/java/com/aiyifan/app/core/ui/SkeletonLayout.kt) 包住同一内容区的占位块。占位块使用 [bg_loading_block](../../../app/src/main/res/drawable/bg_loading_block.xml)，主题色为 `skeleton_base`（浅色 #E6E4E0、深色 #1D2028），圆角 `radius_sm`（10dp）。
+- 骨架容器叠加斜向流光：由 `skeleton_base` 经 `skeleton_highlight`（浅色 #F5F4F2、深色 #292E3A）回到 `skeleton_base` 的线性渐变以 `1400ms` 一循环（`AccelerateDecelerateInterpolator`）平移扫过。区域隐藏或离开窗口时停止动画并直接绘制静态占位。系统关闭动画时使用原色静态占位。
 - 骨架沿用正文的内容边界、关键尺寸、排列和响应式规则。占位块不接收点击或逐个进入读屏焦点，加载容器提供一条区域加载说明。
 
 ## 短剧网格

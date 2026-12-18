@@ -31,6 +31,8 @@ class HomeLayoutContractTest {
         )
         assertEquals("LinearLayout", view(root, "bannerPageIndicator").tagName)
         assertFalse(bannerFile.readText().contains("bannerCaptionTitle"))
+        assertFalse(bannerFile.readText().contains("home_banner_play_size"))
+        assertTrue(bannerFile.readText().contains("android:layout_width=\"@dimen/dp_22\""))
     }
 
     @Test
@@ -47,7 +49,8 @@ class HomeLayoutContractTest {
         assertEquals("@+id/bannerPageTitle", view(root, "bannerPageTitle").getAttribute("android:id"))
         assertEquals("@+id/bannerPageSubtitle", view(root, "bannerPageSubtitle").getAttribute("android:id"))
         assertEquals("@+id/bannerPageDesc", view(root, "bannerPageDesc").getAttribute("android:id"))
-        assertEquals("@color/text_on_accent", view(root, "bannerPagePlay").getAttribute("app:tint"))
+        assertFalse(pageFile.readText().contains("bannerPagePlay"))
+        assertFalse(pageFile.readText().contains("home_banner_play_size"))
         assertTrue(pageFile.readText().contains("@drawable/bg_home_banner_scrim"))
         assertTrue(pageFile.readText().contains("@drawable/bg_home_banner_card_stroke"))
         assertTrue(drawable("bg_home_banner_scrim").readText().contains("android:startColor=\"#E6000000\""))
@@ -63,6 +66,12 @@ class HomeLayoutContractTest {
         assertTrue(adapter.contains("removeCallbacks"))
         assertTrue(adapter.contains("bannerPageIndicator"))
         assertTrue(adapter.contains("renderIndicatorDots"))
+        assertTrue(adapter.contains("const val INDICATOR_SELECTED_WIDTH_DP = 22"))
+        assertTrue(adapter.contains("SystemClock.uptimeMillis() - cycleStartedAt"))
+        assertTrue(adapter.contains("HomeBannerCarouselPolicy.cycleProgress(elapsed)"))
+        assertTrue(adapter.contains("!visible && videos.isNotEmpty()"))
+        assertTrue(adapter.contains("if (videos.isNotEmpty()) renderIndicatorDots"))
+        assertTrue(adapter.contains("resetBannerIndicatorProgress"))
         assertTrue(adapter.contains("HomePosterSizePolicy.pxFromDp(INDICATOR_SELECTED_WIDTH_DP, density)"))
         assertTrue(adapter.contains("bindBannerPoster"))
         assertTrue(adapter.contains("private var isAttached = false"))
