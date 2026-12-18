@@ -9,9 +9,12 @@ data class HomeFeedSections(
     companion object {
         const val BANNER_ITEM_LIMIT = 5
 
-        fun from(videos: List<VideoSummary>): HomeFeedSections = HomeFeedSections(
-            banner = videos.take(BANNER_ITEM_LIMIT),
-            cards = videos.drop(BANNER_ITEM_LIMIT),
-        )
+        fun from(videos: List<VideoSummary>, banners: List<VideoSummary> = emptyList()): HomeFeedSections {
+            if (banners.isNotEmpty()) return HomeFeedSections(banner = banners, cards = videos)
+            return HomeFeedSections(
+                banner = videos.take(BANNER_ITEM_LIMIT),
+                cards = videos.drop(BANNER_ITEM_LIMIT),
+            )
+        }
     }
 }

@@ -2,6 +2,15 @@
 
 关联需求清单：[dynamic-capsule-ui.md](../requirements/dynamic-capsule-ui.md) · 设计基准：[dynamic-capsule-ui.md](../design/dynamic-capsule-ui.md)
 
+<a id="banner-24"></a>
+
+## 2026-12-18 · #24 首页高清轮播
+
+- Pixel 7a（Android 17，API 37，1080 × 2400，420 dpi）安装 Debug 包。电影频道首屏快照包含 10 条独立轮播、30 条海报，首张海报为《巫师的忏悔》。截图见 `artifacts/hd-banner/pixel7a/movie.png`。
+- soloRootAndroid11（API 30）通过主机网络代理访问线上接口。电影、电视剧、综艺、动漫均显示 10 个指示点，短剧、体育在空轮播时回退到前 5 条。点击独立轮播《特立独行》进入同名播放页。截图见 `artifacts/hd-banner/{movie-dark,tv,variety,anime,short,sports,open-banner,player}.png`。
+- 模拟器增加 6.5 秒网络延迟后冷启动，首屏从缓存恢复高清图。切换浅深色及 260 dpi 宽屏后，左右滑动、自动翻页和下拉刷新均保留横图与完整列表。截图见 `artifacts/hd-banner/{cold-cache,movie-light,tablet-light,tablet-dark,tablet-swipe,tablet-refresh}.png`。
+- Debug 构建通过，首页、数据解析、分页和快照等 64 个相关单测通过，Android Lint 0 错误、139 条警告。
+
 ## 2026-12-17 · #22 下载任务顺序
 
 - Pixel 6（API 36）与 soloRootAndroid11（API 30，1080px、260dpi，约 665dp 宽）运行 `DownloadOrderDeviceTest`。设置 `queueScreenshots=true` 采集下载任务页，截图见 `artifacts/download-order/{phone,tablet}/queue-{failed,retry}-{light,dark}.png`。浅深色下第 1 集失败和重试排队时均保持首行，第 2、3 集继续准备。

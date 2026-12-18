@@ -203,14 +203,18 @@ internal class RemoteCatalogRepository(
         }
         val root = JSONObject(response.body)
         check(!root.has("ret") || root.optInt("ret") == 200) { "Home page service rejected request" }
-        check(root.optJSONObject("data")?.optJSONArray("list") != null) { "Missing home page list" }
-        if (category.type == 0) {
-            val videos = TripDataHomeParser.parse(response.body).flatMap(TripDataHomeSection::videos)
+        val sections = checkNotNull(root.optJSONObject("data")?.optJSONArray("list")) { "Missing home page list" }
+        val videos = if (category.type == 0) {
+            TripDataHomeParser.parse(sections).flatMap(TripDataHomeSection::videos)
                 .distinctBy(VideoSummary::mediaKey)
-            return HomeVideoPage(videos, hasMore = videos.size >= size)
+        } else {
+            TripDataHomeParser.parseSection(sections, category.name)
         }
-        val videos = TripDataHomeParser.parseSection(response.body, category.name)
-        return HomeVideoPage(videos = videos, hasMore = videos.isNotEmpty())
+        return HomeVideoPage(
+            videos = videos,
+            hasMore = if (category.type == 0) videos.size >= size else videos.isNotEmpty(),
+            banners = if (page == 1) TripDataHomeParser.parseBanners(sections, videos) else emptyList(),
+        )
     }
 
     override suspend fun loadCardReleaseDates(

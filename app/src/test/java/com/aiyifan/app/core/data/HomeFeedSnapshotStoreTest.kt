@@ -41,6 +41,18 @@ class HomeFeedSnapshotStoreTest {
     private fun store() = HomeFeedSnapshotStore(File(tmp.root, "home_feed_snapshot.json"))
 
     @Test
+    fun `landscape slides round trip separately and pre-banner snapshots still restore cards`() {
+        val store = store()
+        val withSlides = page.copy(banners = listOf(page.videos.single().copy(coverUrl = "https://example.com/wide.jpg")))
+        store.write(categories, "1", withSlides, 10L)
+        assertEquals(withSlides, store.read()?.page)
+
+        val file = File(tmp.root, "home_feed_snapshot.json")
+        file.writeText(org.json.JSONObject(file.readText()).apply { remove("banners") }.toString())
+        assertEquals(page, store.read()?.page)
+    }
+
+    @Test
     fun `round trips categories and first page`() {
         val store = store()
         store.write(categories, "1", page, savedAt = 1_000L)

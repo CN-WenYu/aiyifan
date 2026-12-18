@@ -9,6 +9,38 @@ import org.junit.Test
 import org.json.JSONObject
 
 class RemoteCatalogRepositoryHomePageTest {
+    @Test
+    fun `first page uses playable Android slides in server order with independent landscape covers`() = runBlocking {
+        val fetcher = MoviePageFetcher()
+        val repository = RemoteCatalogRepository(configResolver = RemoteConfigResolver(fetcher), fetcher = fetcher)
+        val category = Category(id = "3", name = "电影", type = 1, styleType = 0)
+        val page = repository.getHomeVideoPage(category, 1)
+
+        assertEquals(listOf("exclusive", "movie-2"), page.banners.map { it.mediaKey })
+        assertEquals("独家", page.banners.first().title)
+        assertEquals(null, page.banners.first().score)
+        assertEquals("https://img/banner.jpg", page.banners.last().coverUrl)
+        assertEquals("推荐", page.banners.last().title)
+        assertEquals("8.2", page.banners.last().score)
+        assertEquals("喜剧", page.banners.last().contentType)
+        assertEquals("https://img/poster.jpg", page.videos.first().coverUrl)
+        assertTrue(repository.getHomeVideoPage(category, 2).banners.isEmpty())
+        assertEquals(0, fetcher.dateRequests)
+    }
+
+    @Test
+    fun `refresh with no playable slides removes cached banners and keeps cards`() = runBlocking {
+        val fetcher = MoviePageFetcher()
+        val repository = RemoteCatalogRepository(configResolver = RemoteConfigResolver(fetcher), fetcher = fetcher)
+        val category = Category(id = "3", name = "电影", type = 1, styleType = 0)
+        val initial = repository.getHomeVideoPage(category, 1)
+        assertTrue(initial.banners.isNotEmpty())
+        fetcher.onlyInvalidSlides = true
+        val refreshed = repository.refreshHomeVideoPage(category)
+        assertTrue(refreshed.banners.isEmpty())
+        assertEquals(initial.videos, refreshed.videos)
+        assertEquals(refreshed, repository.getHomeVideoPage(category, 1))
+    }
 
     @Test
     fun `loads server channel identifiers in order and skips the recommendation entry`() = runBlocking {
@@ -97,6 +129,7 @@ class RemoteCatalogRepositoryHomePageTest {
     }
 
     private class MoviePageFetcher : HttpFetcher {
+        var onlyInvalidSlides = false
         var requestedUrl: String? = null
         var requestedJson: String? = null
         var dateRequests = 0
@@ -131,6 +164,22 @@ class RemoteCatalogRepositoryHomePageTest {
                     """.trimIndent(),
                 )
             }
+            val slides = if (onlyInvalidSlides) {
+                """[{"showURL":"https://img/ad.jpg","appParam":[]}]"""
+            } else {
+                """
+                    [
+                      {"showURL":"https://img/ios.jpg","appParam":[{"device":"ios","param":{"playVideoMediaKey":"ios"}}]},
+                      {"showURL":" ","appParam":[{"device":"android","param":{"playVideoMediaKey":"blank"}}]},
+                      {"showURL":"https://img/bad.jpg","appParam":[{"device":"android","param":{"playVideoMediaKey":null}}]},
+                      {"title":"独家","showURL":"https://img/exclusive.jpg","appParam":[
+                        {"device":"ios","param":{"playVideoMediaKey":"wrong"}},
+                        {"device":"android","param":{"playVideoMediaKey":"exclusive"}}]},
+                      {"title":"推荐","showURL":"https://img/banner.jpg","appParam":[{"device":"android","param":{"playVideoMediaKey":"movie-2"}}]},
+                      {"showURL":"https://img/duplicate.jpg","appParam":[{"device":"android","param":{"playVideoMediaKey":"movie-2"}}]}
+                    ]
+                """.trimIndent()
+            }
             return HttpResponse(
                 200,
                 """
@@ -138,13 +187,16 @@ class RemoteCatalogRepositoryHomePageTest {
                       "data": {
                         "list": [
                           {
+                            "name": "幻灯片", "list": [], "bannerList": $slides
+                          },
+                          {
                             "name": "\u7535\u89c6\u5267",
                             "list": [{"mediaKey":"drama-1","title":"Drama","videoType":1}]
                           },
                           {
                             "name": "\u7535\u5f71",
                             "list": [
-                              {"mediaKey":"movie-2","title":"Movie 2","videoType":1},
+                              {"mediaKey":"movie-2","title":"Movie 2","videoType":1,"score":"8.2","contentType":"喜剧","coverImgUrl":"https://img/poster.jpg"},
                               {"mediaKey":"movie-2","title":"Duplicate","videoType":1},
                               {"mediaKey":"movie-3","title":"Movie 3","videoType":1}
                             ]

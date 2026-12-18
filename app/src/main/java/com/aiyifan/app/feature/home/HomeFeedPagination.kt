@@ -5,6 +5,8 @@ import com.aiyifan.app.core.data.withReleaseDate
 import com.aiyifan.app.core.model.VideoSummary
 
 class HomeFeedPagination {
+    var banners: List<VideoSummary> = emptyList()
+        private set
     private var shownItems = emptyList<VideoSummary>()
     private var nextPage = 2
     private var loadingPage: Int? = null
@@ -14,9 +16,10 @@ class HomeFeedPagination {
         get() = serverHasMore
 
     val hasContent: Boolean
-        get() = shownItems.isNotEmpty()
+        get() = shownItems.isNotEmpty() || banners.isNotEmpty()
 
     fun reset(response: HomeVideoPage): List<VideoSummary> {
+        banners = response.banners
         shownItems = response.videos.distinctBy(VideoSummary::mediaKey)
         nextPage = 2
         loadingPage = null

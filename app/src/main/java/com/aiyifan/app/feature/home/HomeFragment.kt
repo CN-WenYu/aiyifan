@@ -345,10 +345,10 @@ class HomeFragment : Fragment() {
     }
 
     private fun submitFeed(videos: List<VideoSummary>) {
-        val sections = HomeFeedSections.from(videos)
+        val sections = HomeFeedSections.from(videos, pagination.banners)
         bannerAdapter.submitList(sections.banner)
         adapter.submitList(sections.cards)
-        renderFeedStatus(if (videos.isEmpty()) HomeStatus.EMPTY else HomeStatus.CONTENT)
+        renderFeedStatus(if (pagination.hasContent) HomeStatus.CONTENT else HomeStatus.EMPTY)
     }
 
     private fun renderFeedStatus(status: HomeStatus) {
@@ -407,7 +407,7 @@ class HomeFragment : Fragment() {
         if (isCurrentRequest(requestVersion) && selectedCategory?.id == category.id) {
             submitFeed(pagination.reset(response))
             // 空结果不写快照：一次抖动不该让下次启动展示空首页。
-            if (response.videos.isNotEmpty()) {
+            if (pagination.hasContent) {
                 val categories = repository.getCategories()
                 repository.rememberHomeFeedSnapshot(categories, category.id, response)
                 loadReleaseDates(category, 1, response, requestVersion, categories)

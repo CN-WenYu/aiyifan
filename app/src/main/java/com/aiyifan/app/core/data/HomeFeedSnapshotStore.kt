@@ -30,7 +30,7 @@ internal class HomeFeedSnapshotStore(private val file: File) {
     }
 
     fun write(categories: List<Category>, categoryId: String, page: HomeVideoPage, savedAt: Long) {
-        if (categories.isEmpty() || page.videos.isEmpty()) return
+        if (categories.isEmpty() || (page.videos.isEmpty() && page.banners.isEmpty())) return
         val bytes = encode(categories, categoryId, page, savedAt).toByteArray(Charsets.UTF_8)
         val target = AtomicFile(file)
         val output = target.startWrite()
@@ -65,30 +65,33 @@ internal class HomeFeedSnapshotStore(private val file: File) {
                     )
                 }
             })
-            .put("videos", JSONArray().apply {
-                page.videos.forEach { video ->
-                    put(
-                        JSONObject()
-                            .put("mediaKey", video.mediaKey)
-                            .put("episodeKey", video.episodeKey)
-                            .put("title", video.title)
-                            .put("coverUrl", video.coverUrl)
-                            .put("videoType", video.videoType)
-                            .put("contentType", video.contentType)
-                            .put("mediaType", video.mediaType)
-                            .put("score", video.score)
-                            .put("playCount", video.playCount)
-                            .put("updateStatus", video.updateStatus)
-                            .put("duration", video.duration)
-                            .put("year", video.year)
-                            .put("releaseDate", video.releaseDate)
-                            .put("area", video.area)
-                            .put("actor", video.actor)
-                            .put("director", video.director),
-                    )
-                }
-            })
+            .put("videos", encodeVideos(page.videos))
+            .put("banners", encodeVideos(page.banners))
             .toString()
+
+    private fun encodeVideos(videos: List<VideoSummary>): JSONArray = JSONArray().apply {
+        videos.forEach { video ->
+            put(
+                JSONObject()
+                    .put("mediaKey", video.mediaKey)
+                    .put("episodeKey", video.episodeKey)
+                    .put("title", video.title)
+                    .put("coverUrl", video.coverUrl)
+                    .put("videoType", video.videoType)
+                    .put("contentType", video.contentType)
+                    .put("mediaType", video.mediaType)
+                    .put("score", video.score)
+                    .put("playCount", video.playCount)
+                    .put("updateStatus", video.updateStatus)
+                    .put("duration", video.duration)
+                    .put("year", video.year)
+                    .put("releaseDate", video.releaseDate)
+                    .put("area", video.area)
+                    .put("actor", video.actor)
+                    .put("director", video.director),
+            )
+        }
+    }
 
     private fun decode(raw: String): Snapshot {
         val root = JSONObject(raw)
@@ -103,37 +106,38 @@ internal class HomeFeedSnapshotStore(private val file: File) {
                 }
             }
         }
-        val videos = root.getJSONArray("videos").let { items ->
-            buildList {
-                for (index in 0 until items.length()) {
-                    val item = items.optJSONObject(index) ?: continue
-                    val mediaKey = item.optional("mediaKey") ?: continue
-                    add(
-                        VideoSummary(
-                            mediaKey = mediaKey,
-                            episodeKey = item.optional("episodeKey"),
-                            title = item.optional("title").orEmpty(),
-                            coverUrl = item.optional("coverUrl").orEmpty(),
-                            videoType = item.optInt("videoType"),
-                            contentType = item.optional("contentType"),
-                            mediaType = item.optional("mediaType"),
-                            score = item.optional("score"),
-                            playCount = item.optInt("playCount"),
-                            updateStatus = item.optional("updateStatus"),
-                            duration = item.optional("duration"),
-                            year = item.optional("year"),
-                            releaseDate = item.optional("releaseDate"),
-                            area = item.optional("area"),
-                            actor = item.optional("actor"),
-                            director = item.optional("director"),
-                        ),
-                    )
-                }
-            }
-        }
+        val videos = decodeVideos(root.getJSONArray("videos"))
+        val banners = root.optJSONArray("banners")?.let(::decodeVideos).orEmpty()
         // 旧版本快照没有 categoryId：此时无法判断内容属于哪个分类，按缺失处理。
         val categoryId = root.optional("categoryId") ?: throw IllegalArgumentException("snapshot without categoryId")
-        return Snapshot(categories, categoryId, HomeVideoPage(videos, root.optBoolean("hasMore")), root.optLong("savedAt"))
+        return Snapshot(categories, categoryId, HomeVideoPage(videos, root.optBoolean("hasMore"), banners), root.optLong("savedAt"))
+    }
+
+    private fun decodeVideos(items: JSONArray): List<VideoSummary> = buildList {
+        for (index in 0 until items.length()) {
+            val item = items.optJSONObject(index) ?: continue
+            val mediaKey = item.optional("mediaKey") ?: continue
+            add(
+                VideoSummary(
+                    mediaKey = mediaKey,
+                    episodeKey = item.optional("episodeKey"),
+                    title = item.optional("title").orEmpty(),
+                    coverUrl = item.optional("coverUrl").orEmpty(),
+                    videoType = item.optInt("videoType"),
+                    contentType = item.optional("contentType"),
+                    mediaType = item.optional("mediaType"),
+                    score = item.optional("score"),
+                    playCount = item.optInt("playCount"),
+                    updateStatus = item.optional("updateStatus"),
+                    duration = item.optional("duration"),
+                    year = item.optional("year"),
+                    releaseDate = item.optional("releaseDate"),
+                    area = item.optional("area"),
+                    actor = item.optional("actor"),
+                    director = item.optional("director"),
+                ),
+            )
+        }
     }
 
     private fun JSONObject.optional(key: String): String? =
